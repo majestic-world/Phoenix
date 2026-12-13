@@ -35,28 +35,20 @@
 
 ## Integrações
 
-<details>
-<summary>Skills para agentes</summary>
+### Skills para agentes
 
-O Phoenix distribui cinco skills em `skills/`: `phoenix-start-repository`, `phoenix-create-plan`, `phoenix-implement-plan`, `phoenix-code-review` e `phoenix-clean-repository`. Elas são instaladas no agente, independentemente do aplicativo Windows.
-
-Na raiz do projeto que vai usar as skills, escolha quais instalar ou indique uma pelo nome:
+Na raiz do projeto, escolha as [skills](skills/) que deseja instalar:
 
 ```bash
 npx skills add majestic-world/Phoenix
-npx skills add majestic-world/Phoenix --skill phoenix-create-plan
 ```
 
-Use `npx skills check` para consultar atualizações e `npx skills update` para aplicá-las. O [CLI `skills`](https://github.com/vercel-labs/skills) acompanha o conteúdo publicado no Git; `metadata.version` identifica a versão de cada skill, independentemente da versão do IDE. Mantenha `skills-lock.json` no projeto consumidor para reproduzir a instalação.
+Para atualizar, use `npx skills update`.
 
-As dependências do fluxo original são separadas: `phoenix-start-repository` usa `setup-matt-pocock-skills`; `phoenix-implement-plan` usa `tdd` e `code-review` (não `phoenix-code-review`). A passagem opcional de plano para spec usa `to-spec`.
+### Extensões do Oh My Pi
 
-</details>
-
-<details>
-<summary>Extensões do Oh My Pi</summary>
-
-O [marketplace do OMP](https://github.com/can1357/oh-my-pi/blob/main/docs/marketplace.md) permite instalar as extensões separadamente, sem npm. `phoenix-endpoint` adiciona o comando `/endpoint` para gerenciar provedores e modelos; `phoenix-turn-time` mostra duração e tokens ao fim de cada turno.
+- `phoenix-endpoint`: gerencie provedores e modelos com `/endpoint`.
+- `phoenix-turn-time`: veja a duração e o consumo de tokens de cada turno.
 
 ```bash
 omp plugin marketplace add majestic-world/Phoenix
@@ -64,34 +56,14 @@ omp plugin install phoenix-endpoint@phoenix
 omp plugin install phoenix-turn-time@phoenix
 ```
 
-Para atualizar, primeiro busque o catálogo e depois atualize as extensões instaladas:
-
-```bash
-omp plugin marketplace update phoenix
-omp plugin upgrade phoenix-endpoint@phoenix
-omp plugin upgrade phoenix-turn-time@phoenix
-```
-
-Reinicie a sessão do OMP para carregar os módulos novos. A instalação é por usuário; use `--scope project` na instalação e na atualização se quiser limitar a extensão ao projeto atual. Se já usa uma cópia manual da extensão, retire-a da pasta de carregamento antes de reiniciar para evitar o carregamento em duplicidade.
-
-No Windows, o OMP 19.4.8 pode confirmar a instalação e ainda falhar em `omp plugin list` com `EUNKNOWN: realpath` no vínculo do plugin. Nesse caso, o catálogo foi instalado, mas isso não confirma que a extensão está ativa. Verifique `/endpoint` ou o indicador de duração numa nova sessão antes de retirar sua instalação anterior em definitivo.
-
-</details>
+Reinicie a sessão do OMP após a instalação.
 
 ## Build
 
-Requisitos: Rustup, compilador MSVC x64 e Windows SDK. Git for Windows é necessário para o painel Git. As CLIs dos agentes são instaladas por você.
+Requisitos: Make, Rustup, MSVC x64 e Windows SDK.
 
 ```powershell
-cargo build --locked --release --bin phoenix
-.\target\release\phoenix.exe
+make build
 ```
 
-Com `make`:
-
-| Comando | Ação |
-| --- | --- |
-| `make build` | compila em release |
-| `make run` | abre o perfil `fast` |
-| `make dev` | abre em debug |
-| `make dist` | gera `dist\Phoenix Installer.exe` com saída por etapas (requer Node.js e Inno Setup 6; use `ISCC=<caminho>` se ele estiver em outra pasta) |
+Executável: `target\release\phoenix.exe`.
