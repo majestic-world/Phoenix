@@ -1,16 +1,42 @@
-# Phoenix IDE
+<p align="center">
+  <img src="./assets/phoenix.png" width="96" height="96" alt="">
+</p>
 
-Ambiente desktop local para Windows 11 x64, feito em Rust com GPUI, sem Electron. Hospeda as interfaces de terminal originais do PowerShell, Codex, Claude Code, Oh My Pi e OpenCode.
+<h1 align="center">Phoenix IDE</h1>
 
-O **Navegador do projeto** abre uma aba para páginas HTTP(S), inclusive `localhost`. Use **Selecionar elemento** e clique no alvo para copiar seu HTML sanitizado, seletor e estilos sem acionar a página; `Esc` cancela. Volte ao chat ou terminal desejado e cole com `Ctrl+V`. Selecionar não altera o rascunho nem envia mensagens.
+<p align="center">
+  <strong>Terminais, agentes e Git em uma IDE nativa para Windows.</strong><br>
+  Use PowerShell, Codex, Claude Code, Oh My Pi e OpenCode em abas por projeto.
+</p>
 
-A visualização padrão é **Desktop**, com o tamanho disponível na aba. Escolha iPhone, iPad ou MacBook para testar o layout com outra resolução e outro *user agent*. A emulação usa o mesmo motor Edge, não o Safari. O Phoenix cria o [WebView2 Evergreen do Windows](https://developer.microsoft.com/microsoft-edge/webview2/#download) sob demanda, sem distribuir Chromium; fechar a aba libera seu controlador. Sem esse runtime, as outras abas continuam disponíveis.
+<p align="center">
+  <img src="https://img.shields.io/badge/Plataforma-Windows%2011%20x64-356FA3" alt="Plataforma: Windows 11 x64">
+  <img src="https://img.shields.io/badge/Rust-2024-D9AB63?logo=rust&amp;logoColor=white" alt="Rust 2024">
+  <img src="https://img.shields.io/badge/UI-GPUI-57606A" alt="Interface: GPUI">
+</p>
 
-Nos perfis iPhone e iPad, o mouse simula toque e a página detecta cinco pontos de contato. No MacBook, o mouse continua como mouse: o WebView2 não simula a ausência de uma tela sensível ao toque. Se o Windows informar pontos de contato físicos, a página continuará detectando esses pontos também no perfil MacBook. Voltar a **Desktop** restaura os valores nativos.
+<p align="center">
+  <a href="https://github.com/majestic-world/Phoenix/releases/latest"><strong>Baixar instalador</strong></a> ·
+  <a href="#documentação">Documentação</a> ·
+  <a href="./CHANGELOG.md">Changelog</a>
+</p>
 
-Ao trocar de dispositivo, o navegador recarrega a página automaticamente na mesma URL, já com a resolução, a orientação e o *user agent* do perfil escolhido. Redimensionar a janela não recarrega a página.
+<br>
 
-## Skills para agentes
+<p align="center">
+  <img src="./assets/image.png" width="90%" alt="Phoenix IDE: projetos e worktrees à esquerda, seletor de sessões ao centro e painéis de Arquivos e Git à direita">
+</p>
+
+## Documentação
+
+- [Projetos, terminal e navegador](docs/projetos-e-terminal.md)
+- [Chat dos agentes](docs/chat.md) e [Arquivos e Git](docs/arquivos-e-git.md)
+- [Preferências](docs/preferencias.md), [Atualizações](docs/atualizacoes.md) e [Verificação no Windows](docs/testes.md)
+
+## Integrações
+
+<details>
+<summary>Skills para agentes</summary>
 
 O Phoenix distribui cinco skills em `skills/`: `phoenix-start-repository`, `phoenix-create-plan`, `phoenix-implement-plan`, `phoenix-code-review` e `phoenix-clean-repository`. Elas são instaladas no agente, independentemente do aplicativo Windows.
 
@@ -25,7 +51,10 @@ Use `npx skills check` para consultar atualizações e `npx skills update` para 
 
 As dependências do fluxo original são separadas: `phoenix-start-repository` usa `setup-matt-pocock-skills`; `phoenix-implement-plan` usa `tdd` e `code-review` (não `phoenix-code-review`). A passagem opcional de plano para spec usa `to-spec`.
 
-## Extensões do Oh My Pi
+</details>
+
+<details>
+<summary>Extensões do Oh My Pi</summary>
 
 O [marketplace do OMP](https://github.com/can1357/oh-my-pi/blob/main/docs/marketplace.md) permite instalar as extensões separadamente, sem npm. `phoenix-endpoint` adiciona o comando `/endpoint` para gerenciar provedores e modelos; `phoenix-turn-time` mostra duração e tokens ao fim de cada turno.
 
@@ -47,6 +76,8 @@ Reinicie a sessão do OMP para carregar os módulos novos. A instalação é por
 
 No Windows, o OMP 19.4.8 pode confirmar a instalação e ainda falhar em `omp plugin list` com `EUNKNOWN: realpath` no vínculo do plugin. Nesse caso, o catálogo foi instalado, mas isso não confirma que a extensão está ativa. Verifique `/endpoint` ou o indicador de duração numa nova sessão antes de retirar sua instalação anterior em definitivo.
 
+</details>
+
 ## Build
 
 Requisitos: Rustup, compilador MSVC x64 e Windows SDK. Git for Windows é necessário para o painel Git. As CLIs dos agentes são instaladas por você.
@@ -64,13 +95,3 @@ Com `make`:
 | `make run` | abre o perfil `fast` |
 | `make dev` | abre em debug |
 | `make dist` | gera `dist\Phoenix Installer.exe` com saída por etapas (requer Node.js e Inno Setup 6; use `ISCC=<caminho>` se ele estiver em outra pasta) |
-
-## Documentação
-
-- [Projetos, terminal e abas](docs/projetos-e-terminal.md)
-- [Chat dos agentes](docs/chat.md)
-- [Arquivos e Git](docs/arquivos-e-git.md)
-- [Preferências](docs/preferencias.md)
-- [Atualizações](docs/atualizacoes.md)
-- [Verificação no Windows](docs/testes.md)
-- [Changelog](CHANGELOG.md)

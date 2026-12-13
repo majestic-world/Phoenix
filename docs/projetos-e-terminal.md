@@ -1,5 +1,19 @@
 # Projetos, terminal e abas
 
+## Navegador do projeto
+
+Abra páginas HTTP(S), inclusive `localhost`, em uma aba. Para levar um trecho ao agente, use **Selecionar elemento**, clique no alvo e cole com `Ctrl+V` no chat ou terminal. O Phoenix copia o HTML sanitizado, o seletor e os estilos sem acionar a página, alterar o rascunho ou enviar uma mensagem. `Esc` cancela.
+
+Por padrão, a página usa o tamanho disponível na aba (**Desktop**). Escolha iPhone, iPad ou MacBook para testar outra resolução, orientação e *user agent*. Trocar de perfil recarrega a mesma URL; redimensionar a janela não recarrega a página.
+
+- **iPhone e iPad:** o mouse simula toque, com cinco pontos de contato detectáveis pela página.
+- **MacBook:** o mouse continua como mouse. A emulação não oculta pontos de contato físicos que o Windows informar.
+- **Desktop:** restaura os valores nativos.
+
+A emulação usa Edge, não Safari. O Phoenix usa o [WebView2 Evergreen do Windows](https://developer.microsoft.com/microsoft-edge/webview2/#download) sob demanda, sem distribuir Chromium. Fechar a aba libera seu controlador. Sem esse runtime, as outras abas continuam disponíveis.
+
+## Projetos, terminais e worktrees
+
 - Em **Projetos**, use **+** para cadastrar uma pasta. Cada projeto mantém suas abas e recupera a aba selecionada quando você volta a ele. O **+** da barra de abas abre o menu **Nova aba** para escolher PowerShell, um agente ou o navegador. `Ctrl+Shift+T` abre o PowerShell diretamente na pasta do projeto (`Ctrl+T` também, fora do terminal). Com foco no terminal, `Ctrl+1` a `Ctrl+5` abrem, na ordem, PowerShell, Codex, Claude Code, Oh My Pi e OpenCode.
 - **F3** abre ou fecha **Pesquisar projetos**; a lupa no cabeçalho também abre a pesquisa. Digite o nome de um projeto, branch, workspace ou parte da pasta para achar entre os projetos e worktrees da lista, inclusive os ocultos pelo filtro de favoritos. As abas **Tudo**, **Projetos** e **Worktrees** alternam com `Tab`; `↑`/`↓` escolhem, `Enter` abre a pasta e expande o projeto e o workspace na lista, e `Esc` fecha. O F3 é do Phoenix mesmo com foco no terminal, no editor ou no navegador, então não chega ao programa da aba.
 - Uma pasta aberta fora dos projetos aparece na lista só enquanto tem abas; o botão direito nela oferece **Fechar pasta**, que fecha essas abas (com confirmação se houver sessões em execução ou arquivos não salvos).
