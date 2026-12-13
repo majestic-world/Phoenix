@@ -193,9 +193,8 @@ impl Document {
             let preview = match kind {
                 PreviewKind::Markdown => match self.source(kind, cx) {
                     Ok(text) => {
-                        let resolve = self.markdown_images.resolver(&self.root, &self.path, self.revision, w, cx);
-                        TextView::markdown(ElementId::View(cx.entity_id()), text)
-                            .image_source(resolve)
+                        let view = TextView::markdown(ElementId::View(cx.entity_id()), text);
+                        self.markdown_images.attach(view, &self.root, &self.path, self.revision, w, cx)
                             .scrollable(true)
                             .selectable(true)
                             .size_full()

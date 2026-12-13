@@ -1,9 +1,13 @@
+mod blocks;
+mod sampling;
+
 use super::{Document, open_file, raster, svg};
 use crate::files::invalid_name;
 use data_url::DataUrl;
 use gpui::{
     App, Asset, Context, EntityId, ImageCacheError, ImageSource, RenderImage, SharedUri, Window,
 };
+use gpui_kit::component::text::TextView;
 use percent_encoding::percent_decode_str;
 use std::{
     collections::HashMap,
@@ -20,7 +24,7 @@ use ureq::{
     http::Uri,
     tls::{RootCerts, TlsConfig, TlsProvider},
     unversioned::{
-        resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver},
+        resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver as DnsResolver},
         transport::{DefaultConnector, NextTimeout},
     },
 };
@@ -53,14 +57,15 @@ struct Key {
 }
 
 impl Images {
-    pub(super) fn resolver(
+    pub(super) fn attach(
         &mut self,
+        view: TextView,
         root: &Path,
         document: &Path,
         revision: u64,
         window: &mut Window,
         cx: &mut Context<Document>,
-    ) -> impl Fn(&SharedUri) -> ImageSource + Send + Sync + 'static {
+    ) -> TextView {
         let directory = document
             .parent()
             .expect("documents have a parent directory");
@@ -84,52 +89,9 @@ impl Images {
                 )
             })
             .clone();
-        move |uri| {
-            let key = Key {
-                scope: scope.clone(),
-                uri: uri.clone(),
-            };
-            let used = used.clone();
-            ImageSource::Custom(Arc::new(move |window, cx| {
-                // Keep unchanged sources on draft edits, but let a new source reclaim a
-                // slot from an older revision. Never evict and reload on the same render.
-                let evicted = {
-                    let mut used = used.lock().unwrap();
-                    if let Some(seen) = used.get_mut(&key.uri) {
-                        *seen = revision;
-                        None
-                    } else {
-                        let evicted = if used.len() == MAX_IMAGES {
-                            let Some(uri) = used
-                                .iter()
-                                .find_map(|(uri, &seen)| (seen != revision).then(|| uri.clone()))
-                            else {
-                                return Some(Err(ImageCacheError::Asset(
-                                    "A prévia Markdown comporta até 32 imagens distintas.".into(),
-                                )));
-                            };
-                            used.remove(&uri);
-                            Some(uri)
-                        } else {
-                            None
-                        };
-                        used.insert(key.uri.clone(), revision);
-                        evicted
-                    }
-                };
-                if let Some(uri) = evicted {
-                    release(
-                        Key {
-                            scope: key.scope.clone(),
-                            uri,
-                        },
-                        window,
-                        cx,
-                    );
-                }
-                window.use_asset::<MarkdownImage>(&key, cx)
-            }))
-        }
+        let resolver = Resolver { scope, used, revision };
+        view.plugin(resolver.clone())
+            .image_source(move |uri| resolver.source(uri))
     }
 
     pub(super) fn release(&mut self, window: &mut Window, cx: &mut App) {
@@ -145,6 +107,53 @@ impl Images {
                 );
             }
         }
+    }
+}
+
+#[derive(Clone)]
+struct Resolver {
+    scope: Arc<Scope>,
+    used: Used,
+    revision: u64,
+}
+
+impl Resolver {
+    fn source(&self, uri: &SharedUri) -> ImageSource {
+        let resolver = self.clone();
+        let uri = uri.clone();
+        ImageSource::Custom(Arc::new(move |window, cx| resolver.get(&uri, window, cx)))
+    }
+
+    fn get(&self, uri: &SharedUri, window: &mut Window, cx: &mut App) -> Option<Loaded> {
+        // Reuse unchanged sources across edits. Only reclaim slots from older drafts.
+        let evicted = {
+            let mut used = self.used.lock().unwrap();
+            if let Some(seen) = used.get_mut(uri) {
+                *seen = self.revision;
+                None
+            } else {
+                let evicted = if used.len() == MAX_IMAGES {
+                    let Some(old) = used.iter().find_map(|(uri, &seen)| {
+                        (seen != self.revision).then(|| uri.clone())
+                    }) else {
+                        return Some(Err(ImageCacheError::Asset(
+                            "A prévia Markdown comporta até 32 imagens distintas.".into(),
+                        )));
+                    };
+                    used.remove(&old);
+                    Some(old)
+                } else {
+                    None
+                };
+                used.insert(uri.clone(), self.revision);
+                evicted
+            }
+        };
+        let key = |uri| Key { scope: self.scope.clone(), uri };
+        if let Some(old) = evicted {
+            release(key(old), window, cx);
+        }
+        window.use_asset::<MarkdownImage>(&key(uri.clone()), cx)
     }
 }
 
@@ -274,7 +283,7 @@ fn download(agent: &Agent, url: &str) -> Result<Vec<u8>, &'static str> {
 #[derive(Debug)]
 struct PublicDns;
 
-impl Resolver for PublicDns {
+impl DnsResolver for PublicDns {
     fn resolve(
         &self,
         uri: &Uri,

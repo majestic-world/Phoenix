@@ -44,6 +44,20 @@ fn nested_document_loads_relative_png_and_svg_with_intrinsic_badge_size() {
 }
 
 #[test]
+fn wide_screenshots_keep_single_pixel_details() {
+    let project = tempfile::tempdir().unwrap();
+    let mut screenshot = RgbaImage::from_pixel(1920, 12, Rgba([255; 4]));
+    screenshot.put_pixel(959, 6, Rgba([0, 0, 0, 255]));
+    screenshot.save(project.path().join("screen.png")).unwrap();
+
+    let scope = scope(project.path(), project.path().to_owned());
+    let image = image_at(&scope, "screen.png").unwrap();
+    assert_eq!(image.size(0), gpui::size(1920.into(), 12.into()));
+    let offset = (6 * 1920 + 959) * 4;
+    assert_eq!(&image.as_bytes(0).unwrap()[offset..offset + 4], &[0, 0, 0, 255]);
+}
+
+#[test]
 fn local_image_resolution_rejects_project_escapes_and_other_schemes() {
     let outside = tempfile::tempdir().unwrap();
     let root = outside.path().join("project");

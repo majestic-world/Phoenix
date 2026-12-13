@@ -10,6 +10,7 @@ use std::{
 const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
+const EMBEDDED_PIXELS: u64 = 2 * 1024 * 1024;
 const MAX_DECODE_BYTES: u64 = 128 * 1024 * 1024;
 const FILE_LIMIT: &str = "A imagem ultrapassa o limite de 32 MiB para visualização.";
 const DECODE_LIMIT: &str = "As dimensões ou a memória necessária para decodificar a imagem excedem o limite de visualização.";
@@ -182,7 +183,7 @@ pub(super) fn load(file: &mut File, size: u64, path: &Path) -> io::Result<Option
             // OpenEXR can decompress layers outside the bounded display window; the image crate's
             // decoder limits don't constrain those layers.
             Codec::Raster(ImageFormat::OpenExr) => Err(UNSUPPORTED),
-            Codec::Raster(format) => decode(&mut reader, format, MAX_SIDE),
+            Codec::Raster(format) => decode(&mut reader, format, MAX_PIXELS),
             Codec::Heif => {
                 #[cfg(windows)]
                 {
@@ -228,15 +229,15 @@ fn check_dimensions(w: u32, h: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Preserve the regular decode limits, but retain a smaller bitmap for inline previews.
+/// Limit retained bytes, not the longest edge: wide screenshots often fit at native resolution.
 pub(super) fn decode_embedded(bytes: &[u8]) -> Option<Preview> {
     Some(match codec(bytes)? {
         Codec::Heif | Codec::Raster(ImageFormat::OpenExr) => Err(UNSUPPORTED),
-        Codec::Raster(format) => decode(Cursor::new(bytes), format, 1440),
+        Codec::Raster(format) => decode(Cursor::new(bytes), format, EMBEDDED_PIXELS),
     })
 }
 
-fn decode(reader: impl BufRead + Seek, format: ImageFormat, render_side: u32) -> Preview {
+fn decode(reader: impl BufRead + Seek, format: ImageFormat, pixel_budget: u64) -> Preview {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
@@ -253,8 +254,12 @@ fn decode(reader: impl BufRead + Seek, format: ImageFormat, render_side: u32) ->
     let image = DynamicImage::from_decoder(decoder).map_err(notice)?;
     let mut image = DynamicImage::ImageRgba8(image.into_rgba8());
     image.apply_orientation(orientation);
-    if w.max(h) > render_side {
-        image = image.resize(render_side, render_side, FilterType::Triangle);
+    let pixels = u64::from(w) * u64::from(h);
+    if pixels > pixel_budget {
+        let scale = (pixel_budget as f64 / pixels as f64).sqrt();
+        let width = (f64::from(image.width()) * scale) as u32;
+        let height = (f64::from(image.height()) * scale) as u32;
+        image = image.resize(width, height, FilterType::Lanczos3);
     }
     let mut bgra = image.into_rgba8();
     for pixel in bgra.chunks_exact_mut(4) {

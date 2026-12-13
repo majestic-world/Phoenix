@@ -21,6 +21,8 @@ flume = { version = "0.12", default-features = false, features = ["select"] }
 anyhow = "1"
 base64 = "0.22"
 data-url = "0.3"
+html5ever = "0.27"
+markup5ever_rcdom = "0.3"
 percent-encoding = "2"
 url = "2"
 which = "8"

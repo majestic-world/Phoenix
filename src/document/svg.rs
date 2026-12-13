@@ -193,7 +193,13 @@ fn bound_layers(
                 budget,
                 depth + 1,
             )?,
-            usvg::Node::Image(_) => {}
+            usvg::Node::Image(image) => {
+                if let usvg::ImageKind::SVG(tree) = image.kind() {
+                    // resvg composites nested vectors through a full-size temporary pixmap.
+                    charge(&mut budget.surfaces, target.width, target.height, 1)?;
+                    bound_layers(tree.root(), transform, target, budget, depth + 1)?;
+                }
+            }
         }
     }
     Ok(())
@@ -205,6 +211,28 @@ pub(super) fn render(source: &str) -> Result<Arc<RenderImage>, &'static str> {
 
 pub(super) fn render_embedded(source: &str) -> Result<Arc<RenderImage>, &'static str> {
     rasterize(source, 0.0)
+}
+
+// Badges frequently embed a small vector logo. Only accept self-contained shapes:
+// no external resources, recursive images, stylesheets or reference expansion.
+fn vector_icon(mime: &str, bytes: Arc<Vec<u8>>, options: &usvg::Options) -> Option<usvg::ImageKind> {
+    if mime != "image/svg+xml" || bytes.len() > 32 * 1024 {
+        return None;
+    }
+    let doc = Document::parse_with_options(
+        std::str::from_utf8(&bytes).ok()?,
+        ParsingOptions { allow_dtd: false, nodes_limit: 128, ..Default::default() },
+    ).ok()?;
+    if !doc.root_element().has_tag_name((SVG_NS, "svg"))
+        || doc.descendants().filter(|node| node.is_element()).any(|node| {
+            !matches!(node.tag_name().name(), "svg" | "g" | "title" | "desc" | "path" |
+                "rect" | "circle" | "ellipse" | "line" | "polygon" | "polyline")
+        })
+    {
+        return None;
+    }
+    conversion::preflight(&doc, bytes.len()).ok()?;
+    usvg::Tree::from_xmltree(&doc, options).ok().map(usvg::ImageKind::SVG)
 }
 
 fn rasterize(source: &str, min_side: f64) -> Result<Arc<RenderImage>, &'static str> {
@@ -227,7 +255,7 @@ fn rasterize(source: &str, min_side: f64) -> Result<Arc<RenderImage>, &'static s
     let mut options = usvg::Options {
         image_href_resolver: usvg::ImageHrefResolver {
             resolve_string: Box::new(|_, _| None),
-            resolve_data: Box::new(|_, _, _| None),
+            resolve_data: Box::new(vector_icon),
         },
         ..Default::default()
     };
@@ -339,6 +367,19 @@ mod tests {
     fn rejects_malformed_svg_and_entity_declarations() {
         assert!(render("<svg").is_err());
         assert!(render(r#"<!DOCTYPE svg [<!ENTITY a 'test'>]><svg xmlns="http://www.w3.org/2000/svg"><text>&a;</text></svg>"#).is_err());
+    }
+
+    #[test]
+    fn embedded_badge_icons_render_shapes_without_resolving_nested_images() {
+        let badge = |contents: &str| {
+            let icon = format!(r#"<svg xmlns="{SVG_NS}" width="10" height="10">{contents}</svg>"#);
+            let data = percent_encoding::utf8_percent_encode(&icon, percent_encoding::NON_ALPHANUMERIC);
+            render_embedded(&format!(r#"<svg xmlns="{SVG_NS}" width="20" height="10"><image width="10" height="10" href="data:image/svg+xml,{data}"/></svg>"#)).unwrap()
+        };
+        let shape = r#"<path fill="red" d="M0 0H10V10H0Z"/>"#;
+        assert_eq!(&badge(shape).as_bytes(0).unwrap()[..4], &[0, 0, 255, 255]);
+        let nested = badge(&format!(r#"{shape}<image href="other.svg"/>"#));
+        assert!(nested.as_bytes(0).unwrap().iter().all(|&b| b == 0));
     }
 
     #[test]
