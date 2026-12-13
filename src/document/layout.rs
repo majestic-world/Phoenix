@@ -73,6 +73,7 @@ impl Document {
         if let Body::Read(DocumentBody::Image(image)) = &self.body {
             cx.drop_image(image.clone(), Some(w));
         }
+        self.markdown_images.release(w, cx);
         if let Some(Ok(image)) = std::mem::take(&mut self.svg_preview).result {
             cx.drop_image(image, Some(w));
         }
@@ -191,14 +192,18 @@ impl Document {
         if let Some(kind) = kind.filter(|_| mode != Layout::Code) {
             let preview = match kind {
                 PreviewKind::Markdown => match self.source(kind, cx) {
-                    Ok(text) => TextView::markdown(ElementId::View(cx.entity_id()), text)
-                        .scrollable(true)
-                        .selectable(true)
-                        .size_full()
-                        .px(px(28.))
-                        .py(px(20.))
-                        .text_size(px(14.))
-                        .into_any_element(),
+                    Ok(text) => {
+                        let resolve = self.markdown_images.resolver(&self.root, &self.path, self.revision, w, cx);
+                        TextView::markdown(ElementId::View(cx.entity_id()), text)
+                            .image_source(resolve)
+                            .scrollable(true)
+                            .selectable(true)
+                            .size_full()
+                            .px(px(28.))
+                            .py(px(20.))
+                            .text_size(px(14.))
+                            .into_any_element()
+                    }
                     Err(message) => self.preview(&DocumentBody::Notice(message)),
                 },
                 PreviewKind::Svg => self.svg_view(w, cx),

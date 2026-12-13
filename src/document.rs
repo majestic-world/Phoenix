@@ -3,6 +3,7 @@
 //! Markdown and SVG documents open with their source beside a live preview.
 mod format;
 mod layout;
+mod markdown_images;
 mod raster;
 mod svg;
 use self::layout::{Layout, PreviewKind, SvgPreview};
@@ -291,6 +292,7 @@ pub struct Document {
     scroll: ScrollHandle,
     focus: FocusHandle,
     layout: Layout,
+    markdown_images: markdown_images::Images,
     svg_preview: SvgPreview,
     /// Wakes `_follow` when the file changes on disk; replaced when the file moves.
     disk_wake: async_channel::Sender<()>,
@@ -322,6 +324,7 @@ impl Document {
             display: Self::display(&root, &path),
             focus: cx.focus_handle(),
             layout: Layout::default(),
+            markdown_images: markdown_images::Images::default(),
             svg_preview: SvgPreview::default(),
             _watcher: watch_file(&path, disk_wake.clone()),
             disk_wake,
@@ -445,7 +448,7 @@ impl Document {
     }
 
     /// A reload or recovery selection can replace the source without an editor change.
-    /// Drop the old SVG task and its image before exposing the new body.
+    /// Release the old preview assets before exposing the new body.
     fn replace_body(&mut self, body: Body, window: &mut Window, cx: &mut Context<Self>) {
         self.release_images(window, cx);
         self.body = body;

@@ -179,6 +179,15 @@ export async function verifyDocumentPreviews(computer, executable) {
     const svgSource = '<svg fill="lime"\n xmlns="http://www.w3.org/2000/svg" viewBox="0 0 50 50"><circle cx="25" cy="25" r="22"/></svg>';
     await Promise.all([
       writeFile(join(repo, 'red.bmp'), bmp),
+      writeFile(join(repo, 'green-icon.svg'), svgSource),
+      writeFile(join(repo, 'images.md'), [
+        '# Imagens da prévia',
+        '<p align="center"><img src="./green-icon.svg" width="96" alt="Ícone verde"></p>',
+        '',
+        '![Quadrado vermelho](./red.bmp)',
+        '',
+        'Texto após as imagens.',
+      ].join('\n')),
       writeFile(join(repo, 'markdown.txt'), '# Preview'),
       writeFile(join(repo, 'vector.txt'), svgSource.replace('lime', 'pink')),
       writeFile(join(staging, '.gitignore'), '# Phoenix IDE private save area v1\n*\n'),
@@ -215,6 +224,11 @@ export async function verifyDocumentPreviews(computer, executable) {
     await open('red.bmp');
     await get('red.bmp', 'image');
     await until(() => win.expect('The central document shows a solid bright red square, not an error message'), 'BMP pixels are missing');
+    await open('images.md'); await layout(true, true);
+    const markdownImages = 'The Markdown preview shows a bright green circle and a red square above the text Texto após as imagens.';
+    await until(() => win.expect(`Only the right pane: ${markdownImages}`), 'Markdown split preview did not render both image syntaxes');
+    await press('Prévia'); await layout(false, true);
+    await until(() => win.expect(markdownImages), 'Preview-only mode lost Markdown images');
     for (const [plain, file, visual] of [
       ['markdown.txt', 'sample.md', 'The left editor displays a syntax-colored Markdown heading, and the right pane shows Preview heading as a large formatted heading'],
       ['vector.txt', 'sample.svg', 'The left editor shows XML tags and quoted attributes in different syntax colors, and the right pane shows a bright green circle'],

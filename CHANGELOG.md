@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15
+
+### Editor
+- A prévia Markdown exibe imagens PNG, SVG e outros formatos comuns, tanto em `![texto](caminho)` quanto em `<img>`. Caminhos relativos partem da pasta do documento e ficam dentro do projeto. A prévia também carrega imagens de endereços HTTP e HTTPS públicos, como os badges de um README.
+
 ## 0.14
 
 ### Projetos e workspaces

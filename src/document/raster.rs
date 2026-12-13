@@ -1,8 +1,8 @@
 use gpui::RenderImage;
-use image::{DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat, ImageReader, Limits, imageops::FilterType};
 use std::{
     fs::File,
-    io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
+    io::{self, BufRead, BufReader, Cursor, Read, Seek, SeekFrom},
     path::Path,
     sync::Arc,
 };
@@ -182,7 +182,7 @@ pub(super) fn load(file: &mut File, size: u64, path: &Path) -> io::Result<Option
             // OpenEXR can decompress layers outside the bounded display window; the image crate's
             // decoder limits don't constrain those layers.
             Codec::Raster(ImageFormat::OpenExr) => Err(UNSUPPORTED),
-            Codec::Raster(format) => decode(&mut reader, format),
+            Codec::Raster(format) => decode(&mut reader, format, MAX_SIDE),
             Codec::Heif => {
                 #[cfg(windows)]
                 {
@@ -228,7 +228,15 @@ fn check_dimensions(w: u32, h: u32) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn decode(reader: impl BufRead + Seek, format: ImageFormat) -> Preview {
+/// Preserve the regular decode limits, but retain a smaller bitmap for inline previews.
+pub(super) fn decode_embedded(bytes: &[u8]) -> Option<Preview> {
+    Some(match codec(bytes)? {
+        Codec::Heif | Codec::Raster(ImageFormat::OpenExr) => Err(UNSUPPORTED),
+        Codec::Raster(format) => decode(Cursor::new(bytes), format, 1440),
+    })
+}
+
+fn decode(reader: impl BufRead + Seek, format: ImageFormat, render_side: u32) -> Preview {
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);
     limits.max_image_height = Some(MAX_SIDE);
@@ -245,6 +253,9 @@ fn decode(reader: impl BufRead + Seek, format: ImageFormat) -> Preview {
     let image = DynamicImage::from_decoder(decoder).map_err(notice)?;
     let mut image = DynamicImage::ImageRgba8(image.into_rgba8());
     image.apply_orientation(orientation);
+    if w.max(h) > render_side {
+        image = image.resize(render_side, render_side, FilterType::Triangle);
+    }
     let mut bgra = image.into_rgba8();
     for pixel in bgra.chunks_exact_mut(4) {
         pixel.swap(0, 2);

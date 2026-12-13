@@ -200,6 +200,14 @@ fn bound_layers(
 }
 
 pub(super) fn render(source: &str) -> Result<Arc<RenderImage>, &'static str> {
+    rasterize(source, 768.0)
+}
+
+pub(super) fn render_embedded(source: &str) -> Result<Arc<RenderImage>, &'static str> {
+    rasterize(source, 0.0)
+}
+
+fn rasterize(source: &str, min_side: f64) -> Result<Arc<RenderImage>, &'static str> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(TOO_COMPLEX);
     }
@@ -231,7 +239,7 @@ pub(super) fn render(source: &str) -> Result<Arc<RenderImage>, &'static str> {
     let size = tree.size();
     let (w, h) = (f64::from(size.width()), f64::from(size.height()));
     let longest = w.max(h);
-    let scale = (longest.clamp(768.0, f64::from(MAX_SIDE)) / longest)
+    let scale = (longest.clamp(min_side, f64::from(MAX_SIDE)) / longest)
         .min((MAX_PIXELS as f64 / (w * h)).sqrt());
     let width = (w * scale).floor().max(1.0) as u32;
     let height = (h * scale).floor().max(1.0) as u32;
