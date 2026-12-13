@@ -35,6 +35,7 @@ export async function verifyProjectTabs(computer, executable) {
     await click('notes.txt');await until(()=>win.expect('Alpha document contents is visible in the main center panel, separate from the right file tree'),'File did not open in the center');
     await click('notes.txt');assert.equal(await count('Arquivo: notes.txt'),1);
     await win.press('ctrl+t');await prompt();await command("[IO.File]::WriteAllText('second.txt',(Get-Location).Path)");await marker(a,'second.txt',a);
+    await click('Projeto: Beta');
     await click('Arquivo: notes.txt');await click('Abrir: Beta');await until(async()=>await count('Arquivo: notes.txt')===0,'File tab leaked to Beta');assert.equal(await count('Sessão 1: PowerShell'),0);
     await click('notes.txt');await until(()=>win.expect('Beta document contents is visible in the main center panel'),'Wrong document in Beta');
     const [filter] = await win.find({role:'textfield',title:'Filtrar nas pastas abertas'});await filter.click();await win.press('ctrl+t');await prompt();await command("[IO.File]::WriteAllText('cwd.txt',(Get-Location).Path)");await marker(b,'cwd.txt',b);
@@ -87,13 +88,79 @@ async function fixtureControls(computer, pid) {
   return { win, get, revealFiles, center: node => centerOf(win, node) };
 }
 
-async function closeFixture(app, profile) {
+async function stopFixture(app) {
   if (app && app.exitCode === null && app.signalCode === null) {
     const exited = new Promise(resolve => app.once('exit', resolve));
     app.kill();
     await exited;
   }
+}
+
+async function closeFixture(app, profile) {
+  await stopFixture(app);
   await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+
+export async function verifyProjectExpansion(computer, executable) {
+  const profile = await mkdtemp(join(tmpdir(), 'Phoenix project expansion '));
+  const alpha = join(profile, 'Alpha'), beta = join(profile, 'Beta'), linked = join(profile, 'linked');
+  const settings = join(profile, 'Phoenix IDE'), prefs = join(settings, 'projects.json');
+  const isolated = join(profile, 'phoenix.exe'), env = gitEnvironment(profile);
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, env, windowsHide: true, stdio: 'pipe' });
+  let app;
+  const start = async () => {
+    app = spawn(isolated, [], { cwd: alpha, env, stdio: 'ignore' });
+    return fixtureControls(computer, app.pid);
+  };
+  const remembered = path => until(async () => JSON.parse(await readFile(prefs, 'utf8')).current === path,
+    `The selected folder was not saved: ${path}`);
+  const noRow = async (win, name) => assert.doesNotMatch(await win.ax(), new RegExp(`Abrir: ${name}(?: \\(|")`));
+  try {
+    await Promise.all([alpha, beta, settings].map(dir => mkdir(dir)));
+    await copyFile(executable, isolated);
+    for (const repo of [alpha, beta]) {
+      git(repo, 'init', '--template=', '-b', 'main');
+      git(repo, '-c', 'user.name=Phoenix test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-m', 'fixture');
+    }
+    git(alpha, 'worktree', 'add', '-b', 'feature', linked);
+    await writeFile(join(linked, 'linked-only.txt'), 'Only in the linked worktree');
+    await writeFile(prefs, JSON.stringify({
+      folders: [alpha, beta], workspaces: ['Development'], project_workspaces: { [alpha]: 'Development' },
+      inspector_mode: 'files', claude_limits: false, codex_limits: false,
+    }));
+
+    let { win, get } = await start();
+    await get('Projeto: Alpha', 'button');
+    await get('Projeto: Beta', 'button');
+    await noRow(win, 'Alpha');
+    await noRow(win, 'Beta');
+    await pressButton(win, 'Projeto: Alpha');
+    await get('Abrir: Alpha (main)', 'button');
+    await noRow(win, 'Beta');
+    await pressButton(win, 'Abrir: linked (feature)');
+    await remembered(linked);
+    await stopFixture(app);
+
+    ({ win, get } = await start());
+    await get('Abrir: Alpha (main)', 'button');
+    await get('Abrir: linked (feature)', 'button');
+    await get('linked-only.txt', 'button');
+    await noRow(win, 'Beta');
+    await pressButton(win, 'Projeto: Alpha');
+    await until(async () => !(await win.ax()).includes('Abrir: linked (feature)'), 'The resumed project could not be collapsed');
+    await pressButton(win, 'Projeto: Beta');
+    await pressButton(win, 'Abrir: Beta (main)');
+    await remembered(beta);
+    await stopFixture(app);
+
+    ({ win, get } = await start());
+    await get('Abrir: Beta (main)', 'button');
+    await noRow(win, 'Alpha');
+    await noRow(win, 'linked');
+    return 'Projects start collapsed; a saved linked worktree or primary checkout expands only its own project';
+  } finally {
+    await closeFixture(app, profile);
+  }
 }
 
 export async function verifyDocumentPreviews(computer, executable) {
@@ -299,6 +366,7 @@ export async function verifyAgentResume(computer, executable) {
     await click('Preferências');
     await (await get('Retomar sessões de agentes')).click();
     await until(async () => JSON.parse(await readFile(prefs, 'utf8')).resume_agents, 'Resume setting not saved');
+    await click('Expandir todos');
     const ids = [];
     for (const [i, name] of names.entries()) {
       await click(`Abrir: ${name}`);
@@ -316,6 +384,7 @@ export async function verifyAgentResume(computer, executable) {
     await get('Sessão 1: Oh My Pi', 'button');
     assert.deepEqual(await pending(), folders.slice(0, 3).sort());
     for (const i of [0, 1, 2]) assert.equal((await launches(i)).length, i === 0 ? 2 : 1);
+    await click('Projeto: Beta');
     await click('Abrir: Beta');
     assert.equal(await expectLaunch(1, 2), `--resume ${ids[1]}`);
     await click('Abrir: Delta');
@@ -327,8 +396,10 @@ export async function verifyAgentResume(computer, executable) {
     // Alpha and Gamma were never selected in the second run. They must still be pending.
     await start();
     assert.equal(await expectLaunch(1, 3), `--resume ${ids[1]}`);
+    await click('Projeto: Gamma');
     await click('Abrir: Gamma');
     assert.equal(await expectLaunch(2, 2), `--session ${ids[2]}`);
+    await click('Projeto: Alpha');
     await click('Abrir: Alpha');
     assert.equal(await expectLaunch(0, 3), 'resume --last');
     assert.deepEqual(await pending(), [folders[3]]);
@@ -432,6 +503,7 @@ export async function verifyProjectSafety(computer, executable) {
     const shortcut = join(linked, 'component-shortcut');
     await symlink(registered, shortcut, 'junction');
     // The worktree row opens component itself. Browse its parent from a separate project.
+    await pressButton(win, 'Projeto: checkouts');
     await pressButton(win, 'Abrir: checkouts');
     await until(async () => !(await win.find({ title: warning })).length, 'Old worktree warning did not clear');
     await revealFiles('linked');
@@ -685,6 +757,7 @@ export async function verifyBrowserHost(win, profile) {
     const before = await geometry();
     moveBrowserFixture(win, 32); await tracksMove(before, 1);
     const moved = await geometry();
+    await pressButton(win, 'Projeto: Beta');
     await pressButton(win, 'Abrir: Beta');
     moveBrowserFixture(win, -32);
     await pressButton(win, 'Abrir: project'); await waitFor(win, 'Native alpha:');

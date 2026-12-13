@@ -2,6 +2,9 @@
 
 ## 0.14
 
+### Projetos e workspaces
+- Ao abrir o Phoenix, as branches ficam recolhidas na barra lateral. Só o último projeto usado é expandido automaticamente, inclusive quando a pasta retomada é de uma worktree vinculada.
+
 ### Limites de uso
 - O painel mostra o saldo do Codex sem casas decimais, como **6.639 créditos**. Se o limite de 5 horas acabar e ainda houver créditos, o rodapé mostra o saldo no lugar de 100%.
 

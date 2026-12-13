@@ -164,7 +164,8 @@ export async function verifyViewportResize(win, resize) {
     await go(win,base+'/second'); await report(r => r.path === '/second','Segundo documento');
     await pressButton(win,'Chat 1: Oh My Pi');
     await pressButton(win,'Navegador: Device fixture /second'); await waitFor(win,'Área de teste');
-    await pressButton(win,'Abrir: Beta'); await pressButton(win,'Abrir: project'); await waitFor(win,'Área de teste');
+    await pressButton(win,'Projeto: Beta'); await pressButton(win,'Abrir: Beta');
+    await pressButton(win,'Abrir: project'); await waitFor(win,'Área de teste');
     await pressButton(win,'Voltar'); await report(r => r.path === '/small','Voltar após restaurar projeto e aba');
     await pressButton(win,'Avançar'); await report(r => r.path === '/second','Avançar após restaurar projeto e aba');
   });

@@ -351,6 +351,15 @@ impl Phoenix {
             let _ = this.update(cx, |v, cx| {
                 if let Some(project) = v.project_trees.get_mut(&root) {
                     project.finish(listing);
+                    project.load = None;
+                    if v.restoring_worktree {
+                        if project.current && project.trees.iter().any(|tree| tree.folder == v.directory) {
+                            v.collapsed_projects.remove(&root);
+                            v.restoring_worktree = false;
+                        } else {
+                            v.restoring_worktree = v.project_trees.values().any(|project| project.load.is_some());
+                        }
+                    }
                     cx.notify();
                 }
             });

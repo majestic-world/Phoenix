@@ -959,6 +959,7 @@ impl Phoenix {
     }
 
     fn select_folder(&mut self, folder: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        self.restoring_worktree = false;
         if folder != self.directory {
             crate::modal::cancel(w, cx);
             let previous = std::mem::replace(&mut self.directory, folder);
@@ -1058,6 +1059,7 @@ impl Phoenix {
         };
         let collapse = tool("collapse-all", "Recolher todos", "icons/chevrons-down-up.svg").on_click(
             cx.listener(|v, _, _, cx| {
+                v.restoring_worktree = false;
                 v.collapsed_projects.extend(v.prefs.folders.iter().cloned());
                 v.collapsed_workspaces.extend(v.prefs.workspaces.iter().cloned());
                 cx.notify();
@@ -1065,6 +1067,7 @@ impl Phoenix {
         );
         let expand = tool("expand-all", "Expandir todos", "icons/chevrons-up-down.svg").on_click(
             cx.listener(|v, _, _, cx| {
+                v.restoring_worktree = false;
                 v.collapsed_projects.clear();
                 v.collapsed_workspaces.clear();
                 cx.notify();
@@ -1343,6 +1346,7 @@ impl Phoenix {
             .text_size(px(12.))
             .on_click(cx.listener(move |v, _, _, cx| {
                 if !v.collapsed_projects.remove(&toggle) {
+                    v.restoring_worktree = false;
                     v.collapsed_projects.insert(toggle.clone());
                 }
                 cx.notify();

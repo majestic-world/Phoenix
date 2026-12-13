@@ -51,7 +51,7 @@ export async function verifyNavigation(win) {
     await pressButton(win,'Navegador: Alpha/checkout');await waitFor(win,'Salvar');
     assert.equal(await (await win.find({title:'Endereço do navegador',role:'textfield'}))[0].value(),base+'/checkout');
     await pressButton(win,'Fechar aba 3');
-    await pressButton(win,'Abrir: Beta');await pressButton(win,'Navegador do projeto');await waitFor(win,'Sobre o preview');
+    await pressButton(win,'Projeto: Beta');await pressButton(win,'Abrir: Beta');await pressButton(win,'Navegador do projeto');await waitFor(win,'Sobre o preview');
     await go(win,`http://127.0.0.1:${b.port}/other`);await waitFor(win,'Beta/other');
     await pressButton(win,'Abrir: project');await waitFor(win,'Alpha/checkout');
     await a.close();a=null;
@@ -75,7 +75,7 @@ async function verifyCopyAndPaste(win,profile,long) {
   const prompts=async()=>(await readFile(join(profile,'rpc.jsonl'),'utf8')).trim().split('\n').map(s=>JSON.parse(s)).filter(f=>f.method==='session/prompt');
   try {
     // No chat exists in Beta. Copy there, then choose the original project's chat manually.
-    await pressButton(win,'Abrir: Beta');await pressButton(win,'Navegador do projeto');await waitFor(win,'Sobre o preview');
+    await pressButton(win,'Projeto: Beta');await pressButton(win,'Abrir: Beta');await pressButton(win,'Navegador do projeto');await waitFor(win,'Sobre o preview');
     await go(win,base+(long?'/large-path':'/checkout?token=private-query#secret'));
     await waitFor(win,long?'Checkout/long':'Checkout/checkout');
     await pressButton(win,'Selecionar elemento');await waitFor(win,'Cancelar seleção');

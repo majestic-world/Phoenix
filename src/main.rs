@@ -122,6 +122,8 @@ struct Phoenix {
     inspector_files_share: f32,
     /// Projects whose worktrees are hidden in the rail; the rest show them.
     collapsed_projects: HashSet<PathBuf>,
+    /// The saved folder may be a linked worktree whose project is not yet known.
+    restoring_worktree: bool,
     /// Workspaces whose projects are hidden in the rail, by name.
     collapsed_workspaces: HashSet<String>,
     /// The open "Criar worktree" dialog.
@@ -488,6 +490,8 @@ fn main() {
                     let owner = cx.entity();
                     let workspace_rail = cx.new(|cx| workspace::WorkspacePart::new(&owner, Phoenix::workspace_bar, cx));
                     let terminal_surface = cx.new(|cx| workspace::WorkspacePart::new(&owner, |v, w, cx| v.surface(w, cx), cx));
+                    let collapsed_projects = prefs.folders.iter().filter(|root| Some(*root) != prefs.current.as_ref()).cloned().collect();
+                    let restoring_worktree = prefs.current.as_ref().is_some_and(|dir| !prefs.folders.contains(dir));
                     let mut phoenix = Phoenix {
                         browser: None,
                         focus,
@@ -510,7 +514,8 @@ fn main() {
                         show_nav: None,
                         show_inspector: None,
                         inspector_files_share: 0.5,
-                        collapsed_projects: HashSet::new(),
+                        collapsed_projects,
+                        restoring_worktree,
                         collapsed_workspaces: HashSet::new(),
                         creator: None,
                         project_trees: HashMap::new(),
