@@ -67,3 +67,7 @@ make build
 ```
 
 Executável: `target\release\phoenix.exe`.
+
+## Licença
+
+[MIT](LICENSE) © 2026 Majestic World Studio. A [fonte Inter](assets/fonts/LICENSE.txt) e os [ícones de arquivos](assets/file-icons/LICENSE.txt) têm licenças próprias.

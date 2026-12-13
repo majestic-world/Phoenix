@@ -2,6 +2,9 @@
 
 ## 0.15
 
+### Licença
+- O Phoenix IDE agora está disponível sob a licença MIT.
+
 ### Editor
 - A prévia Markdown exibe imagens PNG, SVG e outros formatos comuns, tanto em `![texto](caminho)` quanto em `<img>`. Caminhos relativos partem da pasta do documento e ficam dentro do projeto. A prévia também carrega imagens de endereços HTTP e HTTPS públicos, como os badges de um README.
 - A prévia Markdown respeita `align="center"` em títulos e parágrafos, mantém os badges lado a lado enquanto houver espaço e preserva a nitidez das capturas de tela ao ajustar as imagens ao painel.
