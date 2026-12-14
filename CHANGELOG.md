@@ -11,6 +11,7 @@
 - Ao rolar até o fim de uma comparação, a última linha fica visível acima da barra de rolagem horizontal.
 
 ### Skills
+- A nova skill `/phoenix-gpui-design`, de uso manual, aplica o estilo visual do Phoenix, Patch Builder e Geodata Editor a apps em Rust e GPUI. Ela orienta a manter as barras visíveis onde houver rolagem, mesmo com o ponteiro afastado.
 - A nova skill `phoenix-readme` cria ou reescreve o README no estilo minimalista do Phoenix IDE. Só inclui uma captura de tela quando você a envia na chamada.
 
 ### Licença

@@ -1,0 +1,7 @@
+interface:
+  display_name: "Phoenix GPUI Design"
+  short_description: "Design grafite para apps desktop em Rust e GPUI"
+  default_prompt: "Use $phoenix-gpui-design para desenhar a interface deste app em Rust e GPUI."
+
+policy:
+  allow_implicit_invocation: false
