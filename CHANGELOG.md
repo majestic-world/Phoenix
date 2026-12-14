@@ -11,7 +11,11 @@
 - O diff do Git usa o visualizador de imagens integrado. Imagens modificadas aparecem lado a lado; para imagens novas ou excluídas, aparece apenas a versão disponível.
 - Ao rolar até o fim de uma comparação, a última linha fica visível acima da barra de rolagem horizontal.
 
+### Distribuição
+- `make deploy-preview` prepara e confere o instalador sem publicar. `make deploy` publica no GitHub com o nome e a verificação de integridade exigidos pelo atualizador do Phoenix. Pré-releases não substituem a versão estável.
+
 ### Skills
+- A nova skill `/phoenix-pipeline-deploy` cria o fluxo de prévia e publicação em outros apps sem mudar o formato das atualizações que as versões instaladas já aceitam.
 - A nova skill `/phoenix-gpui-design`, de uso manual, aplica o estilo visual do Phoenix, Patch Builder e Geodata Editor a apps em Rust e GPUI. Ela orienta a manter as barras visíveis onde houver rolagem, mesmo com o ponteiro afastado.
 - A nova skill `phoenix-readme` cria ou reescreve o README no estilo minimalista do Phoenix IDE. Só inclui uma captura de tela quando você a envia na chamada.
 

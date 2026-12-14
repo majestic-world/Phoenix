@@ -8,7 +8,9 @@
   #error MyAppVersion is not defined. Build the installer with `make dist`.
 #endif
 #define MyAppPublisher "Majestic World Studio"
-#define MyAppURL "https://github.com/majestic-world/Pheonix"
+#define MyAppURL "https://github.com/majestic-world/Phoenix"
+; Windows numeric versions exclude SemVer prerelease and build labels.
+#define Before(str Value, str Sep) Copy(Value, 1, Pos(Sep, Value + Sep) - 1)
 #define MyAppExeName "phoenix.exe"
 
 [Setup]
@@ -17,6 +19,8 @@
 AppId={{3C1B1BD1-3BD1-4733-818C-C0176EF2673B}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+VersionInfoVersion={#Before(Before(MyAppVersion, "-"), "+")}
+VersionInfoProductTextVersion={#MyAppVersion}
 ;AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}

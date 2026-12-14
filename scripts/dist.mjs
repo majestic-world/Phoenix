@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const iscc = process.env.ISCC ?? "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe";
-const installer = join(root, "dist", "Phoenix Installer.exe");
+const basename = process.argv.includes("--deploy") ? "Phoenix.Installer" : "Phoenix Installer";
+const installer = join(root, "dist", `${basename}.exe`);
 
 const out = process.stdout;
 const tty = out.isTTY === true;
@@ -116,15 +117,15 @@ process.on("SIGINT", () => {
 const started = Date.now();
 out.write(`\n${bold("Phoenix")} ${dim("· instalador de distribuição")}\n\n`);
 
-// 1. Version from Cargo.toml (`cargo pkgid` ends in `#phoenix@<version>`).
+// 1. Cargo omits the package name when it matches the checkout directory.
 let version = "";
 {
 	const task = step("Lendo versão");
 	const log = [];
-	const code = await run("cargo", ["pkgid"], {
+	const code = await run("cargo", ["pkgid", "--locked"], {
 		onLine: (line) => line.trim() && log.push(line),
 	}).catch((error) => abort(task, error.message, log));
-	version = log.at(-1)?.split("@").pop() ?? "";
+	version = log.at(-1)?.split(/[#@]/).pop() ?? "";
 	if (code !== 0 || !version) abort(task, "falha no cargo pkgid", log);
 	task.succeed(`v${version}`);
 }
@@ -135,7 +136,7 @@ let version = "";
 	const log = [];
 	let compiled = 0;
 	let warnings = 0;
-	const code = await run("cargo", ["build", "--release"], {
+	const code = await run("cargo", ["build", "--locked", "--release", "--target-dir", "target"], {
 		env: { CARGO_TERM_PROGRESS_WHEN: "always", CARGO_TERM_PROGRESS_WIDTH: "400", CARGO_TERM_COLOR: "never" },
 		onLine(line) {
 			const progress = line.match(/^\s*Building \[[^\]]*\]\s+(\d+)\/(\d+)(?::\s*(.*))?$/);
@@ -166,7 +167,7 @@ let version = "";
 {
 	const task = step("Gerando instalador");
 	const log = [];
-	const code = await run(iscc, ["/Q", `/DMyAppVersion=${version}`, "setup.iss"], {
+	const code = await run(iscc, ["/Q", `/DMyAppVersion=${version}`, `/F${basename}`, "setup.iss"], {
 		onLine: (line) => line.trim() && log.push(line),
 	}).catch((error) => abort(task, `ISCC não encontrado em ${iscc} (defina ISCC=<caminho>): ${error.message}`, log));
 	if (code !== 0) abort(task, "o Inno Setup falhou", log);
@@ -174,4 +175,4 @@ let version = "";
 	task.succeed(`${size} MB`);
 }
 
-out.write(`\n${green("Pronto")} em ${bold(formatTime(Date.now() - started))} → ${cyan(join("dist", "Phoenix Installer.exe"))}\n\n`);
+out.write(`\n${green("Pronto")} em ${bold(formatTime(Date.now() - started))} → ${cyan(join("dist", `${basename}.exe`))}\n\n`);

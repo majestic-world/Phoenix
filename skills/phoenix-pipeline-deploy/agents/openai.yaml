@@ -1,0 +1,7 @@
+interface:
+  display_name: "Phoenix Pipeline Deploy"
+  short_description: "Deploy com prévia e compatibilidade com o atualizador"
+  default_prompt: "Use $phoenix-pipeline-deploy para criar make deploy e make deploy-preview neste app, preservando o self-update."
+
+policy:
+  allow_implicit_invocation: false

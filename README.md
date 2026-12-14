@@ -68,6 +68,8 @@ make build
 
 Executável: `target\release\phoenix.exe`.
 
+Com Node.js e Inno Setup 6, `make dist` gera o instalador local. Para conferir a release sem publicar, use `make deploy-preview` com PowerShell 7.4 ou superior. Veja [como publicar com `make deploy`](docs/atualizacoes.md#publicar-no-github).
+
 ## Licença
 
 [MIT](LICENSE) © 2026 Majestic World Studio. A [fonte Inter](assets/fonts/LICENSE.txt) e os [ícones de arquivos](assets/file-icons/LICENSE.txt) têm licenças próprias.
