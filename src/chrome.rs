@@ -872,7 +872,7 @@ impl Phoenix {
                         .gap(px(6.))
                         .items_center()
                         .rounded(px(7.))
-                        .h(px(28.))
+                        .h(px(HEADER_BUTTON_HEIGHT))
                         .px(px(if split { 6. } else { 12. }))
                         .border_1()
                         .border_color(rgb(if on { palette().line } else { palette().frame }))
@@ -890,6 +890,21 @@ impl Phoenix {
                         .child(label),
                 );
             }
+            if split {
+                segments = segments.child(
+                    tool_button(
+                        "inspector-reset-split", "Restaurar divisão padrão",
+                        "icons/rotate-ccw.svg", self.inspector_files_share != 0.5,
+                    )
+                    .rounded(px(7.))
+                    .on_click(cx.listener(|v, _, _, cx| {
+                        if v.inspector_files_share != 0.5 {
+                            v.inspector_files_share = 0.5;
+                            cx.notify();
+                        }
+                    })),
+                );
+            }
             let bar = div()
                 .flex_none()
                 .flex()
@@ -898,22 +913,7 @@ impl Phoenix {
                 .px_2()
                 .border_b_1()
                 .border_color(rgb(palette().line))
-                .gap(px(4.))
-                .child(segments)
-                .when(split, |bar| {
-                    bar.child(
-                        tool_button(
-                            "inspector-reset-split", "Restaurar divisão padrão",
-                            "icons/rotate-ccw.svg", self.inspector_files_share != 0.5,
-                        )
-                        .on_click(cx.listener(|v, _, _, cx| {
-                            if v.inspector_files_share != 0.5 {
-                                v.inspector_files_share = 0.5;
-                                cx.notify();
-                            }
-                        })),
-                    )
-                });
+                .child(segments);
             let section = || div().flex().flex_col().flex_1().min_h_0().overflow_hidden();
             let card = || {
                 div()
