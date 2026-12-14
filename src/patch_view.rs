@@ -5,7 +5,8 @@ use crate::{
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     ActiveTheme,
-    diff::{Diff, DiffFile, DiffFileStatus, DiffHunkSeparator, DiffLinePosition, DiffMode, DiffSide, DiffState},
+    diff::{Diff, DiffAnnotation, DiffFile, DiffFileStatus, DiffHunkSeparator, DiffLinePosition, DiffMode, DiffSide, DiffState},
+    scroll::Scrollbar,
     tooltip::Tooltip,
 };
 use std::{cell::Cell, path::PathBuf, rc::Rc, sync::Arc};
@@ -32,6 +33,7 @@ struct Group {
 struct Overview {
     groups: Vec<Group>,
     rows: usize,
+    last_line: Option<DiffLinePosition>,
 }
 
 /// Read the change groups from the unified patch the view shows. `split` pairs deleted
@@ -104,6 +106,15 @@ fn overview(bytes: &[u8], files: &[DiffFile], split: bool) -> Overview {
                 new += 1;
             }
         }
+    }
+    // Split rows pair changes from the top. A longer deletion therefore ends
+    // on the left, even if the patch text ends with an addition.
+    if in_hunk && let Some(file) = file.and_then(|ix| files.get(ix)) {
+        let ends_left = open.as_ref().is_some_and(|group| {
+            group.added == 0 || (split && group.deleted > group.added)
+        });
+        let (side, next) = if ends_left { (DiffSide::Original, old) } else { (DiffSide::Modified, new) };
+        out.last_line = Some(DiffLinePosition::new(file.path().clone(), side, next - 1));
     }
     flush(&mut open, &mut out, file);
     out
@@ -507,6 +518,12 @@ impl Render for PatchView {
                             Diff::new(diff)
                                 .header_visible(diff.read(cx).files().len() > 1)
                                 .hunk_separator(DiffHunkSeparator::LineInfo)
+                                // Diff overlays its scrollbar. Only an in-list spacer scrolls
+                                // with the last row; cancel the annotation's own vertical padding.
+                                .when_some(self.overview.last_line.clone(), |diff, line| {
+                                    diff.annotations([DiffAnnotation::line("scrollbar-space", line)])
+                                        .render_annotation(|_, _, _| div().my(rems(-0.75)).h(Scrollbar::width()))
+                                })
                                 .size_full(),
                         ),
                     )
@@ -520,6 +537,23 @@ impl Render for PatchView {
 mod tests {
     use super::{Kind, overview};
     use gpui_kit::component::diff::{DiffFile, DiffSide};
+
+    #[test]
+    fn scrollbar_space_follows_the_last_displayed_line() {
+        let cases = [
+            ("-0,0 +1,2", "+one\n+two\n\\ No newline at end of file\n", false, DiffSide::Modified, 2),
+            ("-1,2 +0,0", "-one\n-two\n", false, DiffSide::Original, 2),
+            ("-7,2 +7,1", "-one\n-two\n+new\n", true, DiffSide::Original, 8),
+            ("-7,2 +7,1", "-one\n-two\n+new\n", false, DiffSide::Modified, 7),
+            ("-7,3 +7,2", "-one\n-two\n+new\n tail\n", true, DiffSide::Modified, 8),
+        ];
+        for (range, body, split, side, line) in cases {
+            let patch = format!("diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ {range} @@\n{body}");
+            let files = DiffFile::parse(&patch).unwrap();
+            let last = overview(patch.as_bytes(), &files, split).last_line.unwrap();
+            assert_eq!((last.side(), last.line()), (side, line), "{patch}");
+        }
+    }
 
     #[test]
     fn change_groups_land_on_their_rows_and_lines() {

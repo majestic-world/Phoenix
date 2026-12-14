@@ -2,6 +2,9 @@
 
 ## 0.15
 
+### Git
+- Ao rolar até o fim de uma comparação, a última linha fica visível acima da barra de rolagem horizontal.
+
 ### Skills
 - A nova skill `phoenix-readme` cria ou reescreve o README no estilo minimalista do Phoenix IDE. Só inclui uma captura de tela quando você a envia na chamada.
 
