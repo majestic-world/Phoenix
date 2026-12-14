@@ -197,7 +197,7 @@ impl Phoenix {
             .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.))
                 .child(div().text_size(px(14.)).child(label))
                 .child(div().text_size(px(12.)).text_color(rgb(palette().muted))
-                    .child("Ao reabrir o Phoenix, retome os agentes do último projeto. Os demais só iniciam quando você abrir cada projeto.")))
+                    .child("Retoma os agentes do último projeto ao iniciar e os demais ao abrir cada projeto.")))
             .child(preference_switch("resume-agents", label, on, palette().accent)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.prefs.resume_agents = !on;
