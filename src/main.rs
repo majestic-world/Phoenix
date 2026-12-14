@@ -47,6 +47,7 @@ use session::{Session, Size};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
+    time::Duration,
 };
 actions!(terminal, [ForwardTab, BackwardTab, NewPowerShellTab, ToggleSettings, RunProject, SplitRight, SplitDown]);
 
@@ -104,8 +105,8 @@ struct Phoenix {
     project_pickers: HashMap<PathBuf, Entity<ColorPickerState>>,
     workspace_rail: Entity<workspace::WorkspacePart>,
     terminal_surface: Entity<workspace::WorkspacePart>,
-    /// All visible panes share a single pending paint of their latest grids.
-    terminal_paint_pending: bool,
+    /// All visible panes share one invalidation scheduled for the next window frame.
+    terminal_frame_scheduled: bool,
     footer_popover: Option<resources::FooterPopover>,
     /// Subscription limits of the agents, measured in the background.
     quotas: quota::Quotas,
@@ -272,7 +273,7 @@ impl Phoenix {
         cx.spawn_in(w, async move |this, cx| {
             let mut announced_exit = false;
             while updates.recv().await.is_ok() {
-                if this
+                while this
                     .update_in(cx, |v, window, cx| {
                         let visible = !v.settings && !v.launcher_open
                             && v.current_terminal().is_some_and(|t| t.pane(id).is_some());
@@ -287,14 +288,24 @@ impl Phoenix {
                         if just_exited {
                             // The tab title also changes on exit.
                             cx.notify();
-                        } else if visible && !v.terminal_paint_pending {
-                            v.terminal_paint_pending = true;
-                            App::notify(cx, v.terminal_surface.entity_id());
+                        } else if visible && !v.terminal_frame_scheduled {
+                            v.terminal_frame_scheduled = true;
+                            // A hidden or cached surface may not render. Release the slot at
+                            // the frame boundary, independent of which pane is drawn.
+                            cx.on_next_frame(window, |v, _, cx| {
+                                v.terminal_frame_scheduled = false;
+                                App::notify(cx, v.terminal_surface.entity_id());
+                            });
                         }
                     })
                     .is_err()
                 {
-                    break;
+                    // Win32 can dispatch this task while GPUI already has the window
+                    // on its update stack. Keep the wake, even if it was the last one.
+                    if this.upgrade().is_none() {
+                        return;
+                    }
+                    cx.background_executor().timer(Duration::from_millis(16)).await;
                 }
             }
         })
@@ -538,7 +549,7 @@ fn main() {
                         accent_pickers: None,
                         workspace_rail,
                         terminal_surface,
-                        terminal_paint_pending: false,
+                        terminal_frame_scheduled: false,
                         footer_popover: None,
                         quotas,
                         shells: None,

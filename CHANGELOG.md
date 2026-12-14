@@ -4,6 +4,7 @@
 
 ### Desempenho
 - Em Preferências → Geral, você pode ajustar o limite de quadros da interface sem reiniciar o Phoenix. O padrão é 60 FPS. A opção Automático segue o monitor e o modo de energia do sistema. O seletor destaca a opção ativa pela cor de fundo, sem contorno branco.
+- Corrigido um problema que podia atrasar a exibição da saída e da digitação em uma sessão de terminal após trabalhar em segundo plano. Não é mais preciso arrastar uma seleção para atualizar a tela.
 - O indicador de execução usa menos GPU e o terminal agrupa atualizações de tela durante saídas contínuas sem descartar texto.
 
 ### Git
