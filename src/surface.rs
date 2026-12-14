@@ -954,6 +954,7 @@ impl Phoenix {
     /// The terminal area of the active tab: its only pane, or its panes split side by side and
     /// stacked. Keys go to the focused pane.
     pub fn surface(&mut self, w: &Window, cx: &mut Context<Self>) -> Div {
+        self.terminal_paint_pending = false;
         let scale = w.scale_factor();
         let text = w.text_system();
         let terminal_font = text.resolve_font(&font(FACE));

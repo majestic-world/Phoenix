@@ -67,6 +67,7 @@ pub struct Preferences {
     pub(crate) pending_agents: BTreeMap<PathBuf, Vec<resume::SavedAgent>>,
     pub(super) inspector_mode: crate::InspectorMode,
     pub theme: AppearanceTheme,
+    pub(crate) frame_rate: crate::frame_rate::FrameRate,
     pub(crate) file_icon_style: crate::file_icons::Style,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub primary_color: Option<Rgba>,
@@ -120,6 +121,7 @@ impl Default for Preferences {
             pending_agents: BTreeMap::new(),
             inspector_mode: Default::default(),
             theme: Default::default(),
+            frame_rate: Default::default(),
             file_icon_style: Default::default(),
             primary_color: None,
             primary_button_text: None,
@@ -269,6 +271,7 @@ impl Preferences {
             pending_agents,
             inspector_mode,
             theme,
+            frame_rate,
             file_icon_style,
             primary_color,
             primary_button_text,
@@ -299,6 +302,7 @@ impl Preferences {
         }
         field(inspector_mode, &base.inspector_mode, &mut latest.inspector_mode);
         field(theme, &base.theme, &mut latest.theme);
+        field(frame_rate, &base.frame_rate, &mut latest.frame_rate);
         field(file_icon_style, &base.file_icon_style, &mut latest.file_icon_style);
         field(primary_color, &base.primary_color, &mut latest.primary_color);
         field(primary_button_text, &base.primary_button_text, &mut latest.primary_button_text);
@@ -1803,6 +1807,7 @@ mod tests {
         latest.folders.retain(|f| f != Path::new("b"));
         latest.project_colors.insert("a".into(), 2);
         latest.theme = crate::theme::AppearanceTheme::ALL[1];
+        latest.frame_rate = 120.into();
 
         // This instance, still holding the old profile, makes unrelated changes.
         let mut mine = start;
@@ -1818,6 +1823,7 @@ mod tests {
         assert_eq!(latest.folders, [PathBuf::from("a"), "c".into()]);
         assert_eq!(latest.project_colors.get(Path::new("a")), Some(&2));
         assert_eq!(latest.theme, crate::theme::AppearanceTheme::ALL[1]);
+        assert_eq!(latest.frame_rate, 120.into());
         assert_eq!(latest.programs[1].as_deref(), Some(Path::new("codex-a")));
         assert_eq!(latest.programs[3].as_deref(), Some(Path::new("omp-c")));
         assert!(latest.agent_chat);
@@ -1879,6 +1885,8 @@ mod tests {
         let mut prefs: Preferences = serde_json::from_str(r#"{"agent_chat":true}"#).unwrap();
         assert_eq!(prefs.theme.name(), "Grafite");
         assert_eq!(prefs.ui_font, "Inter");
+        assert_eq!(prefs.frame_rate, 60.into());
+        prefs.frame_rate = 90.into();
         assert!(prefs.file_icon_style == crate::file_icons::Style::ByType);
         prefs.file_icon_style = crate::file_icons::Style::Classic;
         assert!(prefs.primary_color.is_none());
@@ -1895,6 +1903,7 @@ mod tests {
             assert_eq!(reopened.primary_color, prefs.primary_color);
             assert_eq!(reopened.primary_button_text, prefs.primary_button_text);
             assert_eq!(reopened.ui_font, "JetBrains Mono");
+            assert_eq!(reopened.frame_rate, 90.into());
             assert!(reopened.agent_chat);
         }
     }

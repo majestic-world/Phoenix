@@ -27,7 +27,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Arc, OnceLock},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 /// The tool name of a run's terminal tab.
@@ -172,20 +172,7 @@ pub(crate) enum RunState {
 pub(crate) struct Run {
     tab: u64,
     state: RunState,
-    spinner: Entity<RunSpinner>,
     _monitor: Task<()>,
-}
-
-/// Only the visible activity indicator requests frames, independently of the process monitor.
-struct RunSpinner(Instant);
-
-impl Render for RunSpinner {
-    fn render(&mut self, w: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        w.request_animation_frame();
-        let phase = (self.0.elapsed().as_secs_f64() / 0.9).fract() as f32;
-        svg().path("icons/loader-circle.svg").size_full().text_color(w.text_style().color)
-            .with_transformation(Transformation::rotate(percentage(phase)))
-    }
 }
 
 /// What a folder offers to run: the tool its build files suggest and their tasks.
@@ -359,8 +346,7 @@ impl Phoenix {
             }
         }
         let monitor = self.monitor_run(dir.clone(), id, job, code, cx);
-        let spinner = cx.new(|_| RunSpinner(Instant::now()));
-        self.runs.insert(dir, Run { tab: id, state: RunState::Starting, spinner, _monitor: monitor });
+        self.runs.insert(dir, Run { tab: id, state: RunState::Starting, _monitor: monitor });
         self.notice.clear();
         cx.notify();
     }
@@ -559,14 +545,16 @@ impl Phoenix {
         };
         let p = palette();
         let glyph = |color: u32| svg().path("icons/play.svg").size(px(15.)).flex_none().text_color(rgb(color));
-        let icon = match run.map(|run| (run.state, &run.spinner)) {
-            Some((RunState::Starting, spinner)) => {
-                div().size(px(15.)).flex_none().text_color(rgb(p.accent))
-                    .child(spinner.clone().cached(StyleRefinement::default().size_full())).into_any_element()
-            }
-            Some((RunState::Running, _)) => glyph(p.git_added).into_any_element(),
-            Some((RunState::Failed(_), _)) => glyph(p.git_deleted).into_any_element(),
-            _ => glyph(p.faint).into_any_element(),
+        let icon = match state {
+            Some(RunState::Starting) => svg().path("icons/loader-circle.svg")
+                .size(px(15.)).flex_none().text_color(rgb(p.accent))
+                .with_timed_transformation(
+                    TimedTransformation::rotation(Duration::from_millis(900), Transformation::default())
+                        .with_max_fps(24.),
+                ),
+            Some(RunState::Running) => glyph(p.git_added),
+            Some(RunState::Failed(_)) => glyph(p.git_deleted),
+            _ => glyph(p.faint),
         };
         let tip: SharedString = label.clone().into();
         let has_output = state.is_some();

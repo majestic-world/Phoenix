@@ -2,6 +2,10 @@
 
 ## 0.15
 
+### Desempenho
+- Em Preferências → Geral, você pode ajustar o limite de quadros da interface sem reiniciar o Phoenix. O padrão é 60 FPS. A opção Automático segue o monitor e o modo de energia do sistema. O seletor destaca a opção ativa pela cor de fundo, sem contorno branco.
+- O indicador de execução usa menos GPU e o terminal agrupa atualizações de tela durante saídas contínuas sem descartar texto.
+
 ### Git
 - O diff do Git usa o visualizador de imagens integrado. Imagens modificadas aparecem lado a lado; para imagens novas ou excluídas, aparece apenas a versão disponível.
 - Ao rolar até o fim de uma comparação, a última linha fica visível acima da barra de rolagem horizontal.

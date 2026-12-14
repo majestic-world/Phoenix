@@ -5,6 +5,7 @@ mod tools;
 use crate::{
     Phoenix, TOOLS,
     file_icons::Style as FileIconStyle,
+    frame_rate::FrameRate,
     shell::{self, Family},
     theme::*,
     update_notice::Checked,
@@ -206,7 +207,39 @@ impl Phoenix {
                 }))))
     }
 
-    /// Below the agent interface: the installed version and a check for a newer one.
+    fn frame_rate_card(&self, cx: &Context<Self>) -> Div {
+        let p = palette();
+        let options = FrameRate::OPTIONS.map(|(rate, label)| {
+            let selected = self.prefs.frame_rate == rate;
+            div().id(label).role(Role::RadioButton).aria_label(label).aria_selected(selected)
+                .tab_index(0).cursor_pointer().flex().items_center().justify_center()
+                .px(px(12.)).h(px(34.)).rounded(px(4.))
+                .text_size(px(13.)).line_height(px(18.)).pt(px(2.))
+                .text_color(rgb(if selected { p.text } else { p.muted }))
+                .border_1().border_color(rgb(p.line))
+                .bg(rgb(if selected { p.selected } else { p.panel }))
+                .when(!selected, |d| d.hover(|s| s.bg(rgb(palette().accent_soft)).text_color(rgb(palette().text))))
+                .focus_visible(|s| s.border_color(rgb(palette().ring)))
+                .on_click(cx.listener(move |v, _, w, cx| {
+                    if v.prefs.frame_rate == rate { return; }
+                    match rate.apply(w) {
+                        Ok(()) => {
+                            v.prefs.frame_rate = rate;
+                            v.persist();
+                        }
+                        Err(error) => v.notice = error.into(),
+                    }
+                    cx.notify();
+                }))
+                .child(label)
+        });
+        card(
+            "Limite de quadros por segundo",
+            "O padrão é 60 FPS. Um limite menor reduz o uso da GPU. Automático segue o monitor e o modo de energia do sistema.",
+        ).child(div().id("frame-rate").role(Role::RadioGroup).aria_label("Limite de quadros por segundo")
+            .flex().flex_wrap().gap(px(8.)).children(options))
+    }
+
     fn update_card(&self, cx: &Context<Self>) -> Div {
         let p = palette();
         let notice = &self.update_notice;
@@ -693,6 +726,7 @@ impl Phoenix {
         let cards = match current {
             SettingsTab::General => cards
                 .child(self.agent_mode_card(cx))
+                .child(self.frame_rate_card(cx))
                 .child(self.update_card(cx))
                 .child(self.worktree_card(cx)),
             SettingsTab::Agents => cards

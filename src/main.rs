@@ -12,6 +12,7 @@ mod chrome;
 mod explorer;
 mod file_icons;
 mod files;
+mod frame_rate;
 mod input;
 mod installer;
 mod panes;
@@ -103,6 +104,8 @@ struct Phoenix {
     project_pickers: HashMap<PathBuf, Entity<ColorPickerState>>,
     workspace_rail: Entity<workspace::WorkspacePart>,
     terminal_surface: Entity<workspace::WorkspacePart>,
+    /// All visible panes share a single pending paint of their latest grids.
+    terminal_paint_pending: bool,
     footer_popover: Option<resources::FooterPopover>,
     /// Subscription limits of the agents, measured in the background.
     quotas: quota::Quotas,
@@ -281,8 +284,12 @@ impl Phoenix {
                             let event = if just_exited { attention::Attention::Exited } else { attention::Attention::Bell };
                             attention::notify(window, name, event);
                         }
-                        if visible || just_exited {
+                        if just_exited {
+                            // The tab title also changes on exit.
                             cx.notify();
+                        } else if visible && !v.terminal_paint_pending {
+                            v.terminal_paint_pending = true;
+                            App::notify(cx, v.terminal_surface.entity_id());
                         }
                     })
                     .is_err()
@@ -531,6 +538,7 @@ fn main() {
                         accent_pickers: None,
                         workspace_rail,
                         terminal_surface,
+                        terminal_paint_pending: false,
                         footer_popover: None,
                         quotas,
                         shells: None,
@@ -546,6 +554,9 @@ fn main() {
                         wheel: Default::default(),
                         terminal_frame: Vec::new(),
                     };
+                    if let Err(error) = phoenix.prefs.frame_rate.apply(window) {
+                        phoenix.notice = error.into();
+                    }
                     phoenix.load_all_trees(cx);
                     phoenix.check_for_update(cx);
                     phoenix.start_limits(window, cx);
