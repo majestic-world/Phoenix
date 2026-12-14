@@ -2,6 +2,9 @@
 
 ## 0.15
 
+### Skills
+- A nova skill `phoenix-readme` cria ou reescreve o README no estilo minimalista do Phoenix IDE. Só inclui uma captura de tela quando você a envia na chamada.
+
 ### Licença
 - O Phoenix IDE agora está disponível sob a licença MIT.
 
