@@ -51,7 +51,7 @@ pub(super) struct SvgPreview {
     result: Option<Result<Arc<RenderImage>, &'static str>>,
 }
 
-pub(super) fn picture(image: &Arc<RenderImage>, label: SharedString, fit: ObjectFit) -> AnyElement {
+pub(crate) fn picture(image: &Arc<RenderImage>, label: SharedString, fit: ObjectFit) -> AnyElement {
     div()
         .id("document-picture")
         .role(Role::Image)

@@ -1,3 +1,6 @@
+mod images;
+
+use self::images::Images;
 use crate::{
     repository::{self, Change, Patch, Side},
     theme::palette,
@@ -215,8 +218,11 @@ impl Columns {
 
 enum Body {
     Notice(SharedString),
+    Images(Entity<Images>),
     Code(Entity<DiffState>),
 }
+
+const BINARY: &str = "Arquivo binário. Não há comparação de texto disponível.";
 
 pub struct PatchView {
     root: PathBuf,
@@ -273,8 +279,12 @@ impl PatchView {
         let task = cx.background_spawn(async move {
             repository::patch(&root, &change, cached.as_deref().map(Vec::as_slice)).map(|patch| {
                 patch.map(|patch| {
-                    let overview = overview(&patch.bytes, &patch.files, split);
-                    (patch, overview)
+                    let (overview, images) = if patch.files.iter().any(DiffFile::is_binary) {
+                        (Overview::default(), Images::load(&root, &change))
+                    } else {
+                        (overview(&patch.bytes, &patch.files, split), None)
+                    };
+                    (patch, overview, images)
                 })
             })
         });
@@ -286,10 +296,14 @@ impl PatchView {
                 }
                 match result {
                     Ok(None) => return, // Keep the exact selection, folds and scroll handles.
-                    Ok(Some((Patch { bytes, files }, overview))) => {
+                    Ok(Some((Patch { bytes, files }, overview, images))) => {
                         view.bytes = Some(Arc::new(bytes));
                         view.overview = overview;
-                        view.install(files, cx);
+                        if let Some(images) = images {
+                            view.body = Body::Images(cx.new(|cx| images.install(cx)));
+                        } else {
+                            view.install(files, cx);
+                        }
                     }
                     Err(error) => {
                         view.bytes = None;
@@ -369,7 +383,7 @@ fn patch_notice(files: &[DiffFile]) -> Option<&'static str> {
         return Some("Não há diferenças para exibir.");
     };
     if files.iter().any(DiffFile::is_binary) {
-        return Some("Arquivo binário. Não há comparação de texto disponível.");
+        return Some(BINARY);
     }
     if files
         .iter()
@@ -499,6 +513,7 @@ impl Render for PatchView {
                     .text_color(rgb(palette().muted))
                     .child(text.clone()),
             ),
+            Body::Images(images) => panel.child(images.clone()),
             Body::Code(diff) => panel.child(
                 div()
                     .relative()

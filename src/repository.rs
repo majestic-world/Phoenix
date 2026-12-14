@@ -1047,6 +1047,39 @@ pub enum CommitResult {
     ConfirmPublished { sha: String, guard: CommitGuard },
 }
 
+/// Reject unrelated binaries after a short prefix. One byte beyond the limit lets
+/// the viewer distinguish an oversized blob from a truncated image.
+pub(crate) fn preview_blob(
+    dir: &Path,
+    revision: &str,
+    path: &str,
+    limit: u64,
+    accepts: impl FnOnce(&[u8]) -> bool,
+) -> Result<Option<Vec<u8>>> {
+    let mut child = spawn_command(
+        git(dir)
+            .args(["cat-file", "blob", &format!("{revision}:{path}")])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null()),
+    )?;
+    let mut stdout = child.stdout.take().expect("piped stdout").take(limit + 1);
+    let mut bytes = Vec::new();
+    let read = stdout.by_ref().take(8192).read_to_end(&mut bytes).and_then(|_| {
+        if !accepts(&bytes) {
+            return Ok(false);
+        }
+        stdout.read_to_end(&mut bytes).map(|_| true)
+    });
+    let stopped = !matches!(read, Ok(true)) || bytes.len() as u64 > limit;
+    if stopped {
+        let _ = child.kill();
+    }
+    let status = child.wait()?;
+    let accepted = read?;
+    ensure!(stopped || status.success(), "O Git não conseguiu ler a versão do arquivo.");
+    Ok(accepted.then_some(bytes))
+}
+
 const PATCH_BYTES: usize = 4 * 1024 * 1024;
 const PATCH_LINES: usize = 64_000;
 const PATCH_LIMIT: &str = "A comparação excede o limite de 4 MiB ou 64 mil linhas.";

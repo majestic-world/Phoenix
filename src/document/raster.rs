@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
+pub(crate) const MAX_FILE_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_SIDE: u32 = 8192;
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 const EMBEDDED_PIXELS: u64 = 2 * 1024 * 1024;
@@ -19,7 +19,7 @@ const INVALID: &str =
 const UNSUPPORTED: &str = "Este formato ou variante de imagem não tem suporte para visualização.";
 const HEIF_CODEC: &str = "Para visualizar AVIF, HEIC ou HEIF, é necessário um codec compatível do Windows (extensões de imagem HEIF e de vídeo AV1 ou HEVC).";
 
-type Preview = Result<Arc<RenderImage>, &'static str>;
+pub(crate) type Preview = Result<Arc<RenderImage>, &'static str>;
 
 // A seekable view of only the originally observed bytes. A decoder cannot read a growing file
 // forever, or mistake a successful seek past EOF for a valid metadata block.
@@ -148,18 +148,35 @@ fn could_be_text(prefix: &[u8]) -> bool {
     !super::is_binary(text)
 }
 
+pub(crate) fn recognizes(prefix: &[u8], path: &Path) -> bool {
+    codec(prefix).is_some() || extension_codec(path).is_some()
+}
+
+pub(crate) fn load_file(root: &Path, path: &Path) -> io::Result<Option<Preview>> {
+    let mut file = match super::open_file(root, path)? {
+        Ok(file) => file,
+        Err(message) => return Ok(Some(Err(message))),
+    };
+    let size = file.metadata()?.len();
+    load(&mut file, size, path)
+}
+
+pub(crate) fn load_blob(bytes: &[u8], path: &Path) -> io::Result<Option<Preview>> {
+    load_reader(Cursor::new(bytes), bytes.len() as u64, path)
+}
+
 /// Run on the file-loading worker. `None` leaves the handle at its original position.
 /// The owner must release a displayed image via `App::drop_image` when replacing/closing it.
 pub(super) fn load(file: &mut File, size: u64, path: &Path) -> io::Result<Option<Preview>> {
     let start = file.stream_position()?;
     let len = size.saturating_sub(start);
-    let mut reader = BufReader::new(FileView {
-        file,
-        start,
-        len,
-        pos: 0,
-    });
+    let reader = BufReader::new(FileView { file, start, len, pos: 0 });
+    load_reader(reader, len, path)
+}
+
+fn load_reader(mut reader: impl BufRead + Seek, len: u64, path: &Path) -> io::Result<Option<Preview>> {
     let prefix = reader.fill_buf()?;
+    let prefix = &prefix[..prefix.len().min(8192)];
     let (format, text_fallback) = match codec(prefix) {
         Some(format) => {
             let fallback = could_be_text(prefix) && extension_codec(path).is_none();

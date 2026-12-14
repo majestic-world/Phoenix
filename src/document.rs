@@ -4,8 +4,9 @@
 mod format;
 mod layout;
 mod markdown_images;
-mod raster;
+pub(crate) mod raster;
 mod svg;
+pub(crate) use layout::picture;
 use self::layout::{Layout, PreviewKind, SvgPreview};
 use self::format::Format;
 use crate::{

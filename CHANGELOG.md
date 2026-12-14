@@ -3,6 +3,7 @@
 ## 0.15
 
 ### Git
+- O diff do Git usa o visualizador de imagens integrado. Imagens modificadas aparecem lado a lado; para imagens novas ou excluídas, aparece apenas a versão disponível.
 - Ao rolar até o fim de uma comparação, a última linha fica visível acima da barra de rolagem horizontal.
 
 ### Skills
