@@ -1,4 +1,4 @@
-.PHONY: build dist deploy deploy-preview dev run
+.PHONY: build dist deploy deploy-preview dev run check
 
 build:
 	cargo build --release
@@ -15,3 +15,6 @@ dev:
 
 run:
 	cargo run --profile fast
+
+check:
+	cargo check
