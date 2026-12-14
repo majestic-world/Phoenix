@@ -2,7 +2,9 @@
 //! editor and save with Ctrl+S; larger files show a read-only preview of their start.
 //! Markdown and SVG documents open with their source beside a live preview.
 mod format;
+mod gitignore;
 mod layout;
+mod makefile;
 mod markdown_images;
 pub(crate) mod raster;
 mod svg;
@@ -17,8 +19,8 @@ use crate::{
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     ActiveTheme, Rope, ThemeMode,
-    highlighter::{HighlightTheme, Language, SyntaxHighlighter},
-    input::{EditorState, InputEvent},
+    highlighter::{HighlightTheme, Language, LanguageRegistry, SyntaxHighlighter},
+    input::{EditorState, InputEvent, TabSize},
     scroll::{ScrollableElement, ScrollbarAxis},
 };
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -97,13 +99,26 @@ impl DocumentBody {
     }
 }
 
-/// The highlighter language for `path`, by extension.
+/// The bundled query colors standard Make targets but leaves project targets and commands plain.
+pub(crate) fn init_make_syntax() {
+    let registry = LanguageRegistry::singleton();
+    let name = Language::Make.name();
+    let mut grammar = registry.language(name).expect("bundled Make grammar");
+    grammar.highlights = format!(
+        "{}\n(targets (word) @function)\n(prerequisites (word) @property)\n(shell_text) @string\n",
+        grammar.highlights,
+    ).into();
+    registry.register(name, &grammar);
+}
+
 fn language(path: &Path) -> Language {
-    let Some((_, extension)) = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .and_then(|name| name.rsplit_once('.'))
-    else {
+    let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+        return Language::Plain;
+    };
+    if name.eq_ignore_ascii_case("makefile") || name.eq_ignore_ascii_case("gnumakefile") {
+        return Language::Make;
+    }
+    let Some((_, extension)) = name.rsplit_once('.') else {
         return Language::Plain;
     };
     // Map file extensions that are not aliases in the language registry.
@@ -112,6 +127,7 @@ fn language(path: &Path) -> Language {
         "mts" | "cts" => "typescript",
         "htm" | "svg" => "html",
         "pyi" => "python",
+        "mk" | "mak" => "make",
         other => other,
     })
 }
@@ -275,6 +291,11 @@ enum Body {
 /// Emitted when the tab title or unsaved state changes.
 pub struct DocumentChanged;
 
+pub(crate) struct RunMake {
+    pub path: PathBuf,
+    pub target: String,
+}
+
 pub struct Document {
     root: PathBuf,
     resolved_root: Option<PathBuf>,
@@ -295,6 +316,7 @@ pub struct Document {
     layout: Layout,
     markdown_images: markdown_images::Images,
     svg_preview: SvgPreview,
+    make_gutter: Option<makefile::Gutter>,
     /// Wakes `_follow` when the file changes on disk; replaced when the file moves.
     disk_wake: async_channel::Sender<()>,
     _watcher: Option<RecommendedWatcher>,
@@ -302,6 +324,7 @@ pub struct Document {
 }
 
 impl EventEmitter<DocumentChanged> for Document {}
+impl EventEmitter<RunMake> for Document {}
 
 impl Focusable for Document {
     fn focus_handle(&self, _: &App) -> FocusHandle { self.focus.clone() }
@@ -327,6 +350,7 @@ impl Document {
             layout: Layout::default(),
             markdown_images: markdown_images::Images::default(),
             svg_preview: SvgPreview::default(),
+            make_gutter: None,
             _watcher: watch_file(&path, disk_wake.clone()),
             disk_wake,
             _follow: follow,
@@ -399,8 +423,15 @@ impl Document {
                 document.previewed_recovery = None;
                 let body = match loaded {
                     Ok(Loaded::Edit(text, format)) => {
-                        let language = language(&document.path).name();
-                        let state = cx.new(|cx| EditorState::new(window, cx).language(language).default_value(text));
+                        let language = language(&document.path);
+                        let state = cx.new(|cx| {
+                            let mut editor = EditorState::new(window, cx).language(language.name()).default_value(text);
+                            if language == Language::Make {
+                                editor = editor.tab_size(makefile::TABS);
+                            }
+                            gitignore::configure(&mut editor, &document.root, &document.path, cx);
+                            editor
+                        });
                         let _changes = cx.subscribe(&state, |document, _, event, cx| {
                             if matches!(event, InputEvent::Change) {
                                 if let Body::Edit { preview_text, .. } = &mut document.body {
@@ -408,6 +439,9 @@ impl Document {
                                 }
                                 let was_dirty = document.dirty();
                                 document.revision += 1;
+                                if document.make_gutter.is_some() {
+                                    document.refresh_make_gutter(cx);
+                                }
                                 if !was_dirty { cx.emit(DocumentChanged); }
                                 cx.notify();
                             }
@@ -453,6 +487,7 @@ impl Document {
     fn replace_body(&mut self, body: Body, window: &mut Window, cx: &mut Context<Self>) {
         self.release_images(window, cx);
         self.body = body;
+        self.refresh_make_gutter(cx);
     }
 
     fn display(root: &Path, path: &Path) -> SharedString {
@@ -497,25 +532,38 @@ impl Document {
         if PreviewKind::for_path(&path) != PreviewKind::for_path(&self.path) {
             self.layout = Layout::default();
         }
+        let old_language = language(&self.path);
         let new_language = language(&path);
-        if new_language != language(&self.path) {
-            match &mut self.body {
-                Body::Edit { state, .. } => state.update(cx, |editor, cx| {
+        match &mut self.body {
+            Body::Edit { state, .. } => state.update(cx, |editor, cx| {
+                if new_language != old_language {
                     editor.set_highlighter(new_language.name(), cx);
-                }),
-                Body::Read(body) => body.highlight(&path, &cx.theme().highlight_theme),
-            }
+                    if new_language == Language::Make {
+                        editor.set_tab_size(makefile::TABS, cx);
+                    } else if old_language == Language::Make {
+                        editor.set_tab_size(TabSize::default(), cx);
+                    }
+                }
+                gitignore::configure(editor, &self.root, &path, cx);
+            }),
+            Body::Read(body) if new_language != old_language => body.highlight(&path, &cx.theme().highlight_theme),
+            Body::Read(_) => {}
         }
         if self.saving && matches!(self.body, Body::Edit { .. }) {
             self.disk_generation += 1;
             self.error = Some("Arquivo movido. Confira o rascunho e tente novamente.".into());
         }
         self.path = path;
+        self.refresh_make_gutter(cx);
         self._watcher = watch_file(&self.path, self.disk_wake.clone());
         cx.notify();
     }
 
     fn save(&mut self, resolve: bool, cx: &mut Context<Self>) {
+        self.save_then(resolve, None, cx);
+    }
+
+    fn save_then(&mut self, resolve: bool, make_target: Option<String>, cx: &mut Context<Self>) {
         let Body::Edit { state, format, .. } = &self.body else {
             return;
         };
@@ -551,6 +599,9 @@ impl Document {
                         document.saved_revision = revision;
                         document.conflict = None;
                         document.error = warning.map(Into::into);
+                        if let Some(target) = make_target && !document.dirty() {
+                            cx.emit(RunMake { path: document.path.clone(), target });
+                        }
                     }
                     Ok(WriteOutcome::SaveCopyRequired) => {
                         document.error = Some("Não é possível substituir o original com segurança. Salve uma cópia em outro caminho.".into());
@@ -851,11 +902,15 @@ mod tests {
 
     #[test]
     fn previewable_documents_highlight_source_tokens_in_both_themes() {
+        super::init_make_syntax();
         for theme in [HighlightTheme::default_light(), HighlightTheme::default_dark()] {
             for (name, source, token) in [
                 ("readme.MD", "# Phoenix\n", "Phoenix"),
                 ("notes.markdown", "## Detalhes\n", "Detalhes"),
                 ("logo.SVG", "<svg><path fill=\"red\"/></svg>", "path"),
+                ("Makefile", "build-app:\n\tcargo build\n", "build-app"),
+                ("sub/GNUmakefile", "deploy:\n\tpublish\n", "publish"),
+                ("scripts/build.mk", "# rules\n", "rules"),
             ] {
                 let offset = source.find(token).unwrap();
                 let spans = super::document_highlights(Path::new(name), source, &theme);

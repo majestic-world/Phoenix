@@ -437,6 +437,7 @@ fn main() {
         .with_assets(gpui_kit::assets::AllAssets)
         .run(|cx| {
             gpui_kit::init(cx);
+            document::init_make_syntax();
             cx.set_global(modal::Modal::default());
             let loaded = workspace::Profile::load();
             let notice = loaded.as_ref().err()

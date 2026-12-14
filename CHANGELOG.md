@@ -3,6 +3,8 @@
 ## 0.16
 
 ### Arquivos
+- Makefiles ganharam realce de sintaxe e botões para executar alvos diretamente na margem do editor. Se houver alterações, o Phoenix salva o arquivo antes de executar.
+- Em `.gitignore`, o editor sugere arquivos e pastas conforme você digita, inclusive em subpastas.
 - Na árvore de arquivos, use **Colar** no menu do botão direito ou **Ctrl+V** para copiar arquivos do Explorador do Windows para a pasta selecionada. Com um arquivo selecionado ou sem seleção, o destino é a raiz do projeto. Arquivos existentes não são substituídos.
 - No modo **Split**, o botão **Restaurar divisão padrão** agora fica no mesmo grupo de **Arquivos**, **Git** e **Split**.
 

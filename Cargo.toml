@@ -12,8 +12,9 @@ gpui-kit = { version = "=0.12.0", default-features = false, features = [
     "gpui-pre", "component", "assets",
     "tree-sitter-rust", "tree-sitter-javascript", "tree-sitter-typescript", "tree-sitter-tsx",
     "tree-sitter-html", "tree-sitter-css", "tree-sitter-python", "tree-sitter-toml", "tree-sitter-php",
-    "tree-sitter-markdown",
+    "tree-sitter-markdown", "tree-sitter-make",
 ] }
+lsp-types = "0.97"
 # Keep upstream's cell API but count extended graphemes on the VT grid (DEC 2027).
 alacritty_terminal = { package = "zgx-alacritty-terminal", git = "https://github.com/zeronsh/zgx", rev = "dc7309a58efb3e3c6f66d1f494a0f5fa13e483ac", default-features = false }
 similar = "2.7"

@@ -169,11 +169,14 @@ impl Document {
         if mode != Layout::Preview {
             let code = match &self.body {
                 Body::Read(body) => self.preview(body),
-                Body::Edit { state, .. } => Editor::new(state)
-                    .bordered(false)
-                    .text_size(px(14.))
-                    .h_full()
-                    .into_any_element(),
+                Body::Edit { state, .. } => {
+                    let editor = Editor::new(state).bordered(false).text_size(px(14.)).h_full();
+                    if let Some(gutter) = &self.make_gutter {
+                        gutter.with_editor(editor, state, self.dirty(), cx)
+                    } else {
+                        editor.into_any_element()
+                    }
+                }
             };
             row = row.child(
                 div()

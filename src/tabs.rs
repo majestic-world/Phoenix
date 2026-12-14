@@ -3,7 +3,7 @@ use crate::{
     browser::Browser,
     chat::process::Job,
     chat_view::ChatView,
-    document::{Document, DocumentChanged},
+    document::{Document, DocumentChanged, RunMake},
     files::{Kind, kind},
     modal::confirm,
     panes::{Pane, Terminal},
@@ -450,6 +450,11 @@ impl Phoenix {
             // Redraw the tab strip when the document gains or loses unsaved changes.
             cx.subscribe(&view, |_, _, _: &DocumentChanged, cx| cx.notify())
                 .detach();
+            cx.subscribe_in(&view, w, |v, source, request: &RunMake, w, cx| {
+                if v.active_document().as_ref() == Some(source) {
+                    v.run_make_target(&request.path, &request.target, w, cx);
+                }
+            }).detach();
             self.tabs.push(Tab {
                 id: self.next,
                 content: Content::File {

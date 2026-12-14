@@ -2,6 +2,9 @@
 //! Gradle…) and its task. F1 or the run button runs the active one in a hidden
 //! PowerShell whose terminal opens as a tab of its own without taking focus. Running
 //! again stops the last run first, with the whole process tree it started.
+mod makefile;
+
+pub(crate) use makefile::make_rules;
 use crate::{
     Phoenix, Session,
     chat::process::Job,
@@ -171,6 +174,7 @@ pub(crate) enum RunState {
 /// The last run in a folder: its terminal tab and how it is going.
 pub(crate) struct Run {
     tab: u64,
+    name: String,
     state: RunState,
     _monitor: Task<()>,
 }
@@ -238,25 +242,26 @@ impl Detected {
     }
 }
 
-/// Explicit targets of a Makefile, in order; special (`.PHONY`), pattern and variable
-/// lines are left out.
+/// The task selector offers each name once, in order of first appearance.
 fn make_targets(text: &str) -> Vec<String> {
-    let mut targets: Vec<String> = Vec::new();
-    for line in text.lines() {
-        if line.starts_with(['\t', ' ', '#', '.']) {
-            continue;
-        }
-        let Some((head, rest)) = line.split_once(':') else { continue };
-        if rest.starts_with('=') || head.contains(['=', '$', '%']) {
-            continue;
-        }
-        for name in head.split_whitespace() {
-            if !targets.iter().any(|t| t == name) {
-                targets.push(name.to_owned());
+    let mut targets = Vec::new();
+    for (_, names) in make_rules(text) {
+        for name in names {
+            if !targets.contains(&name) {
+                targets.push(name);
             }
         }
     }
     targets
+}
+
+/// Keep both the file and the goal out of PowerShell. `--` also ends Make's
+/// option parsing; `-f` takes the file name relative to the working directory.
+fn make_invocation<'a>(path: &'a Path, target: &'a str) -> Option<(&'a Path, [&'a OsStr; 4])> {
+    if !makefile::literal_target(target) {
+        return None;
+    }
+    Some((path.parent()?, [OsStr::new("-f"), path.file_name()?, OsStr::new("--"), OsStr::new(target)]))
 }
 
 fn npm_scripts(text: &str) -> Vec<String> {
@@ -296,15 +301,38 @@ impl Phoenix {
     /// Without a configuration, ask for one.
     pub(crate) fn run_project(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         let project = self.project_of(&self.directory);
-        let Some(config) = self.prefs.run_configs.get(&project).and_then(RunConfigs::active).cloned() else {
+        let Some(config) = self.prefs.run_configs.get(&project).and_then(RunConfigs::active) else {
             return self.edit_run_config(false, w, cx);
         };
         let Some((_, shell)) = shell::resolve(self.prefs.powershell) else {
             self.notice = "Executar: o PowerShell não foi encontrado.".into();
             return cx.notify();
         };
+        let line = config.command_line(|file| self.directory.join(file).is_file());
+        let args = [OsStr::new("-NoLogo"), OsStr::new("-NoProfile"), OsStr::new("-Command"), OsStr::new(&line)];
+        self.launch_run(config.name.clone(), shell.as_os_str(), &args, None, w, cx);
+    }
+
+    pub(crate) fn run_make_target(&mut self, path: &Path, target: &str, w: &mut Window, cx: &mut Context<Self>) {
+        let Some((dir, args)) = make_invocation(path, target) else {
+            self.notice = "Executar: arquivo ou alvo do Make inválido.".into();
+            return cx.notify();
+        };
+        self.launch_run(format!("make {target}"), OsStr::new("make"), &args, Some(dir), w, cx);
+    }
+
+    /// A nested Makefile changes the working directory, not the project that
+    /// owns the terminal, stop action and run monitor.
+    fn launch_run(
+        &mut self,
+        name: String,
+        program: &OsStr,
+        args: &[&OsStr],
+        cwd: Option<&Path>,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let dir = self.directory.clone();
-        let line = config.command_line(|file| dir.join(file).is_file());
         // The last run's app may hold the files this build rewrites.
         let tab = self.runs.remove(&dir).map(|run| run.tab)
             .filter(|&id| self.tabs.iter().filter_map(Tab::as_terminal).any(|t| t.pane(id).is_some()));
@@ -319,11 +347,10 @@ impl Phoenix {
         if tab.is_some() && tab == self.terminal_drag.map(|drag| drag.pane()) {
             self.terminal_drag = None;
         }
-        let args = [OsStr::new("-NoLogo"), OsStr::new("-NoProfile"), OsStr::new("-Command"), OsStr::new(&line)];
-        let session = match Session::run(shell.as_os_str(), &args, &dir, size, self.prefs.terminal_history) {
+        let session = match Session::run(program, args, cwd.unwrap_or(&dir), size, self.prefs.terminal_history) {
             Ok(session) => session,
             Err(error) => {
-                self.notice = format!("Executar {}: {error:#}", config.name);
+                self.notice = format!("Executar {name}: {error:#}");
                 return cx.notify();
             }
         };
@@ -346,7 +373,7 @@ impl Phoenix {
             }
         }
         let monitor = self.monitor_run(dir.clone(), id, job, code, cx);
-        self.runs.insert(dir, Run { tab: id, state: RunState::Starting, _monitor: monitor });
+        self.runs.insert(dir, Run { tab: id, name, state: RunState::Starting, _monitor: monitor });
         self.notice.clear();
         cx.notify();
     }
@@ -534,14 +561,17 @@ impl Phoenix {
         let run = self.current_run();
         let state = run.map(|run| run.state);
         let busy = matches!(state, Some(RunState::Starting | RunState::Running));
-        let label = match (&active, state) {
-            (None, _) => "Configurar execução (F1)".to_owned(),
-            (Some(name), Some(RunState::Starting)) => format!("Iniciando {name} · F1 reinicia"),
-            (Some(name), Some(RunState::Running)) => format!("Em execução: {name} · F1 reinicia"),
-            (Some(name), Some(RunState::Failed(code))) => {
-                format!("{name} falhou (código {code}) · F1 executa de novo")
-            }
-            (Some(name), _) => format!("Executar {name} (F1)"),
+        let restart = busy && run.is_some_and(|run| Some(&run.name) == active.as_ref());
+        let action = match &active {
+            None => "Configurar execução (F1)".to_owned(),
+            Some(_) if restart => "F1 reinicia".to_owned(),
+            Some(name) => format!("Executar {name} (F1)"),
+        };
+        let label = match run {
+            Some(Run { name, state: RunState::Starting, .. }) => format!("Iniciando {name} · {action}"),
+            Some(Run { name, state: RunState::Running, .. }) => format!("Em execução: {name} · {action}"),
+            Some(Run { name, state: RunState::Failed(code), .. }) => format!("{name} falhou (código {code}) · {action}"),
+            _ => action,
         };
         let p = palette();
         let glyph = |color: u32| svg().path("icons/play.svg").size(px(15.)).flex_none().text_color(rgb(color));
@@ -588,7 +618,7 @@ impl Phoenix {
                         menu = menu.separator();
                     }
                     let ready = |enabled: bool| if enabled { Entry::Normal } else { Entry::Disabled };
-                    menu.item(if busy {
+                    menu.item(if restart {
                         item("Reiniciar (F1)", "icons/rotate-cw.svg", Entry::Normal, Phoenix::run_project)
                     } else {
                         item("Executar (F1)", "icons/play.svg", Entry::Normal, Phoenix::run_project)
@@ -754,7 +784,24 @@ impl Render for RunForm {
 
 #[cfg(test)]
 mod tests {
-    use super::{RunConfig, RunConfigs, RunTool, ant_targets, make_targets, npm_scripts};
+    use super::{RunConfig, RunConfigs, RunTool, ant_targets, make_invocation, make_targets, npm_scripts};
+    use std::{ffi::OsStr, path::Path};
+
+    #[test]
+    fn make_runs_the_selected_file_in_its_own_directory_with_literal_arguments() {
+        let path = Path::new("nested dir/Bob's $build; test.mk");
+        let (cwd, args) = make_invocation(path, "deploy-preview").unwrap();
+        assert_eq!(cwd, Path::new("nested dir"));
+        assert_eq!(args, ["-f", "Bob's $build; test.mk", "--", "deploy-preview"].map(OsStr::new));
+        for target in ["-n", "--eval=x", "a;echo", "a|b", "$(cmd)", "a`n", "x=y"] {
+            assert!(make_invocation(path, target).is_none());
+        }
+    }
+
+    #[test]
+    fn task_selector_deduplicates_repeated_rules_without_sorting() {
+        assert_eq!(make_targets("run build:\nrun: dep\nbuild deploy:\n"), ["run", "build", "deploy"]);
+    }
 
     #[test]
     fn build_files_offer_their_tasks() {
