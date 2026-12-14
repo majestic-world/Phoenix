@@ -184,6 +184,33 @@ pub fn create_file(root: &Path, folder: &Path, name: &str) -> io::Result<PathBuf
     Ok(path)
 }
 
+/// Copy only regular files, publishing each complete file without replacing an existing name.
+#[cfg(windows)]
+pub(crate) fn paste_file(root: &Path, folder: &Path, source: &Path) -> io::Result<()> {
+    let name = relative::basename(source)?;
+    if !source.is_absolute() || name.eq_ignore_ascii_case(".git") {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    check_name(name.to_str().ok_or(io::ErrorKind::InvalidInput)?)?;
+    let source = open_document(source.parent().ok_or(io::ErrorKind::InvalidInput)?, source)?;
+    if kind(&source.metadata()?) != Kind::File {
+        return Err(io::ErrorKind::Unsupported.into());
+    }
+
+    let _gate = PUBLICATION_GATE.read().unwrap_or_else(|e| e.into_inner());
+    let guards = guard_folders(root, folder)?;
+    let parent = guards.last().expect("pinned root");
+    // Avoid streaming a large file just to discover a collision. The final rename
+    // also refuses a name created after this check.
+    match relative::open(parent, name, relative::Mode::Anchor) {
+        Ok(_) => return Err(io::ErrorKind::AlreadyExists.into()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let area = staging::Staging::open(parent, folder, true)?;
+    save::publish_new(&area, parent, &folder.join(name), source, None)
+}
+
 pub fn create_folder(root: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
     check_name(name)?;
     let _guards = guard_folders(root, folder)?;

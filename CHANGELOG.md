@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16
+
+### Arquivos
+- Na árvore de arquivos, use **Colar** no menu do botão direito ou **Ctrl+V** para copiar arquivos do Explorador do Windows para a pasta selecionada. Com um arquivo selecionado ou sem seleção, o destino é a raiz do projeto. Arquivos existentes não são substituídos.
+
 ## 0.15
 
 ### Desempenho

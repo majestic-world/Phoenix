@@ -1,5 +1,5 @@
 //! The project file tree in the inspector: browse, filter, and manage files through the
-//! context menu (new file or folder, rename, Recycle Bin, reveal in File Explorer, copy path).
+//! context menu (new file or folder, paste, rename, Recycle Bin, reveal in File Explorer, copy path).
 use crate::{
     file_icons,
     files::{self, Kind, guard_folders, invalid_name, reason},
@@ -233,6 +233,13 @@ fn collect_rows(walk: &Walk, folder: &Path, depth: usize, rows: &mut Vec<Row>) {
     }
 }
 
+fn paste_folder<'a>(root: &'a Path, selected: Option<&'a Entry>) -> &'a Path {
+    match selected {
+        Some(entry) if entry.kind == Kind::Folder => &entry.path,
+        _ => root,
+    }
+}
+
 pub struct Explorer {
     root: PathBuf,
     root_name: SharedString,
@@ -250,8 +257,9 @@ pub struct Explorer {
     branch: Option<String>,
     /// The name was just copied; its check is showing.
     copied: bool,
+    tree_focus: FocusHandle,
     /// The entry last clicked, marked in the tree.
-    selected: Option<PathBuf>,
+    selected: Option<Arc<Entry>>,
     owner: WeakEntity<crate::Phoenix>,
     scroll: UniformListScrollHandle,
 }
@@ -293,6 +301,7 @@ impl Explorer {
             branch: None,
             copied: false,
             scroll: UniformListScrollHandle::new(),
+            tree_focus: cx.focus_handle(),
             selected: None,
             owner,
         };
@@ -412,11 +421,15 @@ impl Explorer {
         self.schedule_read(cx);
     }
 
-    fn select(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
-        if self.selected.as_ref() != Some(&entry.path) {
-            self.selected = Some(entry.path.clone());
+    fn mark(&mut self, entry: Option<&Arc<Entry>>, cx: &mut Context<Self>) {
+        if self.selected.as_ref().map(Arc::as_ptr) != entry.map(Arc::as_ptr) {
+            self.selected = entry.cloned();
             cx.notify();
         }
+    }
+
+    fn select(&mut self, entry: &Arc<Entry>, window: &mut Window, cx: &mut Context<Self>) {
+        self.mark(Some(entry), cx);
         if entry.kind == Kind::Folder {
             if !self.expanded.remove(&entry.path) {
                 self.expanded.insert(entry.path.clone());
@@ -430,6 +443,49 @@ impl Explorer {
         let _ = self.owner.update(cx, |owner, cx| {
             owner.open_document(entry.path.clone(), window, cx);
         });
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.read_from_clipboard().into_iter().flat_map(ClipboardItem::into_entries)
+            .find_map(|entry| match entry {
+                ClipboardEntry::ExternalPaths(paths) if !paths.paths().is_empty() => Some(paths),
+                _ => None,
+            });
+        let Some(paths) = paths else {
+            self.error = Some("Não há arquivos na área de transferência.".into());
+            cx.notify();
+            return;
+        };
+
+        let root = self.root.clone();
+        let folder = paste_folder(&root, self.selected.as_deref()).to_owned();
+        if folder != root && self.expanded.insert(folder.clone()) {
+            self.load(folder.clone(), cx);
+            self.rebuild(cx);
+        }
+        let task = cx.background_spawn(async move {
+            let mut failure = None;
+            for source in paths.paths() {
+                if let Err(error) = files::paste_file(&root, &folder, source) {
+                    failure.get_or_insert_with(|| {
+                        let name = source.file_name().unwrap_or_default().to_string_lossy();
+                        let message = match error.kind() {
+                            io::ErrorKind::Unsupported => "Só é possível colar arquivos, não pastas ou links.",
+                            _ => reason(error),
+                        };
+                        format!("Não foi possível colar {name}: {message}")
+                    });
+                }
+            }
+            failure
+        });
+        cx.spawn(async move |this, cx| {
+            let failure = task.await;
+            let _ = this.update(cx, |view, cx| {
+                view.error = failure.map(Into::into);
+                view.refresh(cx);
+            });
+        }).detach();
     }
 
     /// Start typing a name: a new file or folder in `folder`, or a new name for `target`.
@@ -635,7 +691,8 @@ impl Explorer {
         root: PathBuf,
         entry: Option<Arc<Entry>>,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
-        move |menu, _, _| {
+        move |menu, _, cx| {
+            let _ = this.update(cx, |view, cx| view.mark(entry.as_ref(), cx));
             let item = |label: &'static str,
                         icon: &'static str,
                         run: Box<dyn Fn(&mut Explorer, &mut Window, &mut Context<Explorer>)>| {
@@ -687,6 +744,11 @@ impl Explorer {
                     ))
                     .separator();
             }
+            menu = menu.item(item(
+                "Colar",
+                "icons/clipboard-paste.svg",
+                Box::new(|view, _, cx| view.paste(cx)),
+            )).separator();
             if let Some(entry) = entry.clone() {
                 let (renamed, deleted) = (entry.clone(), entry.clone());
                 menu = menu
@@ -789,7 +851,7 @@ impl Explorer {
         let ignored = status.is_none()
             && !self.ignored.is_empty()
             && entry.path.ancestors().any(|path| self.ignored.contains(path));
-        let selected = self.selected.as_ref() == Some(&entry.path);
+        let selected = self.selected.as_ref().is_some_and(|s| s.path == entry.path);
         let icon = match entry.kind {
             Kind::File => file_icons::file(&entry.path, file_icons::FilePlace::Tree { selected, ignored }, scale, cx),
             Kind::Folder => file_icons::folder(&entry.path, open, ignored, scale, cx),
@@ -894,7 +956,11 @@ impl Explorer {
                         .child(letter.to_string())
                 })
             })
-            .on_click(cx.listener(move |view, _, window, cx| view.select(&target, window, cx)))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                cx.stop_propagation();
+                view.select(&target, window, cx);
+                window.focus(&view.tree_focus, cx);
+            }))
             .context_menu(Self::menu(
                 cx.weak_entity(),
                 self.root.clone(),
@@ -1027,6 +1093,23 @@ impl Render for Explorer {
             .child(
                 div()
                     .id("explorer-area")
+                    .track_focus(&self.tree_focus)
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        if view.tree_focus.is_focused(window) {
+                            view.mark(None, cx);
+                        }
+                    }))
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                        let key = &event.keystroke;
+                        if view.edit.is_none() && key.key == "v" && key.modifiers.control
+                            && !key.modifiers.alt && !key.modifiers.shift && !key.modifiers.platform
+                        {
+                            cx.stop_propagation();
+                            if !event.is_held {
+                                view.paste(cx);
+                            }
+                        }
+                    }))
                     .relative()
                     .flex_1()
                     .min_h_0()
@@ -1042,7 +1125,7 @@ impl Render for Explorer {
 
 #[cfg(test)]
 mod tests {
-    use super::{FolderReads, HashSet, Kind, Path, PathBuf, Row, Walk, collect_rows, read_batch, read_folder};
+    use super::{FolderReads, HashSet, Kind, Path, PathBuf, Row, Walk, collect_rows, files, paste_folder, read_batch, read_folder};
     use std::fs;
 
     fn visible_names(reads: &FolderReads, root: &Path, expanded: &HashSet<PathBuf>) -> Vec<String> {
@@ -1052,6 +1135,32 @@ mod tests {
             Row::Entry(_, entry) => Some(entry.name.to_string()),
             _ => None,
         }).collect()
+    }
+
+    #[test]
+    fn paste_targets_only_a_selected_folder_otherwise_the_project_root() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let folder = root.join("assets");
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("existing.txt"), "keep").unwrap();
+        let folders = read_folder(root, root).unwrap();
+        let nested = read_folder(root, &folder).unwrap();
+        let clipboard = tempfile::tempdir().unwrap();
+        for (selection, name, destination) in [
+            (Some(folders[0].as_ref()), "ação.bin", folder.as_path()),
+            (Some(nested[0].as_ref()), "from-file.bin", root),
+            (None, "from-background.bin", root),
+        ] {
+            let source = clipboard.path().join(name);
+            fs::write(&source, [0, 255, 42]).unwrap();
+            files::paste_file(root, paste_folder(root, selection), &source).unwrap();
+            assert_eq!(fs::read(destination.join(name)).unwrap(), [0, 255, 42]);
+        }
+        let conflict = clipboard.path().join("existing.txt");
+        fs::write(&conflict, "replace").unwrap();
+        assert_eq!(files::paste_file(root, &folder, &conflict).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read_to_string(folder.join("existing.txt")).unwrap(), "keep");
     }
 
     #[test]
