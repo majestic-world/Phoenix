@@ -129,6 +129,7 @@
     if (track) pending = text;
     error = '';
     if (offset) scroll(0);
+    else stopTouchScroll();
     return true;
   }
   function press(key: string, c = ctrl, a = alt, shift = false) {
@@ -143,6 +144,7 @@
       if (!online || !send('input', { key: physical, ctrl: c, alt: a, shift }))
         error = 'Sem conexão. Entrada não enviada.';
       if (offset) scroll(0);
+      else stopTouchScroll();
     }
     ctrl = alt = false;
   }
@@ -202,18 +204,57 @@
     }
   }
   function scroll(n: number) {
-    offset = Math.max(0, Math.min(history, n));
+    stopTouchScroll();
+    setOffset(n);
+  }
+  function setOffset(n: number) {
+    const next = Math.max(0, Math.min(history, n));
+    if (next === offset) return;
+    offset = next;
     schedule();
   }
-  let swipe: { id: number; x: number; y: number; vertical: boolean; remainder: number } | undefined;
+  const historyDragGain = 2;
+  const coastDuration = 240;
+  let coastFrame = 0;
+  let swipe: {
+    id: number; x: number; y: number; time: number;
+    vertical: boolean; velocity: number; remainder: number;
+  } | undefined;
+  function stopTouchScroll() {
+    swipe = undefined;
+    cancelAnimationFrame(coastFrame);
+    coastFrame = 0;
+  }
   function startSwipe(e: PointerEvent) {
     if (e.pointerType !== 'touch') return;
-    swipe = e.isPrimary && history && gridHeight
-      ? { id: e.pointerId, x: e.clientX, y: e.clientY, vertical: false, remainder: 0 }
-      : undefined;
+    stopTouchScroll();
+    if (e.isPrimary && online && history && gridHeight) {
+      swipe = {
+        id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
+        vertical: false, velocity: 0, remainder: 0,
+      };
+    }
+  }
+  function panTouch(dy: number, motion: { remainder: number }) {
+    if (!rows.length || !gridHeight) return false;
+    // Pan the visible grid 1:1 before applying gain to the server's scrollback.
+    if (gridHeight > viewportHeight) {
+      const top = viewport.scrollTop;
+      viewport.scrollTop = top - dy;
+      dy -= top - viewport.scrollTop;
+    }
+    if (!dy) return true;
+    const lineHeight = gridHeight / rows.length;
+    const distance = motion.remainder + dy * historyDragGain;
+    const lines = Math.trunc(distance / lineHeight);
+    motion.remainder = distance % lineHeight;
+    if (lines) setOffset(offset + lines);
+    const canContinue = dy > 0 ? offset < history : offset > 0;
+    if (!canContinue) motion.remainder = 0;
+    return canContinue;
   }
   function moveSwipe(e: PointerEvent) {
-    if (swipe?.id !== e.pointerId || !rows.length || !gridHeight) return;
+    if (swipe?.id !== e.pointerId) return;
     const dy = e.clientY - swipe.y;
     if (!swipe.vertical) {
       const dx = Math.abs(e.clientX - swipe.x);
@@ -224,19 +265,33 @@
       }
       swipe.vertical = true;
     }
+    const speed = dy / Math.max(8, e.timeStamp - swipe.time);
+    swipe.velocity = Math.max(-2, Math.min(2, speed));
+    swipe.time = e.timeStamp;
     swipe.y = e.clientY;
-    // An unfitted grid can overflow the viewport. Pan within it before
-    // spending the rest of the gesture on the server's scrollback.
-    const top = viewport.scrollTop;
-    if (gridHeight > viewportHeight) viewport.scrollTop = top - dy;
-    const distance = swipe.remainder + dy - (top - viewport.scrollTop);
-    const lineHeight = gridHeight / rows.length;
-    const lines = Math.trunc(distance / lineHeight);
-    swipe.remainder = distance % lineHeight;
-    if ((lines > 0 && offset < history) || (lines < 0 && offset > 0)) scroll(offset + lines);
+    panTouch(dy, swipe);
   }
   function endSwipe(e: PointerEvent) {
-    if (swipe?.id === e.pointerId) swipe = undefined;
+    const motion = swipe;
+    if (motion?.id !== e.pointerId) return;
+    swipe = undefined;
+    const { velocity } = motion;
+    if (
+      e.type !== 'pointerup' || e.timeStamp - motion.time > 80 || Math.abs(velocity) < 0.25 ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) return;
+    const start = performance.now();
+    let traveled = 0;
+    const coast = (now: number) => {
+      coastFrame = 0;
+      const elapsed = Math.max(0, Math.min(coastDuration, now - start));
+      // Integrate linear deceleration so the distance is independent of refresh rate.
+      const distance = velocity * elapsed * (1 - elapsed / (2 * coastDuration));
+      const more = panTouch(distance - traveled, motion);
+      traveled = distance;
+      if (more && elapsed < coastDuration) coastFrame = requestAnimationFrame(coast);
+    };
+    coastFrame = requestAnimationFrame(coast);
   }
   function schedule() {
     dirty = true;
@@ -260,6 +315,7 @@
     else {
       live = false;
       waiting = false;
+      stopTouchScroll();
       clearTimeout(timer);
       timer = 0;
       if (pending) {
@@ -268,7 +324,10 @@
       }
     }
   });
-  onDestroy(() => clearTimeout(timer));
+  onDestroy(() => {
+    clearTimeout(timer);
+    stopTouchScroll();
+  });
   export function receive(e: { op: string; data: Frame & { receipt: number }; error?: string }) {
     if (e.op === 'resize') {
       if (e.error) error = e.error;
@@ -310,7 +369,7 @@
 <div
   class="terminal"
   class:phone={phone.current}
-  class:scrollback={history > 0}
+  class:scrollback={online && history > 0}
   role="textbox"
   aria-label="Terminal"
   tabindex="0"

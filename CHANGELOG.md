@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.2
+
+### Phoenix Web
+- No celular, o histórico do terminal percorre o dobro de linhas por arrasto. Um deslize rápido mantém a rolagem por um instante depois que você solta; toque no terminal para parar.
+
 ## 0.18.1
 
 ### Phoenix Web
