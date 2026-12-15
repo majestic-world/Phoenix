@@ -42,11 +42,31 @@
     operation = '',
     unknown = $state(false),
     loading = $state(false);
+  function nearEnd() {
+    return box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+  }
+  function followResize(node: HTMLDivElement) {
+    let following = true;
+    const onScroll = () => {
+      following = nearEnd();
+    };
+    const observer = new ResizeObserver(() => {
+      if (following && node.clientHeight) node.scrollTop = node.scrollHeight;
+    });
+    observer.observe(node);
+    node.addEventListener('scroll', onScroll);
+    return {
+      destroy() {
+        observer.disconnect();
+        node.removeEventListener('scroll', onScroll);
+      },
+    };
+  }
   const update = coalesce(
     async () => {
       if (!online) return;
       const result = await call<Snapshot>('chat');
-      const end = !snapshot || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      const end = !snapshot || nearEnd();
       if (result.question?.serial !== snapshot?.question?.serial) response = '';
       if (operation && result.operation === operation) {
         unknown = false;
@@ -108,7 +128,7 @@
   }
 </script>
 
-<div class="conversation" bind:this={box}>
+<div class="conversation" bind:this={box} use:followResize>
   {#if older[0]?.index ?? snapshot?.page.before}<button disabled={!online || loading} onclick={history}
       >Mensagens anteriores</button
     >{/if}

@@ -220,6 +220,35 @@
     },
     (e) => (error = String(e)),
   );
+  // Safari can pan the visual viewport after the keyboard has already resized it.
+  function fitViewport(node: HTMLElement) {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    let frame = 0;
+    const sync = () => {
+      frame = 0;
+      // Leave pinch zoom and panning to the browser.
+      const zoomed = viewport.scale !== 1;
+      node.style.top = zoomed ? '' : `${viewport.offsetTop}px`;
+      node.style.height = zoomed ? '' : `${viewport.height}px`;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(sync);
+    };
+    sync();
+    viewport.addEventListener('resize', schedule);
+    viewport.addEventListener('scroll', schedule);
+    window.addEventListener('resize', schedule);
+    return {
+      destroy() {
+        cancelAnimationFrame(frame);
+        viewport.removeEventListener('resize', schedule);
+        viewport.removeEventListener('scroll', schedule);
+        window.removeEventListener('resize', schedule);
+      },
+    };
+  }
+
   onMount(() => {
     const stored = sessionStorage.getItem(pendingKey());
     if (stored) uncertain = JSON.parse(stored);
@@ -234,11 +263,6 @@
     }
     layout();
     width.addEventListener('change', layout);
-    const viewport = window.visualViewport;
-    const resize = () =>
-      document.documentElement.style.setProperty('--viewport', (viewport?.height ?? innerHeight) + 'px');
-    resize();
-    viewport?.addEventListener('resize', resize);
     const retry = () => {
       if (!disposed && !document.hidden) {
         timer = window.setTimeout(connect, delay);
@@ -300,7 +324,6 @@
     window.addEventListener('online', connect);
     return () => {
       width.removeEventListener('change', layout);
-      viewport?.removeEventListener('resize', resize);
       disposed = true;
       attempt++;
       clearTimeout(timer);
@@ -311,7 +334,7 @@
   });
 </script>
 
-<div class="workspace">
+<div class="workspace" use:fitViewport>
   <header>
     <img src="/icon-192.png" width="26" alt="" />
     <strong>Phoenix Web</strong>

@@ -1,8 +1,15 @@
+html:has(.workspace) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
 .workspace {
-  height: var(--viewport, 100dvh);
+  position: fixed;
+  inset: 0 0 auto;
+  height: 100dvh;
+  container: workspace / size;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  overflow: clip;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
@@ -275,7 +282,7 @@ nav {
   padding: 6px;
   flex: 1;
   line-height: 20px;
-  max-height: 22dvh;
+  max-height: 22cqh;
   resize: none;
   field-sizing: content;
 }
@@ -365,7 +372,7 @@ nav {
     padding: 14px;
   }
 }
-@media (max-height: 500px) {
+@container workspace (max-height: 500px) {
   header {
     height: 30px;
   }

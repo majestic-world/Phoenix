@@ -386,7 +386,7 @@
       margin: 0 6px 6px;
     }
   }
-  @media (max-height: 500px) {
+  @container workspace (max-height: 500px) {
     .controls,
     .keys {
       padding-bottom: 2px;
