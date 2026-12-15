@@ -1,0 +1,35 @@
+# Execução — Phoenix Web
+
+Fonte: [spec](spec.md). Checkout: C:/Users/Dev/orca/workspaces/Phoenix IDE/dev. Branch: dev. base_sha: d3049edf3e0f03c695c97cd0cbf2146b73522c3b. Índice e árvore inicialmente limpos. Sem tickets anteriores.
+
+Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes de teste locais. API diretamente para falhas, permissões, reconexão e limites difíceis na UI. Aparelhos e tailnet reais exigem validação separada. Implementação local não encerra tickets antes da revisão e validação integrada.
+
+## Etapa 01
+
+[Ativar o servidor local e instalar a interface incorporada](issues/01-local.md) — depende de: Nenhum.
+
+## Etapa 02
+
+[Parear e acessar pela rede privada](issues/02-privado.md) — depende de: 01.
+
+## Etapa 03
+
+[Navegar por projetos e localizar sessões](issues/03-catalogo.md) — depende de: 02.
+
+## Etapa 04
+
+[Conversar com agentes e criar abas](issues/04-chat.md) — depende de: 03.
+
+## Etapa 05
+
+[Operar o terminal interativo](issues/05-terminal.md) — depende de: 04.
+
+## Etapa 06
+
+[Consultar arquivos e Git](issues/06-arquivos.md) — depende de: 03.
+
+## Etapa 07
+
+[Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
+
+Próxima etapa: 01.
