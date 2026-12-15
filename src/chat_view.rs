@@ -1,6 +1,6 @@
 //! A native, per-tab conversation. Only a chat tab owns a receiver, editor and virtual list.
 mod attachments;
-mod completion;
+pub(crate) mod completion;
 mod context_meter;
 mod controls;
 mod effort;

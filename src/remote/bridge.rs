@@ -1,6 +1,7 @@
 use super::terminal;
 use super::{Access, Hub, auth};
 use crate::attention::{Attention, Notice, Source};
+use crate::chat_view::completion::WebMentions;
 use crate::{
     Phoenix,
     tabs::{Content, Tab},
@@ -22,7 +23,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 use tokio::{sync::oneshot, time::timeout};
@@ -31,6 +32,7 @@ use tokio::{sync::oneshot, time::timeout};
 pub(super) struct Audience {
     viewers: usize,
     frame: Arc<terminal::FrameCache>,
+    mentions: Arc<Mutex<WebMentions>>,
 }
 
 #[derive(Deserialize)]
@@ -46,7 +48,7 @@ pub(super) struct Request {
 }
 impl Request {
     fn reads_disk(&self) -> bool {
-        matches!(self.op.as_str(), "directory" | "file" | "git")
+        matches!(self.op.as_str(), "directory" | "file" | "git" | "mentions")
     }
 }
 pub(super) struct Call {
@@ -148,10 +150,17 @@ pub(super) fn pump(
                         let (folder,dirty,hub)=context??;
                         ensure!(hub.authorized(&call.id)&&!call.answer.is_closed(),"Consulta cancelada.");
                         let req=&call.req;
-                        let sub=hub.inspectors.lock().unwrap().get(&req.project).and_then(|s|s.upgrade());
-                        let result=if let Some(sub)=sub && (req.op=="directory"||req.op=="git"&&req.data["path"].is_null()){
-                            sub.listing(&folder,&req.op,&req.data)?
-                        }else{super::inspect::read(&folder,&req.op,&req.data,dirty)?};
+                        let result = if req.op == "mentions" {
+                            let pane = req.target.split(':').next().unwrap().parse::<u64>()?;
+                            let index = hub.watching.lock().unwrap().get(&pane)
+                                .map(|a| a.mentions.clone()).ok_or_else(||anyhow::anyhow!("Sessão indisponível."))?;
+                            index.lock().unwrap().search(&folder, query(&req.data)?)
+                        } else {
+                            let sub=hub.inspectors.lock().unwrap().get(&req.project).and_then(|s|s.upgrade());
+                            if let Some(sub)=sub && (req.op=="directory"||req.op=="git"&&req.data["path"].is_null()){
+                                sub.listing(&folder,&req.op,&req.data)?
+                            }else{super::inspect::read(&folder,&req.op,&req.data,dirty)?}
+                        };
                         ensure!(hub.authorized(&call.id),"Acesso revogado.");Ok(result)
                     })();
                     let _=call.answer.send(result);
@@ -162,6 +171,12 @@ pub(super) fn pump(
             let _=call.answer.send(reply.unwrap_or_else(|_|Err(anyhow::anyhow!("Janela indisponível."))));
         }
     })
+}
+fn query(data: &Value) -> Result<&str> {
+    data["query"]
+        .as_str()
+        .filter(|s| s.len() <= 512)
+        .ok_or_else(|| anyhow::anyhow!("Busca inválida ou muito longa."))
 }
 fn folder_id(p: &Path) -> String {
     hex::encode(&Sha256::digest(p.as_os_str().as_encoded_bytes())[..16])
@@ -350,6 +365,10 @@ impl Phoenix {
             .iter()
             .find(|t| t.id.to_string() == req.target)
             .and_then(view);
+        if req.op == "commands" {
+            let chat = chat.ok_or_else(|| anyhow::anyhow!("Aba encerrada."))?;
+            return Ok(chat.read(cx).web_commands(query(&req.data)?, req.data["inline"] == true));
+        }
         if req.op == "chat" {
             let chat = chat.ok_or_else(|| anyhow::anyhow!("Aba encerrada."))?;
             return Ok(chat

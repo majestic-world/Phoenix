@@ -266,6 +266,7 @@ nav {
   display: none;
 }
 .compose {
+  position: relative;
   flex: none;
   padding: 7px;
   background: var(--raised);
@@ -309,11 +310,10 @@ nav {
     display: none;
   }
 }
-/* The iOS Home Screen blur extends about 35px below the status bar (WebKit 324438).
-   The 26px mark already has 7px of clearance inside the 40px header. */
+/* Only add breathing room if the installed app still extends under the status bar. */
 @media (max-width: 740px) and (orientation: portrait) {
   header.ios-standalone {
-    margin-top: 28px;
+    margin-top: min(8px, env(safe-area-inset-top));
   }
 }
 @media (max-width: 740px) {

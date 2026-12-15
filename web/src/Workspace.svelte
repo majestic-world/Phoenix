@@ -60,6 +60,7 @@
     sending = $state(false),
     revision = $state(0);
   let drafts = $state<Record<string, string>>({});
+  let skills = $state<Record<string, { start: number; value: string }[]>>({});
   type Creation = { operation: string; projectId: string; text?: string; terminal: boolean };
   let uncertain = $state<Creation>();
   let navigation = 0;
@@ -479,10 +480,17 @@
             </form>
           </div>
         {:else if session?.chat}
-          {#key target}<Chat {call} online={details} {revision} bind:draft={drafts[target]} />{/key}
+          {#key target}<Chat
+              {call}
+              online={details}
+              {revision}
+              bind:draft={drafts[target]}
+              bind:skills={skills[target]}
+            />{/key}
         {:else if session}
           {#key target}<Terminal
               bind:this={terminal}
+              {call}
               online={details}
               {revision}
               {send}

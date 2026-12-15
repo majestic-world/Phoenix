@@ -1,12 +1,13 @@
 use super::{ChatView, mention_files::ProjectFiles};
-use crate::{chat::ChatCommand, theme::palette};
+use crate::{chat::{Agent, ChatCommand}, theme::palette};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     input::{Enter, Escape, IndentInline, InlineToken, InlineTokenContext, InlineTokenSpan, InputToken, MoveDown, MoveUp, Rope},
     scroll::ScrollableElement,
     tooltip::Tooltip,
 };
-use std::{collections::HashSet, ops::Range, sync::Arc, time::{Duration, Instant}};
+use serde_json::{Value, json};
+use std::{collections::HashSet, ops::Range, path::{Path, PathBuf}, sync::Arc, time::{Duration, Instant}};
 
 const FILE_LIMIT: usize = 48;
 const FILE_CACHE_AGE: Duration = Duration::from_secs(15);
@@ -70,6 +71,13 @@ impl Entry {
     fn command(name: &str, detail: impl Into<SharedString>, value: impl Into<SharedString>) -> Self {
         Self { title: format!("/{name}").into(), detail: detail.into(), value: value.into() }
     }
+
+    fn invocation(&self, agent: Agent, inline: bool) -> SharedString {
+        if inline && agent == Agent::Omp && let Some(name) = self.value.strip_prefix("/skill:") {
+            return format!("skill://{name}").into();
+        }
+        self.value.clone()
+    }
 }
 
 fn mention(path: &str) -> String {
@@ -100,6 +108,28 @@ pub(super) fn draft_token(context: &InlineTokenContext, _: &mut Window, _: &mut 
 struct FileSnapshot {
     index: Arc<ProjectFiles>,
     refreshed: Instant,
+}
+
+// Owned by the remote audience, not the desktop editor. Only accessed on a disk worker.
+#[derive(Default)]
+pub(crate) struct WebMentions {
+    root: PathBuf,
+    files: Option<FileSnapshot>,
+}
+
+impl WebMentions {
+    pub(crate) fn search(&mut self, root: &Path, query: &str) -> Value {
+        if self.root != root || self.files.as_ref().is_some_and(|s| s.refreshed.elapsed() >= FILE_CACHE_AGE) {
+            self.files = None;
+            root.clone_into(&mut self.root);
+        }
+        let files = self.files.get_or_insert_with(|| FileSnapshot {
+            index: Arc::new(ProjectFiles::scan(root)),
+            refreshed: Instant::now(),
+        });
+        Value::Array(files.index.search(query, FILE_LIMIT).into_iter()
+            .map(|path| json!({"title":path,"value":mention(path)})).collect())
+    }
 }
 
 struct FileQuery {
@@ -205,26 +235,29 @@ impl Completion {
         true
     }
 
+    fn matches<'a>(entries: &'a [Entry], query: &'a str) -> impl Iterator<Item = &'a Entry> {
+        // Exact names first; a longer prefix match must never hijack a typed command.
+        let query = query.as_bytes();
+        let exact = move |row: &&Entry| row.title.as_bytes()[1..].eq_ignore_ascii_case(query);
+        entries.iter().filter(exact).chain(entries.iter().filter(move |row| {
+            let name = &row.title.as_bytes()[1..];
+            query.is_empty() || (!name.eq_ignore_ascii_case(query)
+                && name.windows(query.len()).any(|w| w.eq_ignore_ascii_case(query)))
+        }))
+    }
+
+    pub(super) fn has_skill(&self, token: &str) -> bool {
+        token.starts_with('$') && self.commands[2..].iter().any(|row| row.value.as_ref() == token)
+    }
+
     fn fill(&mut self, keep_selection: bool) {
         let previous = keep_selection.then(|| self.rows.get(self.selected)).flatten().map(|r| r.value.clone());
         self.revision += 1;
         self.rows.clear();
         if let Some(t) = self.target.as_ref().filter(|t| !self.dismissed && t.source == Source::Commands) {
-            // Exact names first; a longer prefix match must never hijack a typed command.
-            let query = t.query.as_bytes();
-            let mut exact = None;
             // /config and /skills are whole-message UI actions, not inline references.
             let entries = if t.range.start == 0 { &self.commands[..] } else { &self.commands[2..] };
-            for row in entries {
-                let name = &row.title.as_bytes()[1..];
-                if name.eq_ignore_ascii_case(query) {
-                    if exact.is_none() { exact = Some(self.rows.len()); }
-                } else if !query.is_empty() && !name.windows(query.len()).any(|w| w.eq_ignore_ascii_case(query)) {
-                    continue;
-                }
-                self.rows.push(row.clone());
-            }
-            if let Some(ix) = exact { self.rows[..=ix].rotate_right(1); }
+            self.rows.extend(Self::matches(entries, &t.query).cloned());
         }
         self.select_previous(previous);
     }
@@ -236,6 +269,17 @@ impl Completion {
 }
 
 impl ChatView {
+    pub(crate) fn web_commands(&self, query: &str, inline: bool) -> Value {
+        // The first two entries open desktop UI, not agent commands.
+        Value::Array(Completion::matches(&self.completion.commands[2..], query).take(48).map(|row| {
+            json!({
+                "title":&*row.title,
+                "detail":&*row.detail,
+                "value":&*row.invocation(self.session.agent, inline),
+            })
+        }).collect())
+    }
+
     pub(super) fn sync_completion(&mut self, force: bool, w: &mut Window, cx: &mut Context<Self>) {
         let editor = self.composer.read(cx);
         let selection = editor.selected_range();
@@ -335,13 +379,7 @@ impl ChatView {
             Source::Commands => {
                 let label = entry.title.strip_prefix("/skill:").filter(|s| !s.is_empty())
                     .map_or_else(|| entry.title.clone(), |name| format!("/{name}").into());
-                let literal = if t.range.start != 0 && self.session.agent == crate::chat::Agent::Omp
-                    && let Some(name) = entry.value.strip_prefix("/skill:")
-                {
-                    format!("skill://{name}").into()
-                } else {
-                    entry.value.clone()
-                };
+                let literal = entry.invocation(self.session.agent, t.range.start != 0);
                 (literal, label)
             }
         };

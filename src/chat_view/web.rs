@@ -1,5 +1,5 @@
 use super::{Action, ChatView};
-use crate::remote::Hub;
+use crate::{chat::Prompt, remote::Hub};
 use anyhow::{Result, bail, ensure};
 use gpui::{App, Context};
 use serde_json::{Value, json};
@@ -26,6 +26,7 @@ enum DeliveryState {
 
 struct Draft {
     text: String,
+    skills: Vec<String>,
     device: String,
     hub: Weak<Hub>,
     initial: bool,
@@ -93,12 +94,16 @@ impl ChatView {
         {
             return;
         }
-        let draft = self.web.queued.take().unwrap();
+        let mut draft = self.web.queued.take().unwrap();
         if draft
             .hub
             .upgrade()
             .is_some_and(|h| h.authorized(&draft.device))
-            && self.dispatch(Action::Send(draft.text.clone().into()), cx)
+            && {
+                let mut prompt = Prompt::from(draft.text.as_str());
+                prompt.selected_skills = std::mem::take(&mut draft.skills);
+                self.dispatch(Action::Send(prompt), cx)
+            }
         {
             self.awaiting_send = true;
             self.web.pending = Some(draft);
@@ -190,9 +195,24 @@ impl ChatView {
                     },
                     "O estado do agente mudou. Confira a sessão."
                 );
+                let mut skills = Vec::new();
+                if let Some(tokens) = data["skills"].as_array() {
+                    ensure!(tokens.len() <= 64, "Selecione até 64 skills por mensagem.");
+                    for token in tokens.iter().filter_map(Value::as_str) {
+                        ensure!(
+                            self.completion.has_skill(token) && text.contains(token),
+                            "Skill indisponível. Selecione novamente."
+                        );
+                        let name = &token[1..];
+                        if !skills.iter().any(|s| s == name) {
+                            skills.push(name.to_owned());
+                        }
+                    }
+                }
                 self.web.operation = data["operation"].as_str().unwrap_or_default().into();
                 self.web.queued = Some(Draft {
                     text: text.to_owned(),
+                    skills,
                     device: id.into(),
                     hub: Arc::downgrade(hub),
                     initial: op != "queue",

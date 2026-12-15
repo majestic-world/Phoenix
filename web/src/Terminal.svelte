@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { untrack, onDestroy } from 'svelte';
+  import { flushSync, untrack, onDestroy } from 'svelte';
   import Icon from './Icon.svelte';
+  import PromptInput from './PromptInput.svelte';
   type Run = { fg: number; bg: number; bold: boolean; underline: boolean; text: string };
   type Frame = {
     history: number;
@@ -12,11 +13,13 @@
   };
   let {
     send,
+    call,
     online,
     revision,
     draft = $bindable(),
   }: {
     send: (op: string, data: unknown) => boolean;
+    call: <T>(op: string, data?: unknown) => Promise<T>;
     online: boolean;
     revision: number;
     draft?: string;
@@ -34,6 +37,8 @@
     alt = $state(false),
     error = $state('');
   let viewport: HTMLDivElement;
+  let live = $state(false);
+  let keyboardField = $state<HTMLTextAreaElement>();
 
   // Follow vertical cursor moves, not every repaint or manual scroll.
   $effect(() => {
@@ -68,18 +73,19 @@
     'PageUp',
     'PageDown',
   ]);
-  function input(text: string, paste = false, enter = false) {
+  function input(text: string, paste = false, enter = false, track = enter) {
     if (new TextEncoder().encode(text).length > 65536) {
       error = 'Cole até 64 KiB por vez.';
       return;
     }
-    if (!online || !send('input', { text, paste, enter, receipt: enter ? ++receipt : 0 }))
+    if (!online || !send('input', { text, paste, enter, receipt: track ? ++receipt : 0 })) {
       error = 'Sem conexão. Entrada não enviada.';
-    else if (enter) {
-      pending = text;
-      error = '';
+      return false;
     }
+    if (track) pending = text;
+    error = '';
     if (offset) scroll(0);
+    return true;
   }
   function press(key: string, c = ctrl, a = alt, shift = false) {
     if (key === 'Ctrl+C') {
@@ -109,10 +115,47 @@
       press(e.key, e.ctrlKey || ctrl, e.altKey || alt, e.shiftKey);
     }
   }
+  // A terminal agent owns its completion menu. Forward the prefix as typing, never as a
+  // bracketed paste or a submitted command. Only switch after an explicit user action.
+  function direct(text: string) {
+    if (pending || !online) return;
+    if (/[\x00-\x1f\x7f]/.test(text)) {
+      error = 'Use uma única linha sem caracteres de controle para digitar direto.';
+      return;
+    }
+    if (text && !input(text, false, false, text === draft)) return;
+    flushSync(() => {
+      live = true;
+      keyboardOpen = true;
+      ctrl = alt = false;
+    });
+    keyboardField?.focus({ preventScroll: true });
+  }
+  function typeDirect(field: HTMLTextAreaElement) {
+    const text = field.value;
+    field.value = '';
+    if (text && !/[\r\n]/.test(text)) {
+      if ((ctrl || alt) && text.length === 1) press(text);
+      else input(text);
+    }
+  }
+  function beforeDirect(event: InputEvent) {
+    if (event.isComposing) return;
+    if (event.inputType === 'deleteContentBackward') {
+      event.preventDefault();
+      press('Backspace');
+    } else if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
+      event.preventDefault();
+      press('Enter');
+    }
+  }
   function paste(e: ClipboardEvent) {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain');
-    if (text) draft = text;
+    if (text && !pending) {
+      live = false;
+      draft = text;
+    }
   }
   function scroll(n: number) {
     offset = Math.max(0, Math.min(history, n));
@@ -138,6 +181,7 @@
         if (!offset || !rows.length) schedule();
       });
     else {
+      live = false;
       waiting = false;
       clearTimeout(timer);
       timer = 0;
@@ -151,8 +195,10 @@
   export function receive(e: { op: string; data: Frame & { receipt: number }; error?: string }) {
     if (e.error) {
       error = e.error;
-      if (e.op === 'input') pending = '';
-      else waiting = false;
+      if (e.op === 'input') {
+        live = false;
+        pending = '';
+      } else waiting = false;
       return;
     }
     if (e.op === 'input') {
@@ -215,6 +261,21 @@
         ctrl = alt = false;
       }}><Icon name="keyboard" size={18} /></button
     >
+    <button
+      class="ghost mode"
+      class:selected={live}
+      aria-pressed={live}
+      disabled={!online || !!pending}
+      title={live ? 'Voltar ao rascunho' : 'Enviar cada tecla diretamente ao terminal'}
+      onclick={() => {
+        if (live) live = false;
+        else direct('');
+      }}>Direto</button
+    >
+    {#if !live && !draft}
+      <button class="ghost trigger" disabled={!online} aria-label="Comandos e skills" onclick={() => direct('/')}>/</button>
+      <button class="ghost trigger" disabled={!online} aria-label="Mencionar arquivo" onclick={() => direct('@')}>@</button>
+    {/if}
     {#if history}
       <button class="ghost" disabled={offset === history} onclick={() => scroll(offset + rows.length)}>
         <Icon name="history" size={14} />Histórico <Icon name="up" size={13} />
@@ -244,7 +305,7 @@
     </button>
   </div>
   {#if keyboardOpen}
-    <div class="keys">
+    <div class="keys" role="group" aria-label="Teclas auxiliares" onpointerdown={(e) => e.preventDefault()}>
       <button aria-pressed={ctrl} class:selected={ctrl} onclick={() => (ctrl = !ctrl)}>Ctrl</button><button
         aria-pressed={alt}
         class:selected={alt}
@@ -258,25 +319,48 @@
   {/if}
   <div class="compose">
     <Icon name="terminal" />
-    <textarea
-      rows="1"
-      aria-label="Comando"
-      placeholder="Comando…"
-      bind:value={draft}
-      onkeydown={(e) => {
-        if ((ctrl || alt) && e.key.length === 1) {
-          e.preventDefault();
-          press(e.key);
-        }
-      }}
-    ></textarea><button
-      class="primary"
-      disabled={!online || !draft || !!pending}
-      onclick={() => {
-        if (draft && (!/[\n\r]/.test(draft) || confirm('Enviar várias linhas ao terminal?')))
-          input(draft, true, true);
-      }}><Icon name="send" size={15} />Enviar</button
-    >
+    {#if live}
+      <textarea
+        bind:this={keyboardField}
+        rows="1"
+        aria-label="Digitação direta"
+        placeholder="Digitando no terminal…"
+        autocapitalize="off"
+        autocorrect="off"
+        spellcheck="false"
+        onkeydown={(e) => {
+          if (e.key.length !== 1 || e.ctrlKey || e.altKey) keyboard(e);
+        }}
+        onbeforeinput={beforeDirect}
+        oninput={(e) => {
+          if (!(e instanceof InputEvent && e.isComposing)) typeDirect(e.currentTarget);
+        }}
+        oncompositionend={(e) => typeDirect(e.currentTarget)}
+        onpaste={paste}
+      ></textarea>
+      <button class="primary" onmousedown={(e) => e.preventDefault()} onclick={() => press('Enter')}>Enter</button>
+    {:else}
+      <PromptInput
+        {call}
+        {online}
+        {direct}
+        bind:draft
+        shortcut={(e) => {
+          if ((ctrl || alt) && e.key.length === 1) {
+            e.preventDefault();
+            press(e.key);
+          }
+        }}
+      />
+      <button
+        class="primary"
+        disabled={!online || !draft || !!pending}
+        onclick={() => {
+          if (draft && (!/[\n\r]/.test(draft) || confirm('Enviar várias linhas ao terminal?')))
+            input(draft, true, true);
+        }}><Icon name="send" size={15} />Enviar</button
+      >
+    {/if}
   </div>
 </div>
 
@@ -351,6 +435,13 @@
   .controls button {
     padding: 4px;
   }
+  .controls .trigger {
+    font: 15px var(--mono);
+    min-width: 32px;
+    color: var(--text);
+    background: var(--raised);
+  }
+  .controls .mode.selected,
   .controls .live {
     color: var(--green);
   }
@@ -370,7 +461,7 @@
     margin-left: 4px;
     color: var(--muted);
   }
-  .compose textarea {
+  .compose :global(textarea) {
     font-family: var(--mono);
   }
   @media (max-width: 740px) {

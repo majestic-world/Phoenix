@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { coalesce } from './refresh';
   import Icon from './Icon.svelte';
+  import PromptInput from './PromptInput.svelte';
   type Entry = {
     kind: 'User' | 'Assistant' | 'Work' | 'Thought' | 'Tool' | 'Code' | 'Info' | 'Error' | 'Usage';
     text: string;
@@ -26,11 +27,13 @@
     online,
     revision,
     draft = $bindable(),
+    skills = $bindable(),
   }: {
     call: <T>(op: string, data?: unknown) => Promise<T>;
     online: boolean;
     revision: number;
     draft?: string;
+    skills?: { start: number; value: string }[];
   } = $props();
   let snapshot = $state<Snapshot>(),
     older = $state<Entry[]>([]),
@@ -71,7 +74,10 @@
       if (operation && result.operation === operation) {
         unknown = false;
         if (requested && result.accepted) {
-          if (draft === requested) draft = '';
+          if (draft === requested) {
+            draft = '';
+            skills = [];
+          }
           requested = '';
         }
       }
@@ -117,7 +123,13 @@
       requested = text || '';
     }
     try {
-      await call(op, { operation: key, text, serial: snapshot?.question?.serial, choice });
+      await call(op, {
+        operation: key,
+        text,
+        serial: snapshot?.question?.serial,
+        choice,
+        skills: op === 'send' || op === 'queue' ? skills?.map((s) => s.value) : undefined,
+      });
       await update();
     } catch (e) {
       unknown = e instanceof TypeError || String(e).includes('não confirmado');
@@ -189,8 +201,7 @@
         >{/each}
     {:else}
       <div class="compose">
-        <textarea rows="2" aria-label="Mensagem ao agente" placeholder="Mensagem ao agente" bind:value={draft}
-        ></textarea>
+        <PromptInput {call} {online} bind:draft bind:skills />
         <button
           class="primary"
           disabled={busy || !online || !draft?.trim() || !snapshot.send}
@@ -218,6 +229,14 @@
     width: min(100%, 860px);
     padding: 10px 14px;
     max-height: 55%;
+    overflow: auto;
+  }
+  .composer:has(:global(.suggestions)) {
+    overflow: visible;
+    max-height: none;
+  }
+  .composer:has(:global(.suggestions)) :is(details, p) {
+    max-height: 12cqh;
     overflow: auto;
   }
   .composer > small:not(:empty) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -31,12 +31,19 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
   await writeFile(join(root, 'bell.cjs'), `
     const fs = require('node:fs');
     let next = 1;
+    process.stdin.setRawMode(true);
+    let typed = '';
+    process.stdin.on('data', chunk => {
+      typed += chunk;
+      console.log('Entrada: ' + JSON.stringify(typed));
+    });
     console.log('Terminal pronto');
     setInterval(() => {
       if (fs.existsSync('../ring' + next)) console.log('\\x07Aviso ' + next++);
     }, 30);
   `);
   await writeFile(join(project, 'leitura.txt'), 'versão salva');
+  await writeFile(join(project, 'uma nota.txt'), 'nota');
   await writeFile(
     join(profile, 'projects.json'),
     JSON.stringify({
@@ -119,11 +126,49 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await see('Resposta do agente local');
     assert.ok(!(await tab.text()).includes('Atividade concluída'));
     assert.equal((await tab.text()).split('Revisar a entrada').length, 2);
+    const chat = 'textarea[aria-label="Mensagem ao agente"]';
+    await tab.fill(chat, 'ver /rev');
+    await tab.waitFor('[role="option"]');
+    await tab.press('Tab', { selector: chat });
+    assert.equal(await tab.value(chat), 'ver skill://revisar ');
+    await tab.fill(chat, '/rev');
+    await tab.waitFor('[role="option"]');
+    await tab.click('[role="option"]');
+    assert.equal(await tab.value(chat), '/skill:revisar ');
+    await tab.type(chat, '@uma');
+    await tab.waitFor('[role="option"]');
+    await tab.press('Enter', { selector: chat });
+    const prompt = '/skill:revisar @"uma nota.txt" ';
+    assert.equal(await tab.value(chat), prompt);
 
     await click('Nova sessão');
     await tab.select('form select', 'PowerShell');
     await click('Criar aba');
     await see('Terminal pronto');
+    const command = 'textarea[aria-label="Comando"]';
+    await tab.fill(command, 'ler @leitu');
+    await tab.waitFor('[role="option"]');
+    await tab.click('[role="option"]');
+    assert.equal(await tab.value(command), 'ler @leitura.txt ');
+    await tab.fill(command, '/');
+    await click('Abrir comandos e skills no terminal');
+    await see('Entrada: "/"');
+    for (const key of 'rev') await tab.press(key);
+    await see('Entrada: "/rev"');
+    await tab.click('button[title="Voltar ao rascunho"]');
+    await tab.click('button[aria-label="Mencionar arquivo"]');
+    await see('Entrada: "/rev@"');
+    await tab.click('button[title="Voltar ao rascunho"]');
+    await click('Oh My Pi');
+    await tab.waitFor(chat);
+    assert.equal(await tab.value(chat), prompt);
+    await tab.click('.compose .primary');
+    await until(async () => (await readFile(trace, 'utf8')).split('\n').some((line) => {
+      if (!line) return false;
+      const frame = JSON.parse(line);
+      return frame.method === 'session/prompt' && frame.params.prompt.some((p) => p.text === prompt);
+    }));
+    await click('PowerShell');
     for (const n of [1, 2]) {
       await click('Oh My Pi');
       await see('Resposta do agente local');
@@ -171,6 +216,8 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       attention: true,
       git: true,
       chat: true,
+      completions: true,
+      directInput: true,
       reconnection: true,
       file: true,
       revocation: true,
