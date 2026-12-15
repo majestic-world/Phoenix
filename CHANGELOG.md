@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- No app instalado no iPhone em modo retrato, a marca e o estado da conexão ficam mais abaixo, fora da faixa de desfoque da barra de status.
 - No iPhone, o Phoenix Web acompanha a área visível ao abrir e fechar o teclado para manter o conteúdo e o campo de digitação na tela, sem exigir rolagem manual.
 - Ao abrir uma sessão no Phoenix Web, o aviso sai da lista de atenção e da aba sem marcar o aviso como lido no computador. Perguntas continuam visíveis até serem respondidas.
 - O terminal web centraliza a grade e o campo de comando, com a mesma fonte de 15 px do Phoenix. Use **Ajustar à largura** para preencher o painel sem redimensionar a sessão no computador.

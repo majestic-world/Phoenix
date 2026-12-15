@@ -335,7 +335,7 @@
 </script>
 
 <div class="workspace" use:fitViewport>
-  <header>
+  <header class:ios-standalone={'standalone' in navigator && navigator.standalone === true}>
     <img src="/icon-192.png" width="26" alt="" />
     <strong>Phoenix Web</strong>
     <small title="Processo do Phoenix">#{access.pid}</small>

@@ -6,6 +6,7 @@ html:has(.workspace) {
   position: fixed;
   inset: 0 0 auto;
   height: 100dvh;
+  background: var(--frame);
   container: workspace / size;
   display: flex;
   flex-direction: column;
@@ -306,6 +307,13 @@ nav {
 @media (max-width: 900px) {
   .new-session span {
     display: none;
+  }
+}
+/* The iOS Home Screen blur extends about 35px below the status bar (WebKit 324438).
+   The 26px mark already has 7px of clearance inside the 40px header. */
+@media (max-width: 740px) and (orientation: portrait) {
+  header.ios-standalone {
+    margin-top: 28px;
   }
 }
 @media (max-width: 740px) {
