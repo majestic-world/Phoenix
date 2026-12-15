@@ -31,6 +31,7 @@ struct Frame {
     generation: u64,
     revision: u64,
     columns: usize,
+    cursor_row: i32,
     offset: usize,
     history: usize,
     lines: Vec<(String, Vec<Run>)>,
@@ -114,9 +115,14 @@ impl Source {
             .enumerate()
             .filter_map(|(y, (hash, runs))| (data["hashes"][y] != *hash).then_some((y, hash, runs)))
             .collect::<Vec<_>>();
-        Ok(
-            json!({"columns":frame.columns,"rows":frame.lines.len(),"offset":frame.offset,"history":frame.history,"changed":changed}),
-        )
+        Ok(json!({
+            "columns": frame.columns,
+            "rows": frame.lines.len(),
+            "cursorRow": frame.cursor_row,
+            "offset": frame.offset,
+            "history": frame.history,
+            "changed": changed,
+        }))
     }
     fn snapshot(&self, revision: u64, requested: usize) -> Frame {
         let p = &self.palette;
@@ -178,6 +184,7 @@ impl Source {
             palette: self.palette.clone(),
             revision,
             columns: cols,
+            cursor_row: cursor.line.0,
             offset,
             history,
             lines,

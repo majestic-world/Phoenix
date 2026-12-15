@@ -3,7 +3,8 @@
 ## 0.18
 
 ### Phoenix Web
-- O Phoenix Web agora segue o tema Grafite da IDE, com worktrees agrupadas por projeto, abas compactas, ícones das ferramentas e painéis recolhíveis. O terminal ajusta o texto à área disponível sem redimensionar a sessão no computador.
+- O terminal web centraliza a grade e o campo de comando, com a mesma fonte de 15 px do Phoenix. Use **Ajustar à largura** para preencher o painel sem redimensionar a sessão no computador.
+- O Phoenix Web agora segue o tema Grafite da IDE, com worktrees agrupadas por projeto, abas compactas, ícones das ferramentas e painéis recolhíveis.
 - Em **Preferências → Acesso remoto**, o pedido de acesso agora destaca o código e o botão verde **Autorizar dispositivo**. **Recusar** e **Revogar** aparecem em vermelho, e os avisos do Tailscale ficam separados do estado do servidor local.
 - A lista e o diff do Git remoto não seguem junções para arquivos de fora da worktree.
 - Instale o Phoenix Web na tela inicial do Android ou iOS e, se quiser, ative o início automático do servidor com a IDE.
