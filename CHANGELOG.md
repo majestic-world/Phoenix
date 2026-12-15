@@ -3,8 +3,7 @@
 ## 0.18.2
 
 ### Phoenix Web
-- No celular, um arrasto longo no histórico do terminal não é mais cortado quando o texto muda e o dedo passa para fora da área do terminal.
-- No celular, o histórico do terminal percorre o dobro de linhas por arrasto. Um deslize rápido mantém a rolagem por um instante depois que você solta; toque no terminal para parar.
+- O histórico do terminal usa a rolagem nativa do navegador. No celular, um arrasto de quase uma tela percorre várias telas de texto; no computador, a roda do mouse e o trackpad também navegam pelo histórico.
 
 ## 0.18.1
 

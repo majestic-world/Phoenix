@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
 import { gitEnvironment } from './git-environment.mjs';
+import { verifyTerminalScrollback } from './terminal-scrollback.mjs';
 
 async function until(fn) {
   const end = Date.now() + 12000;
@@ -31,7 +32,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
   await writeFile(terminal, '@echo off\r\nnode "' + join(root, 'bell.cjs') + '"\r\n');
   await writeFile(join(root, 'bell.cjs'), `
     const fs = require('node:fs');
-    let next = 1;
+    let next = 1, seeded = false;
     process.stdin.setRawMode(true);
     let typed = '';
     process.stdin.on('data', chunk => {
@@ -44,6 +45,10 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     });
     setInterval(() => {
       if (fs.existsSync('../ring' + next)) console.log('\\x07Aviso ' + next++);
+      if (!seeded && fs.existsSync('../scrollback')) {
+        seeded = true;
+        console.log(Array.from({ length: 900 }, (_, i) => 'historico-' + i).join('\\n'));
+      }
     }, 30);
   `);
   await writeFile(join(project, 'leitura.txt'), 'versão salva');
@@ -221,7 +226,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     const geometry = () => tab.evaluate(() => {
       const grid = document.querySelector('.terminal .grid');
       if (!grid) return;
-      const box = grid.parentElement;
+      const box = grid.closest('.terminal');
       return {
         cols: Number(grid.style.getPropertyValue('--cols')),
         rows: grid.children.length,
@@ -240,6 +245,9 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       return g?.mobile && g.fits && g.cols < local.cols && g;
     });
     await see(`Grade: ${phone.cols}x${phone.rows}`);
+    await writeFile(join(root, 'scrollback'), '');
+    await see('historico-899');
+    await verifyTerminalScrollback(tab);
     await viewport(390, 460);
     await until(async () => {
       const g = await geometry();
@@ -335,6 +343,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       completions: true,
       directInput: true,
       mobileResize: true,
+      terminalScrollback: true,
       reconnection: true,
       file: true,
       revocation: true,

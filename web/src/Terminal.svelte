@@ -84,14 +84,16 @@
     };
   });
 
-  // Follow vertical cursor moves, not every repaint or manual scroll.
+  const screenOverflow = $derived(Math.max(0, gridHeight - viewportHeight));
+  // The reverse scrollport starts at the bottom of the live grid.
   $effect(() => {
-    if (offset || !rows.length || !viewportHeight || gridHeight <= viewportHeight) return;
+    if (offset || !screenOverflow) return;
     const line = gridHeight / rows.length;
     const top = cursorRow * line;
-    if (top < viewport.scrollTop) viewport.scrollTop = top;
-    else if (top + line > viewport.scrollTop + viewportHeight)
-      viewport.scrollTop = top + line - viewportHeight;
+    const visibleTop = screenOverflow + viewport.scrollTop;
+    if (top < visibleTop) viewport.scrollTop = top - screenOverflow;
+    else if (top + line > visibleTop + viewportHeight)
+      viewport.scrollTop = top + line - gridHeight;
   });
 
   let hashes: string[] = [],
@@ -129,7 +131,6 @@
     if (track) pending = text;
     error = '';
     if (offset) scroll(0);
-    else stopTouchScroll();
     return true;
   }
   function press(key: string, c = ctrl, a = alt, shift = false) {
@@ -144,7 +145,6 @@
       if (!online || !send('input', { key: physical, ctrl: c, alt: a, shift }))
         error = 'Sem conexão. Entrada não enviada.';
       if (offset) scroll(0);
-      else stopTouchScroll();
     }
     ctrl = alt = false;
   }
@@ -203,97 +203,19 @@
       draft = text;
     }
   }
+  // Give native scrolling (including momentum) a track without rendering the history.
+  const historyLineStep = 5;
   function scroll(n: number) {
-    stopTouchScroll();
-    setOffset(n);
-  }
-  function setOffset(n: number) {
     const next = Math.max(0, Math.min(history, n));
+    viewport.scrollTop = next ? -screenOverflow - next * historyLineStep : 0;
+    readScroll();
+  }
+  function readScroll() {
+    const lines = Math.round((-viewport.scrollTop - screenOverflow) / historyLineStep);
+    const next = Math.max(0, Math.min(history, lines));
     if (next === offset) return;
     offset = next;
     schedule();
-  }
-  const historyDragGain = 2;
-  const coastDuration = 240;
-  let coastFrame = 0;
-  let swipe: {
-    id: number; x: number; y: number; time: number;
-    vertical: boolean; velocity: number; remainder: number;
-  } | undefined;
-  function stopTouchScroll() {
-    swipe = undefined;
-    cancelAnimationFrame(coastFrame);
-    coastFrame = 0;
-  }
-  function startSwipe(e: PointerEvent) {
-    if (e.pointerType !== 'touch') return;
-    stopTouchScroll();
-    if (e.isPrimary && online && history && gridHeight) {
-      // Incoming frames can remove the span that would implicitly capture the touch.
-      viewport.setPointerCapture(e.pointerId);
-      swipe = {
-        id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
-        vertical: false, velocity: 0, remainder: 0,
-      };
-    }
-  }
-  function panTouch(dy: number, motion: { remainder: number }) {
-    if (!rows.length || !gridHeight) return false;
-    // Pan the visible grid 1:1 before applying gain to the server's scrollback.
-    if (gridHeight > viewportHeight) {
-      const top = viewport.scrollTop;
-      viewport.scrollTop = top - dy;
-      dy -= top - viewport.scrollTop;
-    }
-    if (!dy) return true;
-    const lineHeight = gridHeight / rows.length;
-    const distance = motion.remainder + dy * historyDragGain;
-    const lines = Math.trunc(distance / lineHeight);
-    motion.remainder = distance % lineHeight;
-    if (lines) setOffset(offset + lines);
-    const canContinue = dy > 0 ? offset < history : offset > 0;
-    if (!canContinue) motion.remainder = 0;
-    return canContinue;
-  }
-  function moveSwipe(e: PointerEvent) {
-    if (swipe?.id !== e.pointerId) return;
-    const dy = e.clientY - swipe.y;
-    if (!swipe.vertical) {
-      const dx = Math.abs(e.clientX - swipe.x);
-      if (Math.max(dx, Math.abs(dy)) < 8) return;
-      if (dx >= Math.abs(dy)) {
-        swipe = undefined;
-        return;
-      }
-      swipe.vertical = true;
-    }
-    const speed = dy / Math.max(8, e.timeStamp - swipe.time);
-    swipe.velocity = Math.max(-2, Math.min(2, speed));
-    swipe.time = e.timeStamp;
-    swipe.y = e.clientY;
-    panTouch(dy, swipe);
-  }
-  function endSwipe(e: PointerEvent) {
-    const motion = swipe;
-    if (motion?.id !== e.pointerId) return;
-    swipe = undefined;
-    const { velocity } = motion;
-    if (
-      e.type !== 'pointerup' || e.timeStamp - motion.time > 80 || Math.abs(velocity) < 0.25 ||
-      matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) return;
-    const start = performance.now();
-    let traveled = 0;
-    const coast = (now: number) => {
-      coastFrame = 0;
-      const elapsed = Math.max(0, Math.min(coastDuration, now - start));
-      // Integrate linear deceleration so the distance is independent of refresh rate.
-      const distance = velocity * elapsed * (1 - elapsed / (2 * coastDuration));
-      const more = panTouch(distance - traveled, motion);
-      traveled = distance;
-      if (more && elapsed < coastDuration) coastFrame = requestAnimationFrame(coast);
-    };
-    coastFrame = requestAnimationFrame(coast);
   }
   function schedule() {
     dirty = true;
@@ -317,7 +239,6 @@
     else {
       live = false;
       waiting = false;
-      stopTouchScroll();
       clearTimeout(timer);
       timer = 0;
       if (pending) {
@@ -326,10 +247,7 @@
       }
     }
   });
-  onDestroy(() => {
-    clearTimeout(timer);
-    stopTouchScroll();
-  });
+  onDestroy(() => clearTimeout(timer));
   export function receive(e: { op: string; data: Frame & { receipt: number }; error?: string }) {
     if (e.op === 'resize') {
       if (e.error) error = e.error;
@@ -371,7 +289,6 @@
 <div
   class="terminal"
   class:phone={phone.current}
-  class:scrollback={online && history > 0}
   role="textbox"
   aria-label="Terminal"
   tabindex="0"
@@ -379,24 +296,23 @@
   bind:clientHeight={viewportHeight}
   onkeydown={keyboard}
   onpaste={paste}
-  onpointerdown={startSwipe}
-  onpointermove={moveSwipe}
-  onpointerup={endSwipe}
-  onpointercancel={endSwipe}
-  onlostpointercapture={(e) => {
-    if (e.target === viewport) endSwipe(e);
-  }}
+  onscroll={readScroll}
 >
   {#if columns && rows.length}
-    <div class="grid" class:fit={fit || autoFit} class:mobile={autoFit} style:--cols={columns} bind:offsetHeight={gridHeight}>
-      {#each rows as row}<div>
-          {#each row || [] as r}<span
-              style:color={color(r.fg)}
-              style:background-color={color(r.bg)}
-              style:font-weight={r.bold ? 'bold' : 'normal'}
-              style:text-decoration={r.underline ? 'underline' : 'none'}>{r.text}</span
-            >{/each}
-        </div>{/each}
+    <div class="track">
+      <div class="screen" style:min-height="{viewportHeight}px" style:bottom="{-screenOverflow}px">
+        <div class="grid" class:fit={fit || autoFit} class:mobile={autoFit} style:--cols={columns} bind:offsetHeight={gridHeight}>
+          {#each rows as row}<div>
+              {#each row || [] as r}<span
+                  style:color={color(r.fg)}
+                  style:background-color={color(r.bg)}
+                  style:font-weight={r.bold ? 'bold' : 'normal'}
+                  style:text-decoration={r.underline ? 'underline' : 'none'}>{r.text}</span
+                >{/each}
+            </div>{/each}
+        </div>
+      </div>
+      <div style:height="{history * historyLineStep}px" aria-hidden="true"></div>
     </div>
   {/if}
 </div>
@@ -534,18 +450,28 @@
 </div>
 
 <style>
+  .terminal,
+  .track {
+    display: flex;
+    flex-direction: column-reverse;
+  }
   .terminal {
     flex: 1;
     min-height: 0;
     padding-inline: 12px;
     margin-block: 10px;
     overflow: auto;
+    overflow-anchor: none;
     scrollbar-gutter: stable both-edges;
     container-type: inline-size;
     overscroll-behavior: contain;
   }
-  .terminal.scrollback {
-    touch-action: pan-x pinch-zoom;
+  .track {
+    flex: none;
+  }
+  .screen {
+    /* A tall live grid pans normally before the history starts. */
+    position: sticky;
   }
   /* Match the desktop's 15 px JetBrains Mono cells and 20 px rows. */
   .grid,
