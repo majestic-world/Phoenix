@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Ao abrir uma sessão no Phoenix Web, o aviso sai da lista de atenção e da aba sem marcar o aviso como lido no computador. Perguntas continuam visíveis até serem respondidas.
 - O terminal web centraliza a grade e o campo de comando, com a mesma fonte de 15 px do Phoenix. Use **Ajustar à largura** para preencher o painel sem redimensionar a sessão no computador.
 - O Phoenix Web agora segue o tema Grafite da IDE, com worktrees agrupadas por projeto, abas compactas, ícones das ferramentas e painéis recolhíveis.
 - Em **Preferências → Acesso remoto**, o pedido de acesso agora destaca o código e o botão verde **Autorizar dispositivo**. **Recusar** e **Revogar** aparecem em vermelho, e os avisos do Tailscale ficam separados do estado do servidor local.

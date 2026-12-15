@@ -23,16 +23,26 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     project = join(root, 'web-example'),
     exe = join(root, 'phoenix.exe');
   const trace = join(root, 'wire.jsonl'),
-    agent = join(root, 'agent.cmd');
+    agent = join(root, 'agent.cmd'),
+    terminal = join(root, 'terminal.cmd');
   await Promise.all([mkdir(profile), mkdir(project), copyFile(executable, exe)]);
   await writeFile(agent, '@echo off\r\nnode "' + resolve('tests/fixtures/chat-acp.mjs') + '" %*\r\n');
+  await writeFile(terminal, '@echo off\r\nnode "' + join(root, 'bell.cjs') + '"\r\n');
+  await writeFile(join(root, 'bell.cjs'), `
+    const fs = require('node:fs');
+    let next = 1;
+    console.log('Terminal pronto');
+    setInterval(() => {
+      if (fs.existsSync('../ring' + next)) console.log('\\x07Aviso ' + next++);
+    }, 30);
+  `);
   await writeFile(join(project, 'leitura.txt'), 'versão salva');
   await writeFile(
     join(profile, 'projects.json'),
     JSON.stringify({
       folders: [project],
       current: project,
-      programs: [null, null, null, agent],
+      programs: [terminal, null, null, agent],
       codex_limits: false,
       claude_limits: false,
     }),
@@ -97,11 +107,37 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await writeFile(trace + '.tool', '');
     await see('A leitura começou.');
     await writeFile(trace + '.partial', '');
+    await see('Resposta necessária');
+    await click('Nova sessão');
+    await click('Resposta necessária');
+    await see('Recusar teste');
+    assert.ok((await tab.text()).includes('Resposta necessária'));
     await click('Recusar teste');
     await see('Resposta do agente local');
+    await until(async () => !(await tab.text()).includes('Resposta necessária'));
     await tab.reload();
     await see('Resposta do agente local');
+    assert.ok(!(await tab.text()).includes('Atividade concluída'));
     assert.equal((await tab.text()).split('Revisar a entrada').length, 2);
+
+    await click('Nova sessão');
+    await tab.select('form select', 'PowerShell');
+    await click('Criar aba');
+    await see('Terminal pronto');
+    for (const n of [1, 2]) {
+      await click('Oh My Pi');
+      await see('Resposta do agente local');
+      assert.ok(!(await tab.text()).includes('Solicitação de atenção'));
+      await writeFile(join(root, 'ring' + n), '');
+      await click('Solicitação de atenção');
+      await see('Aviso ' + n);
+      assert.ok(!(await tab.text()).includes('Solicitação de atenção'));
+      if (n === 1) {
+        await click('Oh My Pi');
+        await tab.reload();
+        await see('Resposta do agente local');
+      }
+    }
     await click('Arquivos');
     await see('leitura.txt');
     assert.ok(!(await tab.text()).includes('junction'));
@@ -132,6 +168,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     });
     return {
       authorization: true,
+      attention: true,
       git: true,
       chat: true,
       reconnection: true,

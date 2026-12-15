@@ -1,6 +1,6 @@
 use crate::{
     Phoenix, Session, Size,
-    attention::Attention,
+    attention::Notice,
     browser::Browser,
     chat::process::Job,
     chat_view::ChatView,
@@ -25,7 +25,7 @@ pub(crate) enum Content {
     Chat {
         tool: &'static str,
         view: Entity<ChatView>,
-        unread: Option<Attention>,
+        unread: Option<Notice>,
         _lifecycle: Subscription,
         _access: Subscription,
         _limits: Subscription,

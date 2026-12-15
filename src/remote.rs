@@ -30,8 +30,7 @@ pub(crate) struct Hub {
     operations: Mutex<std::collections::VecDeque<(String, serde_json::Value)>>,
     readers: Arc<tokio::sync::Semaphore>,
     watching: Mutex<std::collections::HashMap<u64, bridge::Audience>>,
-    alerts:
-        Mutex<std::collections::VecDeque<(crate::attention::Source, crate::attention::Attention)>>,
+    alerts: Mutex<std::collections::VecDeque<(crate::attention::Source, crate::attention::Notice)>>,
     inspectors: Mutex<std::collections::HashMap<String, std::sync::Weak<inspect::Subscription>>>,
 }
 impl Hub {

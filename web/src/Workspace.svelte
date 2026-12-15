@@ -133,6 +133,7 @@
     chat: boolean;
     state: string;
     attention: string | null;
+    alertId: number | null;
   };
   type Folder = {
     root: string;
@@ -170,6 +171,26 @@
     error = $state('');
   let socket: WebSocket | undefined;
   let details = $derived(online && !creating && (!mobile || screen === 'Sessões'));
+  // Reading a notice is local to this browser tab. Live questions have no alert ID.
+  const seenKey = () => 'seen:' + access.instance;
+  let seen = $state<Record<string, number>>(JSON.parse(sessionStorage.getItem(seenKey()) || '{}'));
+  function unread(s: Session) {
+    return s.attention && (s.alertId === null || seen[s.id] !== s.alertId);
+  }
+  let alerts = $derived.by(() => {
+    const pending = [];
+    for (const [id, f] of Object.entries(folders)) {
+      for (const s of f.sessions) {
+        if (unread(s)) pending.push({ id, f, s });
+      }
+    }
+    return pending;
+  });
+  $effect(() => {
+    if (!details || !session?.alertId || !unread(session)) return;
+    seen[session.id] = session.alertId;
+    sessionStorage.setItem(seenKey(), JSON.stringify(seen));
+  });
   function choose(p: string, id = '', manual = true) {
     if (manual) navigation++;
     project = p;
@@ -336,15 +357,13 @@
           {/each}
         </section>
       {:else}<p class="muted">Nenhum projeto aberto</p>{/each}
-      {#if Object.values(folders).some((f) => f.sessions.some((s) => s.attention))}
+      {#if alerts.length}
         <h2 class="attention"><Icon name="bell" />Atenção</h2>
-        {#each Object.entries(folders) as [id, f]}
-          {#each f.sessions.filter((s) => s.attention) as s}
-            <button class="row ghost alert" onclick={() => choose(id, s.id)}>
-              {f.name}{f.branch ? ' / ' + f.branch : ''} · {s.name} #{s.tab}
-              <small>{s.attention}</small>
-            </button>
-          {/each}
+        {#each alerts as { id, f, s }}
+          <button class="row ghost alert" onclick={() => choose(id, s.id)}>
+            {f.name}{f.branch ? ' / ' + f.branch : ''} · {s.name} #{s.tab}
+            <small>{s.attention}</small>
+          </button>
         {/each}
       {/if}
     </aside>
@@ -375,7 +394,7 @@
               {:else}<Icon name="terminal" />{/if}
               {s.name}{s.chat ? ' · Chat' : ''}
               <small>#{s.tab}{split ? ' / painel ' + s.id.split(':')[0] : ''}</small>
-              {#if s.attention}<span class="attention"><Icon name="bell" size={14} /></span>{/if}
+              {#if unread(s)}<span class="attention"><Icon name="bell" size={14} /></span>{/if}
             </button>
           {/each}
         </div>

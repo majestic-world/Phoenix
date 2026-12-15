@@ -1,7 +1,7 @@
 //! A terminal tab holds one or more panes, each running its own session. Splitting a
 //! pane puts a new one beside or below it; the splits nest as a binary tree.
 
-use crate::{Phoenix, Session, Size, TOOLS, attention::Attention, modal::confirm, surface::{TerminalScrollbar, grid_size, pane_minimum}};
+use crate::{Phoenix, Session, Size, TOOLS, attention::Notice, modal::confirm, surface::{TerminalScrollbar, grid_size, pane_minimum}};
 use gpui::{Axis, Bounds, Context, Empty, Pixels, Point, Render, ScrollHandle, Window, prelude::*, px, size};
 
 pub(super) const DIVIDER: f32 = 6.;
@@ -38,7 +38,7 @@ pub(crate) struct Pane {
     pub id: u64,
     pub tool: &'static str,
     pub session: Session,
-    pub unread: Option<Attention>,
+    pub unread: Option<Notice>,
     /// Where the grid was last laid out and the region not clipped by the layout viewport.
     pub grid: Bounds<Pixels>,
     pub visible_grid: Bounds<Pixels>,

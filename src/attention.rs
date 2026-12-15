@@ -7,6 +7,7 @@ use std::{
     collections::{HashMap, VecDeque},
     mem::size_of,
     process,
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 use windows::{
@@ -46,6 +47,20 @@ pub(crate) enum Attention {
     Input,
     Failed,
     Exited,
+}
+
+/// One occurrence, shared by the desktop inbox and remote catalog even across reconnects.
+#[derive(Clone, Copy)]
+pub(crate) struct Notice {
+    pub reason: Attention,
+    pub serial: u64,
+}
+
+impl Notice {
+    pub fn new(reason: Attention) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        Self { reason, serial: NEXT.fetch_add(1, Ordering::Relaxed) }
+    }
 }
 
 impl Attention {

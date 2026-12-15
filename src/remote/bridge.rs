@@ -1,6 +1,6 @@
 use super::terminal;
 use super::{Access, Hub, auth};
-use crate::attention::{Attention, Source};
+use crate::attention::{Attention, Notice, Source};
 use crate::{
     Phoenix,
     tabs::{Content, Tab},
@@ -55,8 +55,8 @@ pub(super) struct Call {
     answer: oneshot::Sender<Result<Value>>,
 }
 impl Hub {
-    pub(crate) fn signal(&self, source: Source, reason: Attention) {
-        if self.events.receiver_count() == 0 || reason == Attention::Input {
+    pub(crate) fn signal(&self, source: Source, notice: Notice) {
+        if self.events.receiver_count() == 0 {
             return;
         }
         let mut alerts = self.alerts.lock().unwrap();
@@ -64,11 +64,11 @@ impl Hub {
         if alerts.len() == 128 {
             alerts.pop_front();
         }
-        alerts.push_back((source, reason));
+        alerts.push_back((source, notice));
         drop(alerts);
         let _ = self.events.send(0);
     }
-    fn alert(&self, source: Source) -> Option<Attention> {
+    fn alert(&self, source: Source) -> Option<Notice> {
         self.alerts
             .lock()
             .unwrap()
@@ -245,14 +245,30 @@ impl Phoenix {
                 match &tab.content {
                     Content::Terminal(t) => {
                         for pane in t.panes() {
-                            sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":hub.alert(Source::Terminal(pane.id)).or(pane.unread).map(|a|a.label())}))
+                            let notice = hub.alert(Source::Terminal(pane.id)).or(pane.unread);
+                            sessions.push(json!({
+                                "id": format!("{}:{}", pane.id, pane.session.generation),
+                                "tab": tab.id, "name": pane.tool, "chat": false,
+                                "state": if pane.session.running() { "Em execução" } else { "Encerrada" },
+                                "attention": notice.map(|n| n.reason.label()),
+                                "alertId": notice.map(|n| n.serial),
+                            }))
                         }
                     }
                     Content::Chat {
                         tool, view, unread, ..
                     } => {
                         let chat = view.read(cx);
-                        sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{hub.alert(Source::Chat(tab.id)).or(*unread).map(|a|a.label())}}))
+                        let (attention, alert_id) = if chat.needs_input() {
+                            (Some(Attention::Input.label()), None)
+                        } else {
+                            let notice = hub.alert(Source::Chat(tab.id)).or(*unread);
+                            (notice.map(|n| n.reason.label()), notice.map(|n| n.serial))
+                        };
+                        sessions.push(json!({
+                            "id": tab.id.to_string(), "tab": tab.id, "name": tool, "chat": true,
+                            "state": chat.web_state(), "attention": attention, "alertId": alert_id,
+                        }))
                     }
                     _ => {}
                 }

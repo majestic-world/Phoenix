@@ -1,7 +1,7 @@
 //! Attention belongs to a live chat or pane, not to the currently displayed project.
 use crate::{
     Phoenix,
-    attention::{self, Attention, Source},
+    attention::{self, Attention, Notice, Source},
     modal,
     panes::Terminal,
     tabs::{Content, Tab},
@@ -14,13 +14,13 @@ impl Tab {
     pub(crate) fn attention<'a>(&'a self, cx: &'a App) -> impl Iterator<Item = (Source, &'static str, Attention)> + 'a {
         let chat = match &self.content {
             Content::Chat { tool, view, unread, .. } => {
-                let reason = if view.read(cx).needs_input() { Some(Attention::Input) } else { *unread };
+                let reason = if view.read(cx).needs_input() { Some(Attention::Input) } else { unread.map(|n| n.reason) };
                 reason.map(|reason| (Source::Chat(self.id), *tool, reason))
             }
             _ => None,
         };
         self.as_terminal().into_iter().flat_map(Terminal::panes)
-            .filter_map(|pane| pane.unread.map(|reason| (Source::Terminal(pane.id), pane.tool, reason)))
+            .filter_map(|pane| pane.unread.map(|n| (Source::Terminal(pane.id), pane.tool, n.reason)))
             .chain(chat)
     }
 
@@ -64,7 +64,7 @@ impl Phoenix {
         }
     }
 
-    fn unread_attention(&mut self, source: Source) -> Option<&mut Option<Attention>> {
+    fn unread_attention(&mut self, source: Source) -> Option<&mut Option<Notice>> {
         self.tabs.iter_mut().chain(self.parked.values_mut().flat_map(|group| &mut group.items))
             .find_map(|tab| match (&mut tab.content, source) {
                 (Content::Chat { unread, .. }, Source::Chat(id)) if tab.id == id => Some(unread),
@@ -79,11 +79,14 @@ impl Phoenix {
         let seen = self.visible_attention_source(w, cx) == Some(source);
         let Some(unread) = self.unread_attention(source) else { return; };
         // A live question has its own lifetime; merely visiting the chat must not dismiss it.
-        if !seen && reason != Attention::Input && unread.replace(reason) != Some(reason) {
-            cx.notify();
-        }
-        if let crate::remote::Access::Online(server) = &self.remote {
-            server.hub.signal(source, reason);
+        if reason != Attention::Input {
+            let notice = Notice::new(reason);
+            if !seen && unread.replace(notice).map(|n| n.reason) != Some(reason) {
+                cx.notify();
+            }
+            if let crate::remote::Access::Online(server) = &self.remote {
+                server.hub.signal(source, notice);
+            }
         }
         attention::notify(w, tool, reason, source, &self.attention_clicks);
     }
