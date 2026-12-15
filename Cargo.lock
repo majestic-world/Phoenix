@@ -4805,6 +4805,7 @@ dependencies = [
  "image",
  "lsp-types",
  "markup5ever_rcdom",
+ "memchr",
  "notify",
  "ntapi",
  "percent-encoding",

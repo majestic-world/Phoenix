@@ -1299,7 +1299,7 @@ impl Phoenix {
         // thread parses program output under the same lock.
         let mut hover_changed = false;
         let links = &mut self.terminal_links;
-        let (offset, selection, cursor, term_colors, screen, history) = {
+        let (offset, selection, cursor, term_colors, screen, history, columns) = {
             let t = pane.session.grid.lock().unwrap();
             let content = t.renderable_content();
             pane.display_offset = content.display_offset;
@@ -1320,6 +1320,7 @@ impl Phoenix {
                 *content.colors,
                 t.screen_lines(),
                 content_history(&t),
+                t.columns(),
             );
             frame.extend(content.display_iter.map(|it| Indexed { point: it.point, cell: it.cell.clone() }));
             state
@@ -1391,6 +1392,28 @@ impl Phoenix {
         }
         if let Some(done) = band {
             paint_band(done);
+        }
+        let images = pane.session.inline.lock().unwrap().visible(&frame, columns);
+        for (index, image) in images.iter().enumerate() {
+            let bitmap = &image.bitmap;
+            if !images[..index].iter().any(|other| Arc::ptr_eq(&other.bitmap, bitmap)) {
+                // Release the atlas entry even when the pane closes or leaves the viewport.
+                w.use_keyed_state(("terminal-image", bitmap.id.0), cx, |_, cx| {
+                    cx.on_release(|bitmap: &mut Arc<RenderImage>, cx| cx.drop_image(bitmap.clone(), None)).detach();
+                    bitmap.clone()
+                });
+            }
+            let pixels = bitmap.size(0);
+            let scale = (f32::from(cw) * image.width as f32 / pixels.width.0 as f32)
+                .min(HEIGHT * image.height as f32 / pixels.height.0 as f32);
+            let bounds = Bounds::new(at(image.column, image.top), gpui::size(
+                px(pixels.width.0 as f32 * scale), px(pixels.height.0 as f32 * scale),
+            ));
+            let clip = Bounds::from_corners(
+                at(image.column, image.start as i32),
+                at(image.column + image.columns, image.end as i32),
+            );
+            let _ = w.paint_image(clip, bounds, Default::default(), bitmap.clone(), 0, false);
         }
         let mut batch: Option<Batch> = None;
         let flush = |batch: Batch, w: &mut Window, cx: &mut App| {

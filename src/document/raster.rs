@@ -247,7 +247,7 @@ fn check_dimensions(w: u32, h: u32) -> Result<(), &'static str> {
 }
 
 /// Limit retained bytes, not the longest edge: wide screenshots often fit at native resolution.
-pub(super) fn decode_embedded(bytes: &[u8]) -> Option<Preview> {
+pub(crate) fn decode_embedded(bytes: &[u8]) -> Option<Preview> {
     Some(match codec(bytes)? {
         Codec::Heif | Codec::Raster(ImageFormat::OpenExr) => Err(UNSUPPORTED),
         Codec::Raster(format) => decode(Cursor::new(bytes), format, EMBEDDED_PIXELS),

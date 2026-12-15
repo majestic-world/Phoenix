@@ -102,6 +102,10 @@ pub(super) fn prepare(program: &OsStr) -> Result<(PathBuf, Command)> {
         vars.envs(env::vars_os());
     }
     vars.env("TERM", "xterm-256color");
+    // OMP cannot infer inline graphics from xterm-256color. Honor explicit opt-outs.
+    if !vars.get_envs().any(|(k, v)| k.eq_ignore_ascii_case("PI_FORCE_IMAGE_PROTOCOL") && v.is_some()) {
+        vars.env("PI_FORCE_IMAGE_PROTOCOL", "iterm");
+    }
     let path = vars.get_envs().find(|(key, _)| key.eq_ignore_ascii_case("PATH")).and_then(|(_, value)| value);
     let exe = which::which_in(program, path, env::current_dir()?)
         .with_context(|| format!("Executável não encontrado: {}", program.to_string_lossy()))?;

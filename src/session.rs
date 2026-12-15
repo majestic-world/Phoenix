@@ -1,5 +1,6 @@
 mod conpty;
 mod environment;
+mod inline;
 mod resume;
 
 pub(crate) use environment::initialize_environment;
@@ -19,7 +20,7 @@ use alacritty_terminal::Term;
 use alacritty_terminal::event::{Event, EventListener};
 use alacritty_terminal::grid::Dimensions;
 use alacritty_terminal::term::{Config, TermMode};
-use alacritty_terminal::vte::ansi::Processor;
+use inline::{Images, Output};
 use anyhow::Result;
 use tempfile::TempPath;
 
@@ -64,6 +65,7 @@ pub struct Session {
     pub(crate) generation:u64,
     pub(crate) job: Arc<Job>,
     pub grid: Arc<Mutex<Term<Replies>>>,
+    pub(crate) inline: Arc<Mutex<Images>>,
     pub exit: Arc<Mutex<Option<String>>>,
     /// The program's exit code, once it exits.
     pub(crate) exit_code: Arc<OnceLock<u32>>,
@@ -121,16 +123,19 @@ impl Session {
         let (wake, updates) = async_channel::bounded(1);
         let repaint = wake.downgrade();
         let term = grid.clone();
+        let inline = Arc::new(Mutex::new(Images::default()));
+        let pictures = inline.clone();
         let update = wake.clone();
         thread::spawn(move || {
-            let mut parser: Processor = Processor::new();
+            let mut output = Output::default();
             let mut buf = [0; 16384];
             while let Ok(n) = read.read(&mut buf) {
                 if n == 0 {
                     break;
                 }
-                parser.advance(&mut *term.lock().unwrap(), &buf[..n]);
-                let _ = update.try_send(());
+                if output.advance(&term, &pictures, &buf[..n]) {
+                    let _ = update.try_send(());
+                }
             }
         });
         thread::spawn(move || {
@@ -165,6 +170,7 @@ impl Session {
             generation:NEXT.fetch_add(1,Ordering::Relaxed),
             job,
             grid,
+            inline,
             exit,
             exit_code,
             updates,
@@ -234,7 +240,7 @@ impl Drop for Session {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alacritty_terminal::{event::VoidListener, index::{Column, Line, Point}};
+    use alacritty_terminal::{event::VoidListener, index::{Column, Line, Point}, vte::ansi::Processor};
     use std::{fs, time::{Duration, Instant}};
     use windows::Win32::{
         Foundation::{HANDLE, WAIT_OBJECT_0},
