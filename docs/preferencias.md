@@ -1,6 +1,6 @@
 # Preferências
 
-- **Preferências** (ou `Ctrl+,`) abre uma página no painel central, dividida nas abas **Geral**, **Agentes**, **Terminal** e **Aparência**. A página volta à última aba usada enquanto o Phoenix estiver aberto, e cada aba guarda a própria rolagem.
+- **Preferências** (ou `Ctrl+,`) abre uma página no painel central, dividida nas abas **Geral**, **Agentes**, **Terminal**, **Aparência** e **Acesso remoto**. A página volta à última aba usada enquanto o Phoenix estiver aberto, e cada aba guarda a própria rolagem.
 - **Geral**
   - **Interface dos agentes**: **Terminal** é o padrão. **Chat** abre novas sessões do Codex, Claude Code, Oh My Pi e OpenCode com uma conversa nativa na pasta do projeto. A escolha é global, não converte abas abertas nem afeta o PowerShell.
   - **Retomar sessões de agentes** vem desligado. Ao sair normalmente, o Phoenix lembra os agentes em execução e o modo de cada aba. Na próxima abertura, retoma apenas os do último projeto selecionado. Os outros aguardam até você abrir a pasta ou worktree, mesmo que reinicie a IDE mais uma vez. Desligar a opção limpa as retomadas pendentes sem encerrar as abas abertas.
@@ -24,3 +24,14 @@
   - **Fonte do app**: **Inter** (padrão) e **JetBrains Mono** acompanham o Phoenix. Também é possível escolher uma família instalada no sistema. A escolha vale para a interface e o código, inclusive em arquivos já abertos; só o terminal mantém a fonte fixa para preservar a grade.
 
   As preferências ficam em `%LOCALAPPDATA%\Phoenix IDE\projects.json`. Uma build executada de dentro do checkout que a compilou (`make run`, `make dev`) usa um perfil próprio em `%LOCALAPPDATA%\Phoenix IDE\builds\<checkout>-<pasta da build>-<hash>\projects.json`, então seus projetos não se misturam com os do Phoenix instalado nem com os de outras builds; **Abrir pasta**, no topo das Preferências, abre no Explorador a pasta do perfil em uso. Várias instâncias podem usar o mesmo perfil ao mesmo tempo: cada uma salva só o que mudou, sem desfazer as mudanças das outras, e uma permissão de acesso total revogada em uma instância não é restaurada por outra. Reabrir o Phoenix não relança processos.
+
+## Phoenix Web
+
+Em **Preferências → Acesso remoto**, selecione **Ativar Phoenix Web**. O recurso vem desligado. O endereço local usa 127.0.0.1 e a primeira porta disponível a partir de 3000. É possível usá-lo sem Tailscale. Para ativar também nas próximas aberturas, marque **Iniciar automaticamente com o Phoenix**. Desativar o servidor não desmarca essa opção.
+
+1. Para acessar por outro dispositivo, conecte ambos à mesma rede Tailscale. O Phoenix inicia o Serve privado. Se a rede exigir MagicDNS, HTTPS ou autorização do administrador, confira a solicitação e use **Tentar novamente**. Certificados HTTPS podem registrar o nome DNS do computador nos registros públicos de transparência. Não habilite Funnel.
+2. Abra a URL HTTPS indicada ou leia o QR Code. Se a porta externa ou o nome da máquina mudar, use o novo endereço e instale novamente se necessário. Para instalar no Android, use **Instalar aplicativo** no Chrome; no iOS, abra no Safari e use **Compartilhar → Adicionar à Tela de Início**.
+3. Dê um nome ao dispositivo e selecione **Solicitar acesso**. Confira o código nas duas telas e autorize somente o pedido que você iniciou. O navegador e a versão instalada podem precisar de autorizações distintas. **O terminal executa comandos com as permissões da sua conta do Windows.** Use **Revogar** para remover um dispositivo.
+4. Escolha o projeto, a worktree e a sessão. A leitura de arquivos usa a versão salva; o Git abrange a worktree inteira. Para outra tarefa, use **Nova sessão**. Em um terminal, confirme o envio depois de verificar qual programa está pronto. No chat, **Enviar após este turno** reserva uma mensagem, sem interromper o agente.
+
+Mantenha o computador ligado e a IDE aberta. A desconexão não encerra as abas. Confira o histórico antes de repetir qualquer envio sem confirmação. Desativar o recurso ou sair do Phoenix encerra a publicação daquela instância.

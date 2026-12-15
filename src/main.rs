@@ -250,9 +250,12 @@ impl Phoenix {
                         v.limits_live(event.0, &event.1, &cwd, cx);
                     });
                     let mut needed_input = false;
+                    let mut last_state="";
                     cx.observe(&view, move |v, view, cx| {
                         v.invalidate_web(id,cx);
                         let pending = view.read(cx).needs_input();
+                        let state=view.read(cx).web_state();
+                        if state!=last_state {last_state=state;v.invalidate_web(0,cx);}
                         if std::mem::replace(&mut needed_input, pending) != pending {
                             cx.notify();
                         }

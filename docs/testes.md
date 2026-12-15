@@ -8,6 +8,11 @@ Os cenários em `tests/*.mjs` recebem o adaptador de automação de janela `comp
 `verifyChat` usa um agente ACP de teste local, sem rede ou credenciais, para verificar os dois modos de abertura, a mudança de configuração, uma rajada de 1.000 fragmentos, a recusa de uma permissão e o cancelamento de um turno.
 `verifyChatPermission` usa um Claude simulado localmente para verificar quatro etapas de raciocínio, as prévias de `Write` e `Edit` antes de os últimos fragmentos chegarem e a recusa de um pedido que oferece aprovação por sessão.
 
+## Phoenix Web
+
+Com um Chromium descartável em 1280 × 800 e o Phoenix compilado, chame `verifyPhoenixWeb(computer, tab, 'target/release/phoenix.exe')` de `tests/phoenix-web-window.mjs`. O cenário usa uma cópia do executável, um perfil temporário, um agente ACP local e nenhum Tailscale. Confere bloqueio de acesso sem autorização e de outra origem, código nas duas telas, recusa de permissão, reconexão sem repetir o prompt, arquivo salvo, revogação e parada. Use o mesmo cenário com a build de depuração no checkout.
+
+Em uma rede de teste, abra a URL HTTPS na PWA instalada no Chrome para Android e no Safari para iOS. Confira o teclado, rotação, bloqueio, retorno à sessão sem reenvio e troca de rede. Pare uma das duas instâncias e confira se a outra continua publicada. Compare memória privada, CPU e tráfego com o recurso desligado, ligado sem cliente, transmitindo e após fechar a última página. Separe os processos da IDE, do agente e do Tailscale.
 ## Terminal e Git
 
 Para validar uma CLI real, use a janela do Phoenix: abra um menu, digite acentos, cole várias linhas, redimensione e confira `Shift+Tab`. Consultar a versão da CLI não testa a entrada interativa no ConPTY. Não é preciso enviar um pedido ao modelo.

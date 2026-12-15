@@ -37,8 +37,9 @@ e01867f2a6 — Build e Chromium: sessão PowerShell nova, entrada com acento e c
 
 [Consultar arquivos e Git](issues/06-arquivos.md) — depende de: 03.
 
+be7fb21b9f — cargo build com svelte-check e Chromium: texto Rust, binário, prévia de arquivo acima de 1 MiB, imagem, lista Git e comparação unificada e lado a lado de arquivo novo.
 ## Etapa 07
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 06.
+Próxima etapa: 07.

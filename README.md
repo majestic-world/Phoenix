@@ -32,6 +32,7 @@
 - [Projetos, terminal e navegador](docs/projetos-e-terminal.md)
 - [Chat dos agentes](docs/chat.md) e [Arquivos e Git](docs/arquivos-e-git.md)
 - [Preferências](docs/preferencias.md), [Atualizações](docs/atualizacoes.md) e [Verificação no Windows](docs/testes.md)
+- [Phoenix Web: acesso privado e instalação no celular](docs/preferencias.md#phoenix-web)
 
 ## Integrações
 
@@ -60,7 +61,7 @@ Reinicie a sessão do OMP após a instalação.
 
 ## Build
 
-Requisitos: Make, Rustup, MSVC x64 e Windows SDK.
+Requisitos: Make, Rustup, MSVC x64, Windows SDK e Node.js 22.12+ com npm. A primeira compilação baixa as dependências da interface web pelo lockfile. O Cargo recompila a interface quando os arquivos de entrada mudam. O executável de distribuição já contém a PWA e não exige Node.js no computador de destino.
 
 ```powershell
 make build

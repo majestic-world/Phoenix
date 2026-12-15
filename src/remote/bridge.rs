@@ -1,33 +1,101 @@
-use super::{Access,Hub,auth};
 use super::terminal;
-use crate::{Phoenix, tabs::{Tab,Content}};
-use axum::{Json,Extension,extract::{State,ws::{WebSocket,WebSocketUpgrade,Message}},http::{HeaderMap,StatusCode},response::Response};
-use gpui::{App,AppContext,Context,Window,Task};
-use serde::{Deserialize,Serialize};
-use serde_json::{Value,json};
-use sha2::{Digest,Sha256};
-use std::{collections::BTreeMap,path::{Path,PathBuf},sync::Arc,time::{Instant,Duration}};
-use tokio::{sync::oneshot,time::timeout};
-use anyhow::{ensure,bail,Result};
+use super::{Access, Hub, auth};
+use crate::{
+    Phoenix,
+    tabs::{Content, Tab},
+};
+use anyhow::{Result, bail, ensure};
+use axum::{
+    Extension, Json,
+    extract::{
+        State,
+        ws::{Message, WebSocket, WebSocketUpgrade},
+    },
+    http::{HeaderMap, StatusCode},
+    response::Response,
+};
+use gpui::{App, AppContext, Context, Task, Window};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::{sync::oneshot, time::timeout};
 
 #[derive(Deserialize)]
-pub(super) struct Request{instance:String,op:String,#[serde(default)] project:String,#[serde(default)] target:String,#[serde(default)] data:Value}
-pub(super) struct Call{req:Request,id:String,answer:oneshot::Sender<Result<Value>>}
-impl Hub{
-    async fn call(&self,id:&str,req:Request)->Result<Value>{
-        ensure!(req.instance==self.instance && self.authorized(id),"Conexão expirada.");
-        let (answer,rx)=oneshot::channel();
-        self.calls.try_send(Call{req,id:id.into(),answer}).map_err(|_|anyhow::anyhow!("Servidor ocupado."))?;
-        timeout(Duration::from_secs(15),rx).await.map_err(|_|anyhow::anyhow!("Resultado não confirmado. Confira a sessão."))??
+pub(super) struct Request {
+    instance: String,
+    op: String,
+    #[serde(default)]
+    project: String,
+    #[serde(default)]
+    target: String,
+    #[serde(default)]
+    data: Value,
+}
+pub(super) struct Call {
+    req: Request,
+    id: String,
+    answer: oneshot::Sender<Result<Value>>,
+}
+impl Hub {
+    async fn call(&self, id: &str, req: Request) -> Result<Value> {
+        ensure!(
+            req.instance == self.instance && self.authorized(id),
+            "Conexão expirada."
+        );
+        let _permit =
+            if matches!(req.op.as_str(), "directory" | "file" | "git") {
+                Some(self.readers.clone().try_acquire_owned().map_err(|_| {
+                    anyhow::anyhow!("Já há leituras em andamento. Tente novamente.")
+                })?)
+            } else {
+                None
+            };
+        let (answer, rx) = oneshot::channel();
+        self.calls
+            .try_send(Call {
+                req,
+                id: id.into(),
+                answer,
+            })
+            .map_err(|_| anyhow::anyhow!("Servidor ocupado."))?;
+        timeout(Duration::from_secs(15), rx)
+            .await
+            .map_err(|_| anyhow::anyhow!("Resultado não confirmado. Confira a sessão."))??
     }
 }
-pub(super) async fn command(State(h):State<Arc<Hub>>,Extension(id):Extension<String>,Json(req):Json<Request>)->Result<Json<Value>,(StatusCode,String)>{
-    h.call(&id,req).await.map(Json).map_err(|e|(StatusCode::CONFLICT,e.to_string()))
+pub(super) async fn command(
+    State(h): State<Arc<Hub>>,
+    Extension(id): Extension<String>,
+    Json(req): Json<Request>,
+) -> Result<Json<Value>, (StatusCode, String)> {
+    if matches!(req.op.as_str(), "frame" | "input" | "observe") {
+        return Err((StatusCode::BAD_REQUEST, "Use a conexão do terminal.".into()));
+    }
+    h.call(&id, req)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::CONFLICT, e.to_string()))
 }
-pub(super) fn pump(rx:async_channel::Receiver<Call>,w:&mut Window,cx:&mut Context<Phoenix>)->Task<()>{
+pub(super) fn pump(
+    rx: async_channel::Receiver<Call>,
+    w: &mut Window,
+    cx: &mut Context<Phoenix>,
+) -> Task<()> {
     cx.spawn_in(w,async move|this,cx|{
         while let Ok(call)=rx.recv().await{
             if call.answer.is_closed(){continue}
+            if call.req.op=="frame"{
+                let source=this.update(cx,|v,_|v.web_terminal(&call.req).map(terminal::Source::new));
+                cx.background_spawn(async move{
+                    if !call.answer.is_closed(){let _=call.answer.send((||source??.capture(&call.req.data))());}
+                }).detach();continue;
+            }
             if matches!(call.req.op.as_str(),"directory"|"file"|"git"){
                 let context=this.update(cx,|v,cx|{
                     let Access::Online(s)=&v.remote else{bail!("Acesso encerrado.")};
@@ -40,7 +108,11 @@ pub(super) fn pump(rx:async_channel::Receiver<Call>,w:&mut Window,cx:&mut Contex
                     let result=(||{
                         let (folder,dirty,hub)=context??;
                         ensure!(hub.authorized(&call.id)&&!call.answer.is_closed(),"Consulta cancelada.");
-                        let result=super::inspect::read(&folder,&call.req.op,&call.req.data,dirty)?;
+                        let req=&call.req;
+                        let sub=hub.inspectors.lock().unwrap().get(&req.project).and_then(|s|s.upgrade());
+                        let result=if let Some(sub)=sub && (req.op=="directory"||req.op=="git"&&req.data["path"].is_null()) && req.data["force"]!=true{
+                            sub.listing(&folder,&req.op,&req.data)?
+                        }else{super::inspect::read(&folder,&req.op,&req.data,dirty)?};
                         ensure!(hub.authorized(&call.id),"Acesso revogado.");Ok(result)
                     })();
                     let _=call.answer.send(result);
@@ -52,112 +124,333 @@ pub(super) fn pump(rx:async_channel::Receiver<Call>,w:&mut Window,cx:&mut Contex
         }
     })
 }
-fn folder_id(p:&Path)->String{hex::encode(&Sha256::digest(p.as_os_str().as_encoded_bytes())[..16])}
+fn folder_id(p: &Path) -> String {
+    hex::encode(&Sha256::digest(p.as_os_str().as_encoded_bytes())[..16])
+}
 #[derive(Serialize)]
-struct Folder<'a>{name:String,workspace:Option<&'a String>,branch:Option<&'a String>,pending:bool,sessions:Vec<Value>}
-impl Phoenix{
-    pub(crate) fn invalidate_web(&self,id:u64,_cx:&App){
-        if let Access::Online(s)=&self.remote && s.hub.events.receiver_count()>0{let _=s.hub.events.send(id);}
-    }
-    fn web_folders(&self)->BTreeMap<&Path,(&Path,Option<&String>)>{
-        let mut folders=BTreeMap::new();
-        for p in &self.prefs.folders{
-            folders.insert(p.as_path(),(p.as_path(),None));
-            if let Some(list)=self.project_trees.get(p){for t in &list.trees{folders.insert(&t.folder,(p,t.branch.as_ref()));}}
+struct Folder<'a> {
+    name: String,
+    workspace: Option<&'a String>,
+    branch: Option<&'a String>,
+    pending: bool,
+    sessions: Vec<Value>,
+}
+impl Phoenix {
+    pub(crate) fn invalidate_web(&self, id: u64, _cx: &App) {
+        if let Access::Online(s) = &self.remote
+            && s.hub.events.receiver_count() > 0
+        {
+            let _ = s.hub.events.send(id);
         }
-        for (path,tabs) in self.parked.iter().map(|(p,t)|(p,&t.items)).chain(std::iter::once((&self.directory,&self.tabs))){
-            if !tabs.is_empty(){folders.entry(path).or_insert((path,None));}
+    }
+    pub(crate) fn discard_revoked(&self, cx: &mut Context<Self>) {
+        for tab in self
+            .tabs
+            .iter()
+            .chain(self.parked.values().flat_map(|p| p.items.iter()))
+        {
+            if let Content::Chat { view, .. } = &tab.content {
+                view.update(cx, |v, cx| v.discard_revoked(cx));
+            }
+        }
+    }
+    fn web_folders(&self) -> BTreeMap<&Path, (&Path, Option<&String>)> {
+        let mut folders = BTreeMap::new();
+        for p in &self.prefs.folders {
+            folders.insert(p.as_path(), (p.as_path(), None));
+            if let Some(list) = self.project_trees.get(p) {
+                for t in &list.trees {
+                    folders.insert(&t.folder, (p, t.branch.as_ref()));
+                }
+            }
+        }
+        for (path, tabs) in self
+            .parked
+            .iter()
+            .map(|(p, t)| (p, &t.items))
+            .chain(std::iter::once((&self.directory, &self.tabs)))
+        {
+            if !tabs.is_empty() {
+                folders.entry(path).or_insert((path, None));
+            }
         }
         folders
     }
-    fn web_tabs(&self,p:&Path)->&[Tab]{if p==self.directory{&self.tabs}else{self.parked.get(p).map_or(&[],|t|&t.items)}}
-    fn web_folder(&self,key:&str)->Result<PathBuf>{
-        self.web_folders().into_keys().find(|p|folder_id(p)==key).map(Path::to_owned).ok_or_else(||anyhow::anyhow!("Projeto indisponível."))
+    fn web_tabs(&self, p: &Path) -> &[Tab] {
+        if p == self.directory {
+            &self.tabs
+        } else {
+            self.parked.get(p).map_or(&[], |t| &t.items)
+        }
     }
-    fn catalog(&self,cx:&App)->Value{
-        let mut items=serde_json::Map::new();
-        for (p,(root,branch)) in self.web_folders(){
-            let mut sessions=vec![];
-            for tab in self.web_tabs(p){match &tab.content{
-                Content::Terminal(t)=>for pane in t.panes(){sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":pane.unread.map(|a|a.label())}))},
-                Content::Chat{tool,view,unread,..}=>{let chat=view.read(cx);sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{unread.map(|a|a.label())}}))},
-                _=>{}
-            }}
-            let name=self.prefs.project_names.get(root).cloned().unwrap_or_else(||root.file_name().unwrap_or_default().to_string_lossy().into_owned());
-            items.insert(folder_id(p),json!(Folder{name,workspace:self.prefs.project_workspaces.get(root),branch,pending:self.prefs.pending_agents.contains_key(p),sessions}));
+    fn web_folder(&self, key: &str) -> Result<PathBuf> {
+        self.web_folders()
+            .into_keys()
+            .find(|p| folder_id(p) == key)
+            .map(Path::to_owned)
+            .ok_or_else(|| anyhow::anyhow!("Projeto indisponível."))
+    }
+    fn catalog(&self, cx: &App) -> Value {
+        let mut items = serde_json::Map::new();
+        for (p, (root, branch)) in self.web_folders() {
+            let mut sessions = vec![];
+            for tab in self.web_tabs(p) {
+                match &tab.content {
+                    Content::Terminal(t) => {
+                        for pane in t.panes() {
+                            sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":pane.unread.map(|a|a.label())}))
+                        }
+                    }
+                    Content::Chat {
+                        tool, view, unread, ..
+                    } => {
+                        let chat = view.read(cx);
+                        sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{unread.map(|a|a.label())}}))
+                    }
+                    _ => {}
+                }
+            }
+            let name = self
+                .prefs
+                .project_names
+                .get(root)
+                .cloned()
+                .unwrap_or_else(|| {
+                    root.file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned()
+                });
+            items.insert(
+                folder_id(p),
+                json!(Folder {
+                    name,
+                    workspace: self.prefs.project_workspaces.get(root),
+                    branch,
+                    pending: self.prefs.pending_agents.contains_key(p),
+                    sessions
+                }),
+            );
         }
         Value::Object(items)
     }
-    fn web_command(&mut self,req:&Request,id:&str,w:&mut Window,cx:&mut Context<Self>)->Result<Value>{
-        let Access::Online(s)=&self.remote else{bail!("Acesso encerrado.")};
-        ensure!(s.hub.authorized(id)&&s.hub.instance==req.instance,"Autorização revogada.");
-        if req.op=="catalog"{return Ok(self.catalog(cx))}
-        let hub=s.hub.clone();
-        let folder=self.web_folder(&req.project)?;
-        if req.op=="frame"||req.op=="input"{
-            let (pane,generation)=req.target.split_once(':').ok_or_else(||anyhow::anyhow!("Painel inválido."))?;
-            let pane=pane.parse::<u64>()?;
-            let generation=generation.parse::<u64>()?;
-            let session=self.web_tabs(&folder).iter().find_map(|tab|match &tab.content{Content::Terminal(t)=>t.pane(pane),_=>None}).filter(|p|p.session.generation==generation).ok_or_else(||anyhow::anyhow!("O painel foi fechado ou substituído."))?;
-            return terminal::handle(&session.session,&req.op,&req.data);
+    fn web_terminal(&self, req: &Request) -> Result<&crate::Session> {
+        let folder = self.web_folder(&req.project)?;
+        let (pane, generation) = req
+            .target
+            .split_once(':')
+            .ok_or_else(|| anyhow::anyhow!("Painel inválido."))?;
+        let pane = pane.parse::<u64>()?;
+        let generation = generation.parse::<u64>()?;
+        self.web_tabs(&folder)
+            .iter()
+            .find_map(|tab| match &tab.content {
+                Content::Terminal(t) => t.pane(pane),
+                _ => None,
+            })
+            .map(|p| &p.session)
+            .filter(|s| s.generation == generation)
+            .ok_or_else(|| anyhow::anyhow!("O painel foi fechado ou substituído."))
+    }
+    fn web_command(
+        &mut self,
+        req: &Request,
+        id: &str,
+        w: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Value> {
+        let Access::Online(s) = &self.remote else {
+            bail!("Acesso encerrado.")
+        };
+        ensure!(
+            s.hub.authorized(id) && s.hub.instance == req.instance,
+            "Autorização revogada."
+        );
+        if req.op == "catalog" {
+            return Ok(self.catalog(cx));
         }
-        let view=|tab:&Tab|match &tab.content{Content::Chat{view,..}=>Some(view.clone()),_=>None};
-        let chat=self.web_tabs(&folder).iter().find(|t|t.id.to_string()==req.target).and_then(view);
-        if req.op=="chat"{
-            let chat=chat.ok_or_else(||anyhow::anyhow!("Aba encerrada."))?;
-            return Ok(chat.read(cx).web_page(req.data["before"].as_u64().map(|n|n as usize),cx))
+        if req.op == "observe" {
+            return Ok(json!(self.web_folder(&req.project)?));
         }
-        let key=req.data["operation"].as_str().filter(|k|k.len()==36).ok_or_else(||anyhow::anyhow!("Identificação de envio inválida."))?;
-        let key=format!("{id}:{key}");
-        if let Some((_,v))=hub.operations.lock().unwrap().iter().find(|(k,_)|k==&key){return Ok(v.clone())}
-        let result=if req.op=="create"{
-            ensure!(self.removing.is_none(),"Aguarde a remoção da worktree.");
-            let index=crate::TOOLS.iter().position(|(name,_)|Some(*name)==req.data["tool"].as_str()).ok_or_else(||anyhow::anyhow!("Ferramenta desconhecida."))?;
-            let structured=index!=0 && req.data["chat"]==true;
-            let Some(tab)=self.launch_at(index,structured,None,Some(folder.clone()),w,cx)else{bail!("Confira a pasta e o executável configurado no Phoenix.")};
-            let created=self.web_tabs(&folder).iter().find(|t|t.id==tab).unwrap();
-            if let Some(chat)=view(created){
-                let mut error=None;
-                if req.data["text"].as_str().is_some_and(|s|!s.trim().is_empty()){
-                    error=chat.update(cx,|v,cx|v.web_action("initial",&req.data,id,&hub,cx)).err().map(|e|e.to_string());
+        let hub = s.hub.clone();
+        if req.op == "input" {
+            return terminal::input(self.web_terminal(req)?, &req.data);
+        }
+        let folder = self.web_folder(&req.project)?;
+        let view = |tab: &Tab| match &tab.content {
+            Content::Chat { view, .. } => Some(view.clone()),
+            _ => None,
+        };
+        let chat = self
+            .web_tabs(&folder)
+            .iter()
+            .find(|t| t.id.to_string() == req.target)
+            .and_then(view);
+        if req.op == "chat" {
+            let chat = chat.ok_or_else(|| anyhow::anyhow!("Aba encerrada."))?;
+            return Ok(chat
+                .read(cx)
+                .web_page(req.data["before"].as_u64().map(|n| n as usize), cx));
+        }
+        let key = req.data["operation"]
+            .as_str()
+            .filter(|k| k.len() == 36)
+            .ok_or_else(|| anyhow::anyhow!("Identificação de envio inválida."))?;
+        let key = format!("{id}:{key}");
+        if let Some((_, v)) = hub
+            .operations
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(k, _)| k == &key)
+        {
+            return Ok(v.clone());
+        }
+        ensure!(
+            req.op != "result",
+            "Resultado desconhecido. Confira a sessão antes de tentar novamente."
+        );
+        let result = if req.op == "create" {
+            ensure!(self.removing.is_none(), "Aguarde a remoção da worktree.");
+            let index = crate::TOOLS
+                .iter()
+                .position(|(name, _)| Some(*name) == req.data["tool"].as_str())
+                .ok_or_else(|| anyhow::anyhow!("Ferramenta desconhecida."))?;
+            let structured = index != 0 && req.data["chat"] == true;
+            let Some(tab) = self.launch_at(index, structured, None, Some(folder.clone()), w, cx)
+            else {
+                bail!("Confira a pasta e o executável configurado no Phoenix.")
+            };
+            let created = self.web_tabs(&folder).iter().find(|t| t.id == tab).unwrap();
+            if let Some(chat) = view(created) {
+                let mut error = None;
+                if req.data["text"]
+                    .as_str()
+                    .is_some_and(|s| !s.trim().is_empty())
+                {
+                    error = chat
+                        .update(cx, |v, cx| v.web_action("initial", &req.data, id, &hub, cx))
+                        .err()
+                        .map(|e| e.to_string());
                 }
                 json!({"id":tab.to_string(),"error":error})
-            }else if let Content::Terminal(t)=&created.content{json!({"id":format!("{}:{}",tab,t.primary().session.generation)})}else{unreachable!()}
-        }else{
-            ensure!(req.op!="initial","Ação indisponível.");
-            chat.ok_or_else(||anyhow::anyhow!("Sessão indisponível."))?.update(cx,|v,cx|v.web_action(&req.op,&req.data,id,&hub,cx))?
+            } else if let Content::Terminal(t) = &created.content {
+                json!({"id":format!("{}:{}",tab,t.primary().session.generation)})
+            } else {
+                unreachable!()
+            }
+        } else {
+            ensure!(req.op != "initial", "Ação indisponível.");
+            chat.ok_or_else(|| anyhow::anyhow!("Sessão indisponível."))?
+                .update(cx, |v, cx| v.web_action(&req.op, &req.data, id, &hub, cx))?
         };
-        let mut operations=hub.operations.lock().unwrap();
-        if operations.len()>=256{operations.pop_front();}
-        operations.push_back((key,result.clone()));Ok(result)
+        let mut operations = hub.operations.lock().unwrap();
+        if operations.len() >= 256 {
+            operations.pop_front();
+        }
+        operations.push_back((key, result.clone()));
+        Ok(result)
     }
 }
-struct Client{hub:Arc<Hub>,id:String}
-impl Drop for Client{
-    fn drop(&mut self){let mut auth=self.hub.auth.lock().unwrap();if let Some(n)=auth.active.get_mut(&self.id){*n-=1;if *n==0{auth.active.remove(&self.id);}}drop(auth);self.hub.notify()}
+struct Client {
+    hub: Arc<Hub>,
+    id: String,
+    watch: u64,
 }
-pub(super) async fn events(State(h):State<Arc<Hub>>,headers:HeaderMap,ws:WebSocketUpgrade)->Response{
-    ws.max_message_size(128*1024).max_frame_size(128*1024).on_upgrade(move|socket|connect(h,headers,socket))
+impl Client {
+    fn subscribe(&mut self, target: u64) {
+        if self.watch == target {
+            return;
+        }
+        let mut watching = self.hub.watching.lock().unwrap();
+        if let Some(n) = watching.get_mut(&self.watch) {
+            *n -= 1;
+            if *n == 0 {
+                watching.remove(&self.watch);
+            }
+        }
+        if target != 0 {
+            *watching.entry(target).or_default() += 1;
+        }
+        self.watch = target;
+        drop(watching);
+        self.hub.notify();
+    }
 }
-async fn connect(h:Arc<Hub>,mut headers:HeaderMap,mut socket:WebSocket){
-    let Ok(Some(Ok(Message::Text(key))))=timeout(Duration::from_secs(5),socket.recv()).await else{return};
-    let Ok(value)=format!("Bearer {key}").parse()else{return};headers.insert("authorization",value);
-    let Ok(id)=auth::identity(&headers)else{return};if !h.authorized(&id){return}
-    let _client=Client{hub:h.clone(),id:id.clone()};
-    *h.auth.lock().unwrap().active.entry(id.clone()).or_default()+=1;
-    let mut updates=h.events.subscribe();h.notify();
-    let mut heartbeat=tokio::time::interval(Duration::from_secs(15));
-    let mut heard=Instant::now();let mut seq=0u64;
-    let mut watch=0u64;
-    loop{
-        let event=tokio::select!{
+impl Drop for Client {
+    fn drop(&mut self) {
+        self.subscribe(0);
+        let mut auth = self.hub.auth.lock().unwrap();
+        if let Some(n) = auth.active.get_mut(&self.id) {
+            *n -= 1;
+            if *n == 0 {
+                auth.active.remove(&self.id);
+            }
+        }
+        drop(auth);
+        self.hub.notify()
+    }
+}
+pub(super) async fn events(
+    State(h): State<Arc<Hub>>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    ws.max_message_size(128 * 1024)
+        .max_frame_size(128 * 1024)
+        .on_upgrade(move |socket| connect(h, headers, socket))
+}
+async fn connect(h: Arc<Hub>, mut headers: HeaderMap, mut socket: WebSocket) {
+    let Ok(Some(Ok(Message::Text(key)))) = timeout(Duration::from_secs(5), socket.recv()).await
+    else {
+        return;
+    };
+    let Ok(value) = format!("Bearer {key}").parse() else {
+        return;
+    };
+    headers.insert("authorization", value);
+    let Ok(id) = auth::identity(&h, &headers) else {
+        return;
+    };
+    if !h.authorized(&id) {
+        return;
+    }
+    let mut client = Client {
+        hub: h.clone(),
+        id: id.clone(),
+        watch: 0,
+    };
+    *h.auth.lock().unwrap().active.entry(id.clone()).or_default() += 1;
+    let mut updates = h.events.subscribe();
+    h.notify();
+    let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
+    let mut heard = Instant::now();
+    let mut seq = 0u64;
+    let mut last = tokio::time::Instant::now();
+    let mut inspected = String::new();
+    let mut subscription = None;
+    loop {
+        let event = tokio::select! {
             _=heartbeat.tick()=>{if heard.elapsed()>=Duration::from_secs(45){break}Message::Ping(Default::default())},
             msg=socket.recv()=>{match msg{
                 Some(Ok(Message::Pong(_)))=>{heard=Instant::now();continue},
                 Some(Ok(Message::Text(text)))=>{
-                    let Ok(req)=serde_json::from_str::<Request>(&text)else{break};
+                    let Ok(mut req)=serde_json::from_str::<Request>(&text)else{break};
                     if req.instance!=h.instance || !h.authorized(&id){break}
-                    if req.op=="watch"{watch=req.target.split(':').next().and_then(|s|s.parse().ok()).unwrap_or(0);continue}
+                    if req.op=="watch"{
+                        client.subscribe(req.target.split(':').next().and_then(|s|s.parse().ok()).unwrap_or(0));
+                        if inspected!=req.project{
+                            inspected=req.project.clone();subscription=None;
+                            if !inspected.is_empty(){
+                                req.op="observe".into();
+                                if let Ok(path)=h.call(&id,req).await && let Ok(path)=serde_json::from_value::<PathBuf>(path){
+                                    let hub=h.clone();let key=inspected.clone();
+                                    subscription=tokio::task::spawn_blocking(move||super::inspect::Subscription::open(&hub,&key,&path)).await.ok().and_then(Result::ok);
+                                }
+                            }
+                        }
+                        continue
+                    }
                     if !matches!(req.op.as_str(),"frame"|"input"){break}
                     let op=req.op.clone();let target=req.target.clone();
                     let result=h.call(&id,req).await;
@@ -167,13 +460,31 @@ async fn connect(h:Arc<Hub>,mut headers:HeaderMap,mut socket:WebSocket){
                 _=>break
             }},
             result=updates.recv()=>{
-                let change=result.unwrap_or(0);
-                if change!=0 && change!=watch{continue}
+                let mut change=result.unwrap_or(0);
+                let mut files=change==u64::MAX && subscription.is_some();
+                if !files && change!=0 && change!=client.watch{continue}
+                tokio::time::sleep_until(last+Duration::from_millis(34)).await;
+                last=tokio::time::Instant::now();
+                for _ in 0..128{match updates.try_recv(){
+                   Ok(0)|Err(tokio::sync::broadcast::error::TryRecvError::Lagged(_))=>change=0,
+                   Ok(u64::MAX)=>files=subscription.is_some(),
+                   Ok(id) if id==client.watch && change!=0=>change=id,
+                   Ok(_)=>{},Err(_)=>break,
+                }}
                 seq+=1;
                 let clients:usize=h.auth.lock().unwrap().active.values().sum();
-                Message::Text(json!({"seq":seq,"change":change,"clients":clients}).to_string().into())
+                let viewers=h.watching.lock().unwrap().get(&client.watch).copied().unwrap_or_default();
+                Message::Text(json!({"seq":seq,"change":change,"clients":clients,"viewers":viewers,"files":files}).to_string().into())
             }
         };
-        if !h.authorized(&id)||!matches!(timeout(Duration::from_secs(4),socket.send(event)).await,Ok(Ok(()))){break}
+        if !h.authorized(&id)
+            || auth::identity(&h, &headers).is_err()
+            || !matches!(
+                timeout(Duration::from_secs(4), socket.send(event)).await,
+                Ok(Ok(()))
+            )
+        {
+            break;
+        }
     }
 }
