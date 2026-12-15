@@ -3,7 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
-- O ícone do Phoenix Web na Tela de Início do iPhone agora tem fundo escuro até as bordas, sem a moldura branca.
+- O ícone do Phoenix Web na Tela de Início do iPhone agora tem contornos mais nítidos e fundo escuro até as bordas, sem a moldura branca.
 - No celular, o terminal usa toda a área disponível e ajusta o mesmo painel no computador ao girar a tela ou abrir o teclado. Clique em **Restaurar desktop** para voltar ao tamanho da janela sem desconectar o celular. Ao sair do painel no celular, o tamanho local volta automaticamente.
 - Com o campo de comando vazio, o botão **Enter** confirma o texto que já está no terminal, inclusive sugestões aceitas com **Tab**. Com um rascunho, o botão continua como **Enviar**.
 - No chat, digite `/` para escolher comandos e skills do agente ou `@` para mencionar arquivos do projeto. O campo de comando do terminal também completa caminhos com `@`.

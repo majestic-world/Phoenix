@@ -30,24 +30,18 @@ process.env.VITE_PHOENIX_BUILD = hash(
 npm(['run', 'build']);
 const { PNG } = createRequire(import.meta.url)('pngjs');
 const src = PNG.sync.read(readFileSync('../assets/phoenix.png'));
-function icon(size, left = 0, top = 0, side = src.width) {
+// The Apple touch icons in public/ are rendered directly from the mark, not this desktop bitmap.
+for (const size of [192, 512]) {
   const dest = new PNG({ width: size, height: size });
   for (let y = 0; y < size; y++) {
-    const row = (top + Math.floor((y * side) / size)) * src.width;
+    const row = Math.floor((y * src.height) / size) * src.width;
     for (let x = 0; x < size; x++) {
-      const p = (row + left + Math.floor((x * side) / size)) * 4;
+      const p = (row + Math.floor((x * src.width) / size)) * 4;
       src.data.copy(dest.data, (y * size + x) * 4, p, p + 4);
     }
   }
-  return dest;
+  writeFileSync(`dist/icon-${size}.png`, PNG.sync.write(dest));
 }
-for (const size of [192, 512]) writeFileSync(`dist/icon-${size}.png`, PNG.sync.write(icon(size)));
-
-// iOS supplies its own mask. Crop inside the 256px desktop tile and flatten its corners to graphite.
-writeFileSync(
-  'dist/apple-touch-icon.png',
-  PNG.sync.write(icon(180, 26, 29, 204), { colorType: 2, bgColor: { red: 42, green: 44, blue: 54 } }),
-);
 for (const name of ['Inter-Regular.ttf', 'JetBrainsMono-Variable.ttf'])
   copyFileSync('../assets/fonts/' + name, 'dist/' + name);
 const files = [
