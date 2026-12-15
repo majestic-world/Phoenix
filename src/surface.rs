@@ -770,7 +770,7 @@ fn term_point<T>(p: Point<Pixels>, origin: Point<Pixels>, advance: f32, t: &Term
 fn link_point(pane: &Pane, p: Point<Pixels>, advance: f32) -> Option<CellPoint> {
     let x = f32::from(p.x - pane.grid.origin.x);
     let y = f32::from(p.y - pane.grid.origin.y);
-    let Size(columns, rows) = pane.size;
+    let Size(columns, rows) = pane.display_size();
     (pane.visible_grid.contains(&p) && x >= 0. && y >= 0.
         && x < advance * columns as f32 && y < HEIGHT * rows as f32).then(|| {
         alacritty_terminal::term::viewport_to_point(
@@ -1190,7 +1190,7 @@ impl Phoenix {
         let id = pane.id;
         let view = cx.entity();
         let focus = self.focus.clone();
-        div()
+        let grid = div()
             .size_full()
             .when(single, |d| d.on_scroll(cx.listener(move |v, e: &ScrollEvent, _, cx| v.scroll_terminal(id, e, cx))))
             .when(self.terminal_links.highlighted_in(pane).is_some(), |d| d.cursor(CursorStyle::PointingHand))
@@ -1233,7 +1233,39 @@ impl Phoenix {
                     },
                 )
                 .size_full(),
-            )
+            );
+        let Some(mobile) = &pane.mobile else { return grid };
+        let Size(cols, rows) = mobile.size;
+        let width = px((self.advance * cols as f32 + GRID_GUTTER).ceil());
+        let height = px(HEIGHT * rows as f32);
+        let p = palette();
+        let restore = div()
+            .id(("restore-desktop", id))
+            .role(Role::Button)
+            .aria_label("Restaurar desktop")
+            .tab_index(0)
+            .cursor_pointer().flex_none().rounded(px(5.)).px(px(8.)).py(px(3.))
+            .bg(rgb(p.selected)).text_color(rgb(p.accent))
+            .hover(|d| d.bg(rgb(p.focus))).focus_visible(|d| d.bg(rgb(p.focus)))
+            .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
+            .on_click(cx.listener(move |v, _, _, cx| {
+                if let Some(pane) = v.current_terminal_mut().and_then(|t| t.pane_mut(id)) {
+                    if let Err(e) = pane.set_mobile(None) {
+                        v.notice = e.to_string();
+                    }
+                    cx.notify();
+                }
+            }))
+            .child("Restaurar desktop");
+        // Keep the actual canvas and hit-testing aligned, including in narrow splits.
+        div().size_full().flex().flex_col().min_h_0().min_w_0()
+            .child(div().flex_none().flex().items_center().justify_center().gap(px(10.))
+                .py(px(4.)).text_size(px(12.)).text_color(rgb(p.muted))
+                .child(div().min_w_0().truncate().child(format!("Celular · {cols} × {rows}")))
+                .child(restore))
+            .child(div().id(("mobile-grid", id)).flex_1().min_h_0().overflow_scroll()
+                .child(div().size_full().min_w(width).min_h(height).flex().justify_center()
+                    .child(grid.w(width).h(height).flex_none())))
     }
 
     fn paint_pane(&mut self, id: u64, single: bool, b: Bounds<Pixels>, w: &mut Window, cx: &mut Context<Self>) {
@@ -1246,15 +1278,17 @@ impl Phoenix {
         pane.visible_grid = b.intersect(&w.content_mask().bounds);
         pane.scrollbar.hide();
         if cols < 2 || rows < 2 { return; }
-        if single {
-            self.size = size;
-        }
-        if (cols, rows) != (pane.size.0, pane.size.1) {
-            if let Err(e) = pane.session.resize(size) {
-                self.notice = e.to_string();
-                return;
+        if pane.mobile.is_none() {
+            if single {
+                self.size = size;
             }
-            pane.size = size;
+            if (cols, rows) != (pane.size.0, pane.size.1) {
+                if let Err(e) = pane.session.resize(size) {
+                    self.notice = e.to_string();
+                    return;
+                }
+                pane.size = size;
+            }
         }
         if pane.visible_grid.size.width <= px(0.) || pane.visible_grid.size.height <= px(0.) {
             return;

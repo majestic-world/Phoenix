@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- No celular, o terminal usa toda a área disponível e ajusta o mesmo painel no computador ao girar a tela ou abrir o teclado. Clique em **Restaurar desktop** para voltar ao tamanho da janela sem desconectar o celular. Ao sair do painel no celular, o tamanho local volta automaticamente.
 - Com o campo de comando vazio, o botão **Enter** confirma o texto que já está no terminal, inclusive sugestões aceitas com **Tab**. Com um rascunho, o botão continua como **Enviar**.
 - No chat, digite `/` para escolher comandos e skills do agente ou `@` para mencionar arquivos do projeto. O campo de comando do terminal também completa caminhos com `@`.
 - No terminal, os atalhos `/` e `@` ativam a digitação direta para usar as sugestões do próprio programa. Toque em **Direto** para voltar ao rascunho.
@@ -15,7 +16,7 @@
 - A lista e o diff do Git remoto não seguem junções para arquivos de fora da worktree.
 - Instale o Phoenix Web na tela inicial do Android ou iOS e, se quiser, ative o início automático do servidor com a IDE.
 - Leia arquivos salvos, veja imagens e compare as alterações e os commits da worktree sem editar o projeto pelo inspetor web.
-- Controle o painel de terminal selecionado com teclado auxiliar no celular. A rolagem e as dimensões da tela remota não redimensionam o terminal no computador.
+- Controle o painel de terminal selecionado com teclado auxiliar no celular e consulte o histórico sem mover a rolagem no computador.
 - Abra abas e converse com os agentes à distância. Responda perguntas, interrompa um turno ou deixe uma mensagem para depois da conclusão.
 - Consulte projetos, worktrees, painéis e pedidos de atenção pelo navegador sem mudar a aba no computador.
 - Conecte pelo endereço HTTPS privado do Tailscale ou pelo QR Code. Confira o código no computador antes de autorizar cada dispositivo e revogue acessos pelas Preferências.

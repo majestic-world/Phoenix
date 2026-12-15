@@ -3,6 +3,7 @@
 
 use crate::{Phoenix, Session, Size, TOOLS, attention::Notice, modal::confirm, surface::{TerminalScrollbar, grid_size, pane_minimum}};
 use gpui::{Axis, Bounds, Context, Empty, Pixels, Point, Render, ScrollHandle, Window, prelude::*, px, size};
+use std::sync::Weak;
 
 pub(super) const DIVIDER: f32 = 6.;
 pub(super) const PANE_HEADER: f32 = 26.;
@@ -34,6 +35,12 @@ pub(super) fn divider_ratio(axis: Axis, bounds: Bounds<Pixels>, position: Point<
     (extra > px(0.)).then(|| (leading / extra).clamp(0., 1.))
 }
 
+/// The owning WebSocket drops its token when it leaves this pane, even on disconnect.
+pub(crate) struct MobileGrid {
+    pub owner: Weak<()>,
+    pub size: Size,
+}
+
 pub(crate) struct Pane {
     pub id: u64,
     pub tool: &'static str,
@@ -43,8 +50,9 @@ pub(crate) struct Pane {
     pub grid: Bounds<Pixels>,
     pub visible_grid: Bounds<Pixels>,
     pub display_offset: usize,
-    /// The size in cells the session was last given.
+    /// Last desktop layout. A mobile viewport must never seed a new tab or a restarted run.
     pub size: Size,
+    pub mobile: Option<MobileGrid>,
     pub scrollbar: TerminalScrollbar,
 }
 
@@ -53,6 +61,7 @@ impl Pane {
         Self {
             id, tool, session, size, grid: Bounds::default(), visible_grid: Bounds::default(),
             unread: None,
+            mobile: None,
             display_offset: 0,
             scrollbar: TerminalScrollbar::default(),
         }
@@ -62,9 +71,24 @@ impl Pane {
     pub fn replace(&mut self, session: Session, size: Size) {
         self.session = session;
         self.unread = None;
+        self.mobile = None;
         self.size = size;
         self.display_offset = 0;
         self.scrollbar = TerminalScrollbar::default();
+    }
+
+    pub fn display_size(&self) -> Size {
+        self.mobile.as_ref().map_or(self.size, |m| m.size)
+    }
+
+    pub fn set_mobile(&mut self, next: Option<MobileGrid>) -> anyhow::Result<()> {
+        let Size(cols, rows) = self.display_size();
+        let size = next.as_ref().map_or(self.size, |m| m.size);
+        if (cols, rows) != (size.0, size.1) {
+            self.session.resize(size)?;
+        }
+        self.mobile = next;
+        Ok(())
     }
 }
 
@@ -162,6 +186,10 @@ impl Terminal {
 
     pub fn panes(&self) -> &[Pane] {
         &self.panes
+    }
+
+    pub fn panes_mut(&mut self) -> &mut [Pane] {
+        &mut self.panes
     }
 
     pub fn layout(&self) -> &Layout {

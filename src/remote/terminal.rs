@@ -1,5 +1,6 @@
 use crate::{
-    Session, TermMode,
+    Session, Size, TermMode,
+    panes::{MobileGrid, Pane},
     paste::terminal_bytes,
     session::Replies,
     surface::cell_colors,
@@ -14,7 +15,7 @@ use alacritty_terminal::{
 use anyhow::{Result, ensure};
 use serde_json::{Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -81,16 +82,47 @@ pub(super) fn input(s: &Session, data: &Value) -> Result<Value> {
     s.send(bytes);
     Ok(json!({"receipt":data["receipt"]}))
 }
+/// Auto-fit only on entry. A late keyboard/rotation event cannot take control back
+/// from the desktop or from another phone.
+pub(super) fn resize(pane: &mut Pane, viewer: &Weak<()>, data: &Value) -> Result<bool> {
+    ensure!(viewer.strong_count() != 0, "Conexão encerrada.");
+    let owner = pane.mobile.as_ref().is_some_and(|m| m.owner.ptr_eq(viewer));
+    match data["mode"].as_str() {
+        Some("release") if owner => {
+            pane.set_mobile(None)?;
+            return Ok(true);
+        }
+        Some("release" | "follow") if !owner => return Ok(false),
+        Some("open") if pane.mobile.as_ref().is_some_and(|m| m.owner.strong_count() != 0) => return Ok(false),
+        Some("take" | "open" | "follow") => {}
+        _ => anyhow::bail!("Modo de tamanho inválido."),
+    }
+    if !pane.session.running() {
+        return Ok(false);
+    }
+    let cols = data["columns"].as_u64().unwrap_or_default();
+    let rows = data["rows"].as_u64().unwrap_or_default();
+    ensure!((20..=240).contains(&cols) && (4..=120).contains(&rows), "Tamanho de terminal inválido.");
+    let size = Size(cols as usize, rows as usize);
+    if owner && (pane.display_size().0, pane.display_size().1) == (size.0, size.1) {
+        return Ok(false);
+    }
+    pane.set_mobile(Some(MobileGrid { owner: viewer.clone(), size }))?;
+    Ok(true)
+}
+
 pub(super) struct Source {
     grid: Arc<Mutex<Term<Replies>>>,
+    fitted: bool,
     palette: Palette,
     generation: u64,
     cache: Arc<FrameCache>,
 }
 impl Source {
-    pub fn new(s: &Session, cache: Arc<FrameCache>) -> Self {
+    pub fn new(s: &Session, cache: Arc<FrameCache>, fitted: bool) -> Self {
         Self {
             grid: s.grid.clone(),
+            fitted,
             generation: s.generation,
             cache,
             palette: (*palette()).clone(),
@@ -117,6 +149,7 @@ impl Source {
             .collect::<Vec<_>>();
         Ok(json!({
             "columns": frame.columns,
+            "fitted": self.fitted,
             "rows": frame.lines.len(),
             "cursorRow": frame.cursor_row,
             "offset": frame.offset,

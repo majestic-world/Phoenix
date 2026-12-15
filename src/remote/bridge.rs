@@ -4,6 +4,7 @@ use crate::attention::{Attention, Notice, Source};
 use crate::chat_view::completion::WebMentions;
 use crate::{
     Phoenix,
+    panes::Pane,
     tabs::{Content, Tab},
 };
 use anyhow::{Result, bail, ensure};
@@ -23,7 +24,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
 use tokio::{sync::oneshot, time::timeout};
@@ -45,6 +46,8 @@ pub(super) struct Request {
     target: String,
     #[serde(default)]
     data: Value,
+    #[serde(skip)]
+    viewer: Weak<()>,
 }
 impl Request {
     fn reads_disk(&self) -> bool {
@@ -109,7 +112,7 @@ pub(super) async fn command(
     Extension(id): Extension<String>,
     Json(req): Json<Request>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    if matches!(req.op.as_str(), "frame" | "input" | "observe") {
+    if matches!(req.op.as_str(), "frame" | "input" | "observe" | "resize") {
         return Err((StatusCode::BAD_REQUEST, "Use a conexão do terminal.".into()));
     }
     h.call(&id, req)
@@ -128,10 +131,11 @@ pub(super) fn pump(
             if call.req.op=="frame"{
                 let source=this.update(cx,|v,_|{
                     let Access::Online(server)=&v.remote else{bail!("Acesso encerrado.")};
-                    let session=v.web_terminal(&call.req)?;
-                    let pane=call.req.target.split(':').next().unwrap().parse::<u64>()?;
-                    let cache=server.hub.watching.lock().unwrap().get(&pane).map(|a|a.frame.clone());
-                    Ok(terminal::Source::new(session,cache.unwrap_or_default()))
+                    let hub = server.hub.clone();
+                    let pane = v.web_terminal(&call.req)?;
+                    let cache = hub.watching.lock().unwrap().get(&pane.id).map(|a|a.frame.clone());
+                    let fitted = pane.mobile.as_ref().is_some_and(|m| m.owner.ptr_eq(&call.req.viewer));
+                    Ok(terminal::Source::new(&pane.session,cache.unwrap_or_default(),fitted))
                 });
                 cx.background_spawn(async move{
                     if !call.answer.is_closed(){let _=call.answer.send((||source??.capture(&call.req.data))());}
@@ -205,14 +209,21 @@ impl Phoenix {
             let _ = s.hub.events.send(id);
         }
     }
-    pub(crate) fn discard_revoked(&self, cx: &mut Context<Self>) {
-        for tab in self
-            .tabs
-            .iter()
-            .chain(self.parked.values().flat_map(|p| p.items.iter()))
-        {
-            if let Content::Chat { view, .. } = &tab.content {
-                view.update(cx, |v, cx| v.discard_revoked(cx));
+    pub(crate) fn discard_revoked(&mut self, cx: &mut Context<Self>) {
+        let offline = !matches!(self.remote, Access::Online(_));
+        for tab in self.tabs.iter_mut().chain(self.parked.values_mut().flat_map(|p| &mut p.items)) {
+            match &mut tab.content {
+                Content::Chat { view, .. } => view.update(cx, |v, cx| v.discard_revoked(cx)),
+                Content::Terminal(t) => {
+                    for pane in t.panes_mut() {
+                        if pane.mobile.as_ref().is_some_and(|m| offline || m.owner.strong_count() == 0)
+                            && let Err(e) = pane.set_mobile(None)
+                        {
+                            self.notice = e.to_string();
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -313,7 +324,7 @@ impl Phoenix {
         }
         Value::Object(items)
     }
-    fn web_terminal(&self, req: &Request) -> Result<&crate::Session> {
+    fn web_terminal(&mut self, req: &Request) -> Result<&mut Pane> {
         let folder = self.web_folder(&req.project)?;
         let (pane, generation) = req
             .target
@@ -321,14 +332,15 @@ impl Phoenix {
             .ok_or_else(|| anyhow::anyhow!("Painel inválido."))?;
         let pane = pane.parse::<u64>()?;
         let generation = generation.parse::<u64>()?;
-        self.web_tabs(&folder)
-            .iter()
-            .find_map(|tab| match &tab.content {
-                Content::Terminal(t) => t.pane(pane),
-                _ => None,
-            })
-            .map(|p| &p.session)
-            .filter(|s| s.generation == generation)
+        let tabs = if self.directory == folder {
+            &mut self.tabs
+        } else {
+            &mut self.parked.get_mut(&folder).ok_or_else(|| anyhow::anyhow!("Projeto indisponível."))?.items
+        };
+        tabs.iter_mut()
+            .filter_map(Tab::as_terminal_mut)
+            .find_map(|t| t.pane_mut(pane))
+            .filter(|p| p.session.generation == generation)
             .ok_or_else(|| anyhow::anyhow!("O painel foi fechado ou substituído."))
     }
     fn web_command(
@@ -353,7 +365,14 @@ impl Phoenix {
         }
         let hub = s.hub.clone();
         if req.op == "input" {
-            return terminal::input(self.web_terminal(req)?, &req.data);
+            return terminal::input(&self.web_terminal(req)?.session, &req.data);
+        }
+        if req.op == "resize" {
+            let pane = self.web_terminal(req)?;
+            if terminal::resize(pane, &req.viewer, &req.data)? {
+                cx.notify();
+            }
+            return Ok(Value::Null);
         }
         let folder = self.web_folder(&req.project)?;
         let view = |tab: &Tab| match &tab.content {
@@ -462,6 +481,7 @@ struct Client {
     hub: Arc<Hub>,
     id: String,
     watch: u64,
+    viewer: Arc<()>,
 }
 impl Client {
     fn subscribe(&mut self, target: u64) {
@@ -479,6 +499,7 @@ impl Client {
             watching.entry(target).or_default().viewers += 1;
         }
         self.watch = target;
+        self.viewer = Arc::new(());
         drop(watching);
         self.hub.notify();
     }
@@ -528,6 +549,7 @@ async fn connect(h: Arc<Hub>, mut headers: HeaderMap, mut socket: WebSocket) {
         hub: h.clone(),
         id: id.clone(),
         watch: 0,
+        viewer: Arc::new(()),
     };
     *h.auth.lock().unwrap().active.entry(id.clone()).or_default() += 1;
     let mut updates = h.events.subscribe();
@@ -560,7 +582,12 @@ async fn connect(h: Arc<Hub>, mut headers: HeaderMap, mut socket: WebSocket) {
                         }
                         continue
                     }
-                    if !matches!(req.op.as_str(),"frame"|"input"){break}
+                    if !matches!(req.op.as_str(),"frame"|"input"|"resize"){break}
+                    if req.op == "resize" && (client.watch == 0 ||
+                        req.target.split(':').next().and_then(|s|s.parse().ok()) != Some(client.watch)) {
+                        break
+                    }
+                    req.viewer = Arc::downgrade(&client.viewer);
                     let op=req.op.clone();let target=req.target.clone();
                     let result=h.call(&id,req).await;
                     let reply=match result{Ok(data)=>json!({"op":op,"target":target,"data":data}),Err(e)=>json!({"op":op,"target":target,"error":e.to_string()})};

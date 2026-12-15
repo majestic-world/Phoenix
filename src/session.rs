@@ -211,6 +211,10 @@ impl Session {
     pub fn resize(&self, size: Size) -> Result<()> {
         self.master.resize(size)?;
         self.grid.lock().unwrap().resize(size);
+        // A quiet shell may not repaint after a resize. Invalidate remote snapshots too.
+        if let Some(wake) = self.repaint.upgrade() {
+            let _ = wake.try_send(());
+        }
         Ok(())
     }
     /// Shrinking drops the oldest lines at once; growing keeps what the terminal still has.

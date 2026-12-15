@@ -1,5 +1,6 @@
 <script lang="ts">
   import { flushSync, untrack, onDestroy } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import Icon from './Icon.svelte';
   import PromptInput from './PromptInput.svelte';
   type Run = { fg: number; bg: number; bold: boolean; underline: boolean; text: string };
@@ -9,6 +10,7 @@
     columns: number;
     rows: number;
     cursorRow: number;
+    fitted: boolean;
     changed: [number, string, Run[]][];
   };
   let {
@@ -39,6 +41,48 @@
   let viewport: HTMLDivElement;
   let live = $state(false);
   let keyboardField = $state<HTMLTextAreaElement>();
+  const phone = new MediaQuery('(max-width: 740px), (pointer: coarse) and (max-height: 740px)');
+  let fitted = $state(false);
+  let autoFit = $derived(phone.current && fitted);
+  let fitMode: 'open' | 'follow' = 'open';
+  let desired = $state.raw<{ columns: number; rows: number }>();
+  function resize(mode: 'open' | 'follow' | 'take' | 'release') {
+    if (!online || !send('resize', { mode, ...desired })) return;
+    fitMode = 'follow';
+  }
+  $effect(() => {
+    if (!online) {
+      fitMode = 'open';
+      desired = undefined;
+      fitted = false;
+      return;
+    }
+    if (!phone.current) {
+      if (fitMode === 'follow') resize('release');
+      fitMode = 'open';
+      return;
+    }
+    let timer = 0;
+    // The content box excludes the input, keyboard, safe areas and terminal padding.
+    // Measure independently of the incoming grid, so repainting cannot drive a resize loop.
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      clearTimeout(timer);
+      if (width < 180 || height < 1) return;
+      const columns = Math.min(240, Math.floor(width / 9));
+      const rows = Math.max(4, Math.min(120, Math.floor(height / 20)));
+      timer = window.setTimeout(() => {
+        if (fitMode === 'follow' && desired?.columns === columns && desired.rows === rows) return;
+        desired = { columns, rows };
+        resize(fitMode);
+      }, 100);
+    });
+    observer.observe(viewport);
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
+  });
 
   // Follow vertical cursor moves, not every repaint or manual scroll.
   $effect(() => {
@@ -193,6 +237,11 @@
   });
   onDestroy(() => clearTimeout(timer));
   export function receive(e: { op: string; data: Frame & { receipt: number }; error?: string }) {
+    if (e.op === 'resize') {
+      if (e.error) error = e.error;
+      else if (offset) schedule();
+      return;
+    }
     if (e.error) {
       error = e.error;
       if (e.op === 'input') {
@@ -211,6 +260,7 @@
     waiting = false;
     const frame = e.data;
     history = frame.history;
+    fitted = frame.fitted;
     columns = frame.columns;
     cursorRow = frame.cursorRow;
     if (!dirty) offset = frame.offset;
@@ -226,6 +276,7 @@
 
 <div
   class="terminal"
+  class:phone={phone.current}
   role="textbox"
   aria-label="Terminal"
   tabindex="0"
@@ -235,7 +286,7 @@
   onpaste={paste}
 >
   {#if columns && rows.length}
-    <div class="grid" class:fit style:--cols={columns} bind:offsetHeight={gridHeight}>
+    <div class="grid" class:fit={fit || autoFit} class:mobile={autoFit} style:--cols={columns} bind:offsetHeight={gridHeight}>
       {#each rows as row}<div>
           {#each row || [] as r}<span
               style:color={color(r.fg)}
@@ -247,7 +298,7 @@
     </div>
   {/if}
 </div>
-<div class="dock" class:fit={fit || !columns} style:--cols={columns}>
+<div class="dock" class:fit={fit || autoFit || !columns} style:--cols={columns}>
   {#if error}<p class="error">{error}</p>{/if}
   <div class="controls">
     <button
@@ -276,6 +327,17 @@
       <button class="ghost trigger" disabled={!online} aria-label="Comandos e skills" onclick={() => direct('/')}>/</button>
       <button class="ghost trigger" disabled={!online} aria-label="Mencionar arquivo" onclick={() => direct('@')}>@</button>
     {/if}
+    {#if phone.current}
+      <button
+        class="ghost icon"
+        class:selected={autoFit}
+        disabled={!online || !desired}
+        aria-label="Ajustar terminal ao celular"
+        aria-pressed={autoFit}
+        title={autoFit ? 'Restaurar tamanho do desktop' : 'Ajustar terminal ao celular'}
+        onclick={() => resize(autoFit ? 'release' : 'take')}
+      ><Icon name="phone" size={16} /></button>
+    {/if}
     {#if history}
       <button class="ghost" disabled={offset === history} onclick={() => scroll(offset + rows.length)}>
         <Icon name="history" size={14} />Histórico <Icon name="up" size={13} />
@@ -290,19 +352,21 @@
         {#if offset}<small>−{offset}</small>{:else}<Icon name="activity" size={14} />{/if}Ao vivo
       </button>
     {/if}
-    <button
-      class="ghost width"
-      class:selected={fit}
-      aria-label="Ajustar à largura"
-      aria-pressed={fit}
-      title={fit ? 'Voltar à fonte nativa de 15 px' : 'Ajustar à largura'}
-      onclick={() => {
-        fit = !fit;
-        sessionStorage.setItem('terminalFit', fit ? 'width' : 'native');
-      }}
-    >
-      <Icon name="width" size={16} /><span>{fit ? 'Voltar a 15 px' : 'Ajustar à largura'}</span>
-    </button>
+    {#if !autoFit}
+      <button
+        class="ghost width"
+        class:selected={fit}
+        aria-label="Ajustar à largura"
+        aria-pressed={fit}
+        title={fit ? 'Voltar à fonte nativa de 15 px' : 'Ajustar à largura'}
+        onclick={() => {
+          fit = !fit;
+          sessionStorage.setItem('terminalFit', fit ? 'width' : 'native');
+        }}
+      >
+        <Icon name="width" size={16} /><span>{fit ? 'Voltar a 15 px' : 'Ajustar à largura'}</span>
+      </button>
+    {/if}
   </div>
   {#if keyboardOpen}
     <div class="keys" role="group" aria-label="Teclas auxiliares" onpointerdown={(e) => e.preventDefault()}>
@@ -395,6 +459,15 @@
     /* JetBrains Mono advances 0.6 em per cell. Never scale from viewport height. */
     font-size: calc(100cqw / var(--cols) / 0.6);
     line-height: 1.333333;
+  }
+  .terminal.phone {
+    scrollbar-gutter: auto;
+    scrollbar-width: none;
+  }
+  .grid.mobile {
+    width: 100%;
+    line-height: 20px;
+    overflow-x: clip;
   }
   .dock {
     width: 100%;

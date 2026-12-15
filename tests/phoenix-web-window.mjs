@@ -38,6 +38,9 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       console.log('Entrada: ' + JSON.stringify(typed));
     });
     console.log('Terminal pronto');
+    process.stdout.on('resize', () => {
+      console.log('Grade: ' + process.stdout.columns + 'x' + process.stdout.rows);
+    });
     setInterval(() => {
       if (fs.existsSync('../ring' + next)) console.log('\\x07Aviso ' + next++);
     }, 30);
@@ -207,6 +210,50 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     } finally {
       await writer.close();
     }
+    await tab.click('button[aria-label="Arquivos e Git"]');
+    await desktop('Sessão 2: PowerShell');
+    const viewport = (width, height) =>
+      tab.run(({ page }, width, height) => page.setViewport({ width, height }), { args: [width, height] });
+    const geometry = () => tab.evaluate(() => {
+      const grid = document.querySelector('.terminal .grid');
+      if (!grid) return;
+      const box = grid.parentElement;
+      return {
+        cols: Number(grid.style.getPropertyValue('--cols')),
+        rows: grid.children.length,
+        mobile: grid.classList.contains('mobile'),
+        fits: box.scrollWidth === box.clientWidth && box.clientHeight - grid.offsetHeight < 20
+          && grid.offsetHeight <= box.clientHeight,
+      };
+    });
+    const local = await until(async () => {
+      const g = await geometry();
+      return g && (await tab.text()).includes(`Grade: ${g.cols}x${g.rows}`) && g;
+    });
+    await viewport(390, 844);
+    const phone = await until(async () => {
+      const g = await geometry();
+      return g?.mobile && g.fits && g.cols < local.cols && g;
+    });
+    await see(`Grade: ${phone.cols}x${phone.rows}`);
+    await viewport(390, 460);
+    await until(async () => {
+      const g = await geometry();
+      return g?.mobile && g.fits && g.cols === phone.cols && g.rows < phone.rows;
+    });
+    await desktop('Restaurar desktop');
+    await until(async () => {
+      const g = await geometry();
+      return g && !g.mobile && g.cols === local.cols && g.rows === local.rows;
+    });
+    await viewport(390, 844);
+    await tab.click('button[aria-label="Ajustar terminal ao celular"]');
+    await until(async () => (await geometry())?.mobile);
+    await tab.click('nav button:first-child');
+    await until(async () => !(await win.ax()).includes('Restaurar desktop'));
+    await viewport(1280, 800);
+    await win.press('ctrl+,');
+    await desktop('Acesso remoto');
     await desktop('Revogar');
     await see('Solicitar acesso');
     assert.ok(!(await tab.text()).includes('versão salva'));
@@ -226,6 +273,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       chat: true,
       completions: true,
       directInput: true,
+      mobileResize: true,
       reconnection: true,
       file: true,
       revocation: true,
