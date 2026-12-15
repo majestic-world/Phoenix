@@ -1,4 +1,5 @@
 use super::{Access,Hub,auth};
+use super::terminal;
 use crate::{Phoenix, tabs::{Tab,Content}};
 use axum::{Json,Extension,extract::{State,ws::{WebSocket,WebSocketUpgrade,Message}},http::{HeaderMap,StatusCode},response::Response};
 use gpui::{App,Context,Window,Task};
@@ -71,6 +72,13 @@ impl Phoenix{
         if req.op=="catalog"{return Ok(self.catalog(cx))}
         let hub=s.hub.clone();
         let folder:PathBuf=self.web_folders().into_keys().find(|p|folder_id(p)==req.project).ok_or_else(||anyhow::anyhow!("Projeto indisponível."))?.to_owned();
+        if req.op=="frame"||req.op=="input"{
+            let (pane,generation)=req.target.split_once(':').ok_or_else(||anyhow::anyhow!("Painel inválido."))?;
+            let pane=pane.parse::<u64>()?;
+            let generation=generation.parse::<u64>()?;
+            let session=self.web_tabs(&folder).iter().find_map(|tab|match &tab.content{Content::Terminal(t)=>t.pane(pane),_=>None}).filter(|p|p.session.generation==generation).ok_or_else(||anyhow::anyhow!("O painel foi fechado ou substituído."))?;
+            return terminal::handle(&session.session,&req.op,&req.data);
+        }
         let view=|tab:&Tab|match &tab.content{Content::Chat{view,..}=>Some(view.clone()),_=>None};
         let chat=self.web_tabs(&folder).iter().find(|t|t.id.to_string()==req.target).and_then(view);
         if req.op=="chat"{
@@ -118,12 +126,28 @@ async fn connect(h:Arc<Hub>,mut headers:HeaderMap,mut socket:WebSocket){
     let mut updates=h.events.subscribe();h.notify();
     let mut heartbeat=tokio::time::interval(Duration::from_secs(15));
     let mut heard=Instant::now();let mut seq=0u64;
+    let mut watch=0u64;
     loop{
         let event=tokio::select!{
             _=heartbeat.tick()=>{if heard.elapsed()>=Duration::from_secs(45){break}Message::Ping(Default::default())},
-            msg=socket.recv()=>{match msg{Some(Ok(Message::Pong(_)))=>{heard=Instant::now();continue},_=>break}},
+            msg=socket.recv()=>{match msg{
+                Some(Ok(Message::Pong(_)))=>{heard=Instant::now();continue},
+                Some(Ok(Message::Text(text)))=>{
+                    let Ok(req)=serde_json::from_str::<Request>(&text)else{break};
+                    if req.instance!=h.instance || !h.authorized(&id){break}
+                    if req.op=="watch"{watch=req.target.split(':').next().and_then(|s|s.parse().ok()).unwrap_or(0);continue}
+                    if !matches!(req.op.as_str(),"frame"|"input"){break}
+                    let op=req.op.clone();let target=req.target.clone();
+                    let result=h.call(&id,req).await;
+                    let reply=match result{Ok(data)=>json!({"op":op,"target":target,"data":data}),Err(e)=>json!({"op":op,"target":target,"error":e.to_string()})};
+                    Message::Text(reply.to_string().into())
+                }
+                _=>break
+            }},
             result=updates.recv()=>{
-                let change=result.unwrap_or(0);seq+=1;
+                let change=result.unwrap_or(0);
+                if change!=0 && change!=watch{continue}
+                seq+=1;
                 let clients:usize=h.auth.lock().unwrap().active.values().sum();
                 Message::Text(json!({"seq":seq,"change":change,"clients":clients}).to_string().into())
             }

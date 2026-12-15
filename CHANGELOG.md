@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Controle o painel de terminal selecionado com teclado auxiliar no celular. A rolagem e as dimensões da tela remota não redimensionam o terminal no computador.
 - Abra abas e converse com os agentes à distância. Responda perguntas, interrompa um turno ou deixe uma mensagem para depois da conclusão.
 - Consulte projetos, worktrees, painéis e pedidos de atenção pelo navegador sem mudar a aba no computador.
 - Conecte pelo endereço HTTPS privado do Tailscale ou pelo QR Code. Confira o código no computador antes de autorizar cada dispositivo e revogue acessos pelas Preferências.

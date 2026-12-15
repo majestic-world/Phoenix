@@ -71,7 +71,7 @@ fn color(c: Color, p: &Palette, overrides: &Colors) -> u32 {
 
 /// A shell asking for white text on its default paper still needs to be readable
 /// on a light theme. On explicitly colored paper keep the program's ANSI pair.
-fn cell_colors(fg: Color, bg: Color, p: &Palette, overrides: &Colors) -> (u32, u32) {
+pub(crate) fn cell_colors(fg: Color, bg: Color, p: &Palette, overrides: &Colors) -> (u32, u32) {
     let ink = if bg == Color::Named(NamedColor::Background) && overrides[NamedColor::Background].is_none() {
         match fg {
             Color::Named(NamedColor::White) | Color::Indexed(7)

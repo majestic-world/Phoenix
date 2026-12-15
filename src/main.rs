@@ -311,6 +311,7 @@ impl Phoenix {
             while updates.recv().await.is_ok() {
                 while this
                     .update_in(cx, |v, window, cx| {
+                        v.invalidate_web(id,cx);
                         let visible = !v.settings && !v.launcher_open
                             && v.current_terminal().is_some_and(|t| t.pane(id).is_some());
                         let just_exited = !announced_exit && exit.lock().unwrap().is_some();

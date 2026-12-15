@@ -1,6 +1,7 @@
 use crate::Phoenix;
 mod auth;
 mod bridge;
+mod terminal;
 use bridge::Call;
 mod tailscale;
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}},path::PathBuf};

@@ -3,6 +3,13 @@
  import {request,token,type Access} from './api';
  import './workspace.css';
  import Chat from './Chat.svelte';
+ import Terminal from './Terminal.svelte';
+ let terminal:Terminal|undefined;
+ function send(op:string,data:unknown={}){
+   if(!socket||socket.readyState!==WebSocket.OPEN)return false;
+   socket.send(JSON.stringify({instance:access.instance,op,project,target,data}));return true;
+ }
+ $effect(()=>{if(online){target;send('watch')}});
  let creating=$state(false),tool=$state('Oh My Pi'),chat=$state(true),initial=$state(''),sending=$state(false),revision=$state(0);
  let drafts=$state<Record<string,string>>({});
  async function create(){
@@ -53,9 +60,11 @@
        ws.onopen=()=>ws.send(token);
        ws.onmessage=e=>{
          if(n!==attempt)return;
-         const event=JSON.parse(e.data);clients=event.clients;online=true;delay=500;
+         const event=JSON.parse(e.data);
+         if(event.op){if(event.target===target)terminal?.receive(event);return}
+         clients=event.clients;online=true;delay=500;
          if(!event.change||String(event.change)===target.split(':')[0])revision++;
-         void catalog();
+         if(!event.change||session?.chat)void catalog();
        };
        ws.onclose=()=>{if(n===attempt){online=false;retry()}};
      }catch(e){if(n===attempt){if(e instanceof Error&&e.message==='Não autorizado')logout();else retry()}}
@@ -89,7 +98,9 @@
  <button class="primary" disabled={!online||sending}>Criar aba</button></form>
  {:else if session?.chat}
  {#key target}<Chat {call} {online} {revision} bind:draft={drafts[target]} />{/key}
- {:else if !session}<div class="empty"><h1>{folder.name}</h1><p>{folder.sessions.length?'Escolha uma sessão':'Nenhuma sessão aberta'}</p></div>{/if}
+ {:else if session}
+ {#key target}<Terminal bind:this={terminal} {online} {revision} {send} bind:draft={drafts[target]} />{/key}
+ {:else}<div class="empty"><h1>{folder.name}</h1><p>{folder.sessions.length?'Escolha uma sessão':'Nenhuma sessão aberta'}</p></div>{/if}
 {/if}
 </main></div>
 <nav>{#each ['Projetos','Sessões'] as item}<button class:selected={screen===item} onclick={()=>screen=item}>{item}</button>{/each}</nav>
