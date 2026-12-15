@@ -21,11 +21,12 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
   const root = await mkdtemp(join(tmpdir(), 'phoenix-web-test-'));
   const profile = join(root, 'Phoenix IDE'),
     project = join(root, 'web-example'),
+    other = join(root, 'web-other'),
     exe = join(root, 'phoenix.exe');
   const trace = join(root, 'wire.jsonl'),
     agent = join(root, 'agent.cmd'),
     terminal = join(root, 'terminal.cmd');
-  await Promise.all([mkdir(profile), mkdir(project), copyFile(executable, exe)]);
+  await Promise.all([mkdir(profile), mkdir(project), mkdir(other), copyFile(executable, exe)]);
   await writeFile(agent, '@echo off\r\nnode "' + resolve('tests/fixtures/chat-acp.mjs') + '" %*\r\n');
   await writeFile(terminal, '@echo off\r\nnode "' + join(root, 'bell.cjs') + '"\r\n');
   await writeFile(join(root, 'bell.cjs'), `
@@ -50,9 +51,9 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
   await writeFile(
     join(profile, 'projects.json'),
     JSON.stringify({
-      folders: [project],
+      folders: [project, other],
       current: project,
-      programs: [terminal, null, null, agent],
+      programs: [terminal, join(root, 'missing.exe'), null, agent],
       codex_limits: false,
       claude_limits: false,
     }),
@@ -90,7 +91,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
       await see(name);
       await tab.click('text/' + name);
     };
-    await win.press('ctrl+,');
+    await desktop('Preferências');
     await desktop('Acesso remoto');
     await desktop('Ativar Phoenix Web');
     const url = await until(async () => (await win.ax()).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]);
@@ -109,6 +110,8 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await until(async () => (await win.ax()).includes(code));
     await desktop('Autorizar dispositivo');
     await see('web-example');
+    await tab.waitFor('.project button.branch');
+    await tab.click('.project button.branch');
     await click('Nova sessão');
     await tab.select('form select', 'Oh My Pi');
     await tab.fill('form textarea', 'Revisar a entrada');
@@ -127,6 +130,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await until(async () => !(await tab.text()).includes('Resposta necessária'));
     await tab.reload();
     await see('Resposta do agente local');
+    await see('Resultado do exemplo.');
     assert.ok(!(await tab.text()).includes('Atividade concluída'));
     assert.equal((await tab.text()).split('Revisar a entrada').length, 2);
     const chat = 'textarea[aria-label="Mensagem ao agente"]';
@@ -252,7 +256,59 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await tab.click('nav button:first-child');
     await until(async () => !(await win.ax()).includes('Restaurar desktop'));
     await viewport(1280, 800);
-    await win.press('ctrl+,');
+
+    await click('web-other');
+    await click('Nova sessão');
+    await tab.fill('form textarea', 'Manter o rascunho');
+    const row = await until(async () => (await win.find({ title: 'Projeto: web-other' }))[0]);
+    await row.click({ button: 'right' });
+    await desktop('Remover da lista');
+    await see('O projeto foi removido');
+    assert.equal(await tab.count('form.new'), 0);
+    await tab.click('.project button');
+    await tab.click('button[aria-label="Nova sessão"]');
+    await tab.waitFor('form textarea');
+    assert.equal(await tab.value('form textarea'), 'Manter o rascunho');
+    await tab.select('form select', 'Codex');
+    await click('Criar aba');
+    await see('Mensagem inicial não enviada');
+    assert.equal(await tab.value(chat), 'Manter o rascunho');
+
+    await tab.click('button[aria-label="Nova sessão"]');
+    await tab.select('form select', 'Oh My Pi');
+    await tab.fill('form textarea', 'Recusar a mensagem inicial');
+    await click('Criar aba');
+    await see('Envio recusado');
+    assert.equal(await tab.value(chat), 'Recusar a mensagem inicial');
+    await tab.reload();
+    await see('Envio recusado');
+    assert.equal(await tab.value(chat), 'Recusar a mensagem inicial');
+
+    await tab.fill(chat, 'Transmitir até interrupção');
+    await tab.run(({ page }) => page.emulateNetworkConditions({ latency: 120, download: 1000000, upload: 1000000 }));
+    try {
+      await tab.click('.compose .primary');
+      await see('atividade atividade');
+      await until(() => tab.isEnabled('.composer button.error'));
+      await tab.fill(chat, 'Não enviar após interrupção');
+      await until(() => tab.isEnabled('.compose .primary'));
+      await click('Enviar após este turno');
+      await see('Reservada: Não enviar após interrupção');
+      await writeFile(trace + '.interrupt', '');
+      await see('Reserva cancelada');
+      assert.ok(!(await tab.text()).includes('Reservada:'));
+    } finally {
+      await tab.run(({ page }) => page.emulateNetworkConditions(null));
+    }
+    await tab.fill(chat, 'Começar outro turno');
+    await tab.click('.compose .primary');
+    await see('Recusar teste');
+    await click('Recusar teste');
+    await see('Resposta do agente local');
+    await see('Disponível');
+    assert.ok(!(await readFile(trace, 'utf8')).includes('Não enviar após interrupção'));
+
+    await desktop('Preferências');
     await desktop('Acesso remoto');
     await desktop('Revogar');
     await see('Solicitar acesso');
@@ -268,6 +324,11 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     });
     return {
       authorization: true,
+      projectRemoval: true,
+      initialDraftRecovery: true,
+      streamingControls: true,
+      interruptedReservation: true,
+      foldedHistory: true,
       attention: true,
       git: true,
       chat: true,

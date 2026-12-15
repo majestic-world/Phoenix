@@ -3,7 +3,7 @@ use crate::{chat::Prompt, remote::Hub};
 use anyhow::{Result, bail, ensure};
 use gpui::{App, Context};
 use serde_json::{Value, json};
-use std::sync::{Arc, Weak};
+use std::sync::Weak;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 enum DeliveryState {
@@ -20,21 +20,30 @@ enum DeliveryState {
     Rejected,
     #[serde(rename = "Envio sem confirmação")]
     Unknown,
+    #[serde(rename = "Mensagem inicial não enviada")]
+    NotSent,
     #[serde(rename = "Reserva cancelada")]
     Cancelled,
+}
+
+#[derive(PartialEq, Eq)]
+enum SendWhen {
+    Initial,
+    Now,
+    AfterTurn,
 }
 
 struct Draft {
     text: String,
     skills: Vec<String>,
-    device: String,
-    hub: Weak<Hub>,
-    initial: bool,
+    grant: Weak<()>,
+    when: SendWhen,
 }
 #[derive(Default)]
 pub(super) struct Delivery {
     queued: Option<Draft>,
     pending: Option<Draft>,
+    recovery: Option<Draft>,
     pub finished: bool,
     status: DeliveryState,
     operation: String,
@@ -46,45 +55,65 @@ impl Delivery {
         }
         self.finished = false;
     }
+    pub fn turn_ended(&mut self) {
+        let success = std::mem::take(&mut self.finished);
+        if let Some(draft) = &mut self.queued
+            && draft.when == SendWhen::AfterTurn
+        {
+            if success {
+                draft.when = SendWhen::Now;
+            } else {
+                self.clear_queue();
+            }
+        }
+    }
+
+    fn failed(&mut self, draft: Draft, status: DeliveryState) {
+        if draft.when == SendWhen::Initial && draft.grant.strong_count() != 0 {
+            self.recovery = Some(draft);
+        }
+        self.status = status;
+    }
+
     pub fn closed(&mut self) {
-        self.clear_queue();
-        if self.pending.take().is_some() {
-            self.status = DeliveryState::Unknown
+        if let Some(draft) = self.queued.take() {
+            let status = if draft.when == SendWhen::Initial {
+                DeliveryState::NotSent
+            } else {
+                DeliveryState::Cancelled
+            };
+            self.failed(draft, status);
+        }
+        if let Some(draft) = self.pending.take() {
+            self.failed(draft, DeliveryState::Unknown);
         }
     }
     pub fn accept(&mut self) -> Option<String> {
         let draft = self.pending.take()?;
+        if self.recovery.as_ref().is_some_and(|r| r.grant.ptr_eq(&draft.grant)) {
+            self.recovery = None;
+        }
         self.status = DeliveryState::Accepted;
         Some(draft.text)
     }
     pub fn rejected(&mut self) {
-        if self.pending.take().is_some() {
-            self.status = DeliveryState::Rejected
+        if let Some(draft) = self.pending.take() {
+            self.failed(draft, DeliveryState::Rejected);
         }
     }
 }
 impl ChatView {
     pub(crate) fn discard_revoked(&mut self, cx: &mut Context<Self>) {
-        if self.web.queued.as_ref().is_some_and(|draft| {
-            !draft
-                .hub
-                .upgrade()
-                .is_some_and(|h| h.authorized(&draft.device))
-        }) {
+        if self.web.recovery.as_ref().is_some_and(|d| d.grant.strong_count() == 0) {
+            self.web.recovery = None;
+        }
+        if self.web.queued.as_ref().is_some_and(|d| d.grant.strong_count() == 0) {
             self.web.clear_queue();
             cx.notify();
         }
     }
     pub(super) fn advance_web(&mut self, cx: &mut Context<Self>) {
-        let can_start = self
-            .web
-            .queued
-            .as_ref()
-            .is_some_and(|q| q.initial || self.web.finished);
-        if !self.busy {
-            self.web.finished = false;
-        }
-        if !can_start
+        if self.web.queued.as_ref().is_none_or(|q| q.when == SendWhen::AfterTurn)
             || !self.ready
             || self.busy
             || self.awaiting_send
@@ -95,25 +124,27 @@ impl ChatView {
             return;
         }
         let mut draft = self.web.queued.take().unwrap();
-        if draft
-            .hub
-            .upgrade()
-            .is_some_and(|h| h.authorized(&draft.device))
-            && {
-                let mut prompt = Prompt::from(draft.text.as_str());
-                prompt.selected_skills = std::mem::take(&mut draft.skills);
-                self.dispatch(Action::Send(prompt), cx)
-            }
-        {
+        if draft.grant.strong_count() == 0 {
+            self.web.status = DeliveryState::Cancelled;
+            cx.notify();
+            return;
+        }
+        let mut prompt = Prompt::from(draft.text.as_str());
+        prompt.selected_skills = std::mem::take(&mut draft.skills);
+        prompt.grant = Some(draft.grant.clone());
+        if self.dispatch(Action::Send(prompt), cx) {
             self.awaiting_send = true;
             self.web.pending = Some(draft);
             self.web.status = DeliveryState::Requested;
         } else {
-            self.web.status = DeliveryState::Rejected
+            self.web.failed(draft, DeliveryState::Rejected);
         }
         cx.notify();
     }
-    pub(crate) fn web_page(&self, before: Option<usize>, cx: &App) -> Value {
+    pub(crate) fn web_page(&self, before: Option<usize>, grant: &Weak<()>, cx: &App) -> Value {
+        let recovery = self.web.recovery.as_ref()
+            .filter(|d| before.is_none() && d.grant.ptr_eq(grant))
+            .map(|d| d.text.as_str());
         let question=self.questions.front().map(|q|json!({"serial":q.serial,"text":q.text.full(),"choices":q.choices.iter().map(|c|c.label.as_str()).collect::<Vec<_>>()}));
         let tasks = self
             .tracker
@@ -133,6 +164,7 @@ impl ChatView {
             "interrupt":self.live&&!self.cancelling&&(self.busy||self.awaiting_send),
             "delivery":self.web.status,"operation":self.web.operation,
             "accepted":self.web.status==DeliveryState::Accepted,
+            "recovery":recovery,
             "queued":self.web.queued.as_ref().map(|q|q.text.as_str())
         })
     }
@@ -141,7 +173,7 @@ impl ChatView {
         op: &str,
         data: &Value,
         id: &str,
-        hub: &Arc<Hub>,
+        hub: &Hub,
         cx: &mut Context<Self>,
     ) -> Result<Value> {
         let text = data["text"].as_str().unwrap_or("");
@@ -209,13 +241,17 @@ impl ChatView {
                         }
                     }
                 }
+                let grant = hub.grant(id).ok_or_else(|| anyhow::anyhow!("Autorização revogada."))?;
                 self.web.operation = data["operation"].as_str().unwrap_or_default().into();
                 self.web.queued = Some(Draft {
                     text: text.to_owned(),
                     skills,
-                    device: id.into(),
-                    hub: Arc::downgrade(hub),
-                    initial: op != "queue",
+                    grant,
+                    when: match op {
+                        "initial" => SendWhen::Initial,
+                        "queue" => SendWhen::AfterTurn,
+                        _ => SendWhen::Now,
+                    },
                 });
                 self.web.status = DeliveryState::Waiting;
                 self.advance_web(cx);

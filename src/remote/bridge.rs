@@ -390,9 +390,10 @@ impl Phoenix {
         }
         if req.op == "chat" {
             let chat = chat.ok_or_else(|| anyhow::anyhow!("Aba encerrada."))?;
+            let grant = hub.grant(id).ok_or_else(|| anyhow::anyhow!("Autorização revogada."))?;
             return Ok(chat
                 .read(cx)
-                .web_page(req.data["before"].as_u64().map(|n| n as usize), cx));
+                .web_page(req.data["before"].as_u64().map(|n| n as usize), &grant, cx));
         }
         let key = req.data["operation"]
             .as_str()

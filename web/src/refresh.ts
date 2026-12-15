@@ -1,23 +1,15 @@
-// Collapse overlapping invalidations without dropping the final change.
+// Coalesce requests for the next read. Its callers must not wait for later invalidations.
 export function coalesce(load: () => Promise<void>, fail: (reason: unknown) => void) {
-  let active: Promise<void> | undefined,
-    dirty = false;
-  async function drain() {
-    try {
-      while (dirty) {
-        dirty = false;
-        try {
-          await load();
-        } catch (e) {
-          fail(e);
-        }
-      }
-    } finally {
-      active = undefined;
-    }
-  }
+  let active = Promise.resolve();
+  let next: Promise<void> | undefined;
   return () => {
-    dirty = true;
-    return (active ??= drain());
+    if (!next) {
+      next = active.then(() => {
+        next = undefined;
+        return load().catch(fail);
+      });
+      active = next;
+    }
+    return next;
   };
 }

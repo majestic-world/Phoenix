@@ -1,7 +1,8 @@
 mod progress;
 
 use super::*;
-use crate::chat::prompt::mixed_fixture;
+use crate::chat::{Prompt, prompt::mixed_fixture};
+use std::sync::Arc;
 use crate::quota::{Window, WindowKind};
 
 fn driver() -> (Driver, Wire, async_channel::Receiver<Event>) {
@@ -213,6 +214,23 @@ fn rejected_interrupt_can_retry_and_a_late_reply_cannot_unlock_a_different_turn(
     d.frame(failure(&active["request_id"], "refused"), &mut io);
     d.frame(json!({"type":"result","subtype":"success","uuid":"two","result":"done"}), &mut io);
     assert!(events(&rx).iter().any(|e| matches!(e, Event::FinalAnswer(_))));
+}
+
+#[test]
+fn revoking_web_access_during_settings_readback_prevents_the_send() {
+    let (mut d, mut io, rx) = initialized();
+    d.action(set("permission", "plan"), &mut io);
+    let change = io.test_frames().pop().unwrap();
+    let grant = Arc::new(());
+    let mut prompt = Prompt::from("remote task");
+    prompt.grant = Some(Arc::downgrade(&grant));
+    d.action(Action::Send(prompt), &mut io);
+    drop(grant);
+    d.frame(success(&change["request_id"], json!({"mode":"plan"})), &mut io);
+    assert!(io.test_frames().is_empty());
+    assert!(events(&rx).iter().any(|e| matches!(e, Event::SendCancelled)));
+    d.action(Action::Send("local".into()), &mut io);
+    assert_eq!(io.test_frames()[0]["message"]["content"], "local");
 }
 
 #[test]

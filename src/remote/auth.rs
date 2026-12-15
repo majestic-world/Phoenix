@@ -15,7 +15,7 @@ use std::{
     collections::HashMap,
     fs,
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, Weak},
     time::{Duration, Instant},
 };
 use tokio::sync::oneshot;
@@ -25,8 +25,11 @@ pub fn random() -> String {
     SystemRandom::new().fill(&mut bytes).expect("Windows RNG");
     hex::encode(bytes)
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Serialize, Deserialize)]
 pub struct Device {
+    // Only this authorization owns the grant. Re-pairing cannot revive a pending send.
+    #[serde(skip)]
+    grant: Arc<()>,
     pub id: String,
     pub name: String,
     pub origin: String,
@@ -71,6 +74,8 @@ impl Hub {
         Ok(watcher)
     }
     pub fn refresh(&self) {
+        // Serialize snapshots, but never hold the request/UI mutex over disk I/O.
+        let _refresh = self.device_refresh.lock().unwrap();
         let mut devices = Vec::new();
         if let Ok(entries) = fs::read_dir(&self.dir) {
             for entry in entries.flatten() {
@@ -92,6 +97,14 @@ impl Hub {
             devices: previous,
             ..
         } = &mut *auth;
+        if !self.live() {
+            return;
+        }
+        for device in &mut devices {
+            if let Some(old) = previous.iter_mut().find(|d| d.id == device.id) {
+                std::mem::swap(&mut device.grant, &mut old.grant);
+            }
+        }
         sessions.retain(|_, (id, _, _)| {
             !previous.iter().any(|d| &d.id == id) || devices.iter().any(|d| &d.id == id)
         });
@@ -128,6 +141,10 @@ impl Hub {
         self.auth.lock().unwrap().error =
             failed.then(|| "Não foi possível revogar o acesso.".into());
         self.refresh();
+    }
+    pub(crate) fn grant(&self, id: &str) -> Option<Weak<()>> {
+        let auth = self.auth.lock().unwrap();
+        auth.devices.iter().find(|d| d.id == id).map(|d| Arc::downgrade(&d.grant))
     }
     pub fn authorized(&self, id: &str) -> bool {
         self.live()
@@ -308,6 +325,7 @@ pub async fn pair(
         }
         auth.last = Some(Instant::now());
         let device = Device {
+            grant: Arc::default(),
             id: id.clone(),
             name: name.to_owned(),
             origin: headers["origin"].to_str().unwrap().to_owned(),
@@ -335,4 +353,44 @@ pub async fn status(
     axum::Extension(id): axum::Extension<String>,
 ) -> Json<serde_json::Value> {
     Json(serde_json::json!({"instance":h.instance,"id":&id[..8],"pid":std::process::id()}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+
+    #[test]
+    fn concurrent_revocations_invalidate_only_the_removed_grants() {
+        let dir = tempfile::tempdir().unwrap();
+        let hub = Hub::new(
+            String::new(),
+            dir.path().to_owned(),
+            async_channel::bounded(1).0,
+            async_channel::bounded(1).0,
+            async_channel::bounded(1).0,
+        );
+        let pair = |id: &str| {
+            let data = serde_json::json!({"id":id,"name":"Browser","origin":"http://localhost"});
+            fs::write(dir.path().join(id), data.to_string()).unwrap();
+        };
+        let [a, b, c] = [random(), random(), random()];
+        for id in [&a, &b, &c] {
+            pair(id);
+        }
+        hub.refresh();
+        let old = hub.grant(&a).unwrap();
+        let active = hub.grant(&c).unwrap();
+        thread::scope(|s| {
+            s.spawn(|| hub.revoke(&a));
+            s.spawn(|| hub.revoke(&b));
+            s.spawn(|| hub.refresh());
+        });
+        assert!(!hub.authorized(&a) && !hub.authorized(&b));
+        assert!(hub.authorized(&c) && active.strong_count() > 0);
+        pair(&a);
+        hub.refresh();
+        assert!(hub.authorized(&a));
+        assert_eq!(old.strong_count(), 0, "re-pairing must not resume an old operation");
+    }
 }

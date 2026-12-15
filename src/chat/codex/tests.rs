@@ -3,7 +3,7 @@ use crate::chat::{PlanItem, Prompt, PromptPart, Protocol, WorkState};
 use crate::chat::prompt::mixed_fixture;
 use crate::quota::{Reading, Window, WindowKind};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{path::Path, sync::Weak};
 
 #[test]
 fn full_access_is_negotiated_at_thread_start_and_checked_before_ready() {
@@ -284,6 +284,20 @@ fn invalidation_discards_stale_lists_and_a_failed_refresh_cannot_bind_an_old_pat
     let turn = io.test_frames().pop().unwrap();
     assert_eq!(turn["method"], "turn/start");
     assert_eq!(turn["params"]["input"], json!([{"type":"text","text":"$check now","text_elements":[]}]));
+}
+
+#[test]
+fn expired_web_grant_cannot_start_a_codex_turn() {
+    let mut d = Driver::new(false, Path::new("."));
+    let (mut io, rx) = Wire::test();
+    open_thread(&mut d, &mut io, "model");
+    let mut prompt = Prompt::from("remote task");
+    prompt.grant = Some(Weak::new());
+    d.action(Action::Send(prompt), &mut io);
+    assert!(io.test_frames().is_empty());
+    assert!(std::iter::from_fn(|| rx.try_recv().ok()).any(|e| matches!(e, Event::SendCancelled)));
+    d.action(Action::Send("local".into()), &mut io);
+    assert_eq!(io.test_frames()[0]["method"], "turn/start");
 }
 
 #[test]

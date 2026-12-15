@@ -483,7 +483,11 @@ impl Timeline {
         let mut items=Vec::new();
         while start>0 && items.len()<32 && bytes<128*1024 {
             start-=1;
-            let m=&self.messages[start];if m.hidden{continue}
+            let m = &self.messages[start];
+            // Desktop folding is local; provisional assistant dots are not messages.
+            if m.hidden && !m.foldable() {
+                continue;
+            }
             let text=m.body.copy();bytes+=text.len();
             items.push(serde_json::json!({"index":start,"kind":format!("{:?}",m.kind),"text":text,"path":m.code_path.as_deref()}));
         }
@@ -956,6 +960,21 @@ mod work_tests {
         assert_eq!(state(&mut t, thought), (false, false));
         assert_eq!(t.copy(thought), expected);
         assert_eq!(t.copy(0), "First paragraph.");
+    }
+
+    #[test]
+    fn web_history_keeps_folded_tools_and_code_but_not_provisional_dots() {
+        let mut t = Timeline::new();
+        t.start_work();
+        t.text(Kind::Assistant, "noise".into(), "...", true);
+        t.text(Kind::Tool, "read".into(), "Read file", false);
+        t.code("write".into(), Some("src/a.rs".into()), "+new", false, true);
+        t.update_work(12, true);
+        let page = t.web_page(None);
+        let items = page["items"].as_array().unwrap();
+        assert!(items.iter().any(|m| m["kind"] == "Tool" && m["text"] == "Read file"));
+        assert!(items.iter().any(|m| m["path"] == "src/a.rs" && m["text"] == "+new"));
+        assert!(!items.iter().any(|m| m["text"] == "..."));
     }
 
     #[test]

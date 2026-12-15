@@ -6,6 +6,10 @@
 - No desktop, o terminal agora exibe as imagens enviadas pelo Oh My Pi ao ler arquivos. Elas acompanham a rolagem da sessão.
 
 ### Phoenix Web
+- Revogar um dispositivo ou desligar o acesso impede o envio de mensagens que ainda aguardam a confirmação das configurações do agente. Revogações simultâneas não restauram acessos anteriores.
+- Se o projeto de uma nova sessão for removido, o Phoenix preserva o rascunho e pede outra escolha, sem enviar a tarefa para outra pasta.
+- O chat recupera a mensagem inicial se o agente não confirmar o envio e cancela reservas quando o turno termina sem sucesso.
+- Ferramentas e alterações de código continuam no histórico remoto depois da conclusão. Os controles de interrupção e reserva permanecem disponíveis durante respostas contínuas.
 - O ícone do Phoenix Web na Tela de Início do iPhone agora tem contornos mais nítidos e fundo escuro até as bordas, sem a moldura branca.
 - No celular, o terminal usa toda a área disponível e ajusta o mesmo painel no computador ao girar a tela ou abrir o teclado. Clique em **Restaurar desktop** para voltar ao tamanho da janela sem desconectar o celular. Ao sair do painel no celular, o tamanho local volta automaticamente.
 - Com o campo de comando vazio, o botão **Enter** confirma o texto que já está no terminal, inclusive sugestões aceitas com **Tab**. Com um rascunho, o botão continua como **Enviar**.

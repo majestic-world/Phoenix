@@ -18,6 +18,7 @@ use tailscale::Publication;
 
 pub(crate) struct Hub {
     pub auth: Mutex<Auth>,
+    device_refresh: Mutex<()>,
     pub remote: Mutex<Publication>,
     pub retry: async_channel::Sender<()>,
     instance: String,
@@ -34,6 +35,33 @@ pub(crate) struct Hub {
     inspectors: Mutex<std::collections::HashMap<String, std::sync::Weak<inspect::Subscription>>>,
 }
 impl Hub {
+    fn new(
+        local: String,
+        dir: PathBuf,
+        changes: async_channel::Sender<()>,
+        calls: async_channel::Sender<Call>,
+        retry: async_channel::Sender<()>,
+    ) -> Self {
+        Self {
+            inspectors: Default::default(),
+            watching: Default::default(),
+            alerts: Default::default(),
+            readers: Arc::new(tokio::sync::Semaphore::new(3)),
+            operations: Default::default(),
+            calls,
+            events: tokio::sync::broadcast::channel(128).0,
+            auth: Default::default(),
+            device_refresh: Mutex::new(()),
+            remote: Default::default(),
+            instance: auth::random(),
+            local,
+            dir,
+            retry,
+            changes,
+            running: AtomicBool::new(true),
+        }
+    }
+
     fn live(&self) -> bool {
         self.running.load(Ordering::Acquire)
     }
@@ -118,6 +146,7 @@ fn listen(excluded: &std::collections::HashSet<u16>) -> io::Result<TcpListener> 
 impl Drop for Server {
     fn drop(&mut self) {
         self.hub.running.store(false, Ordering::Release);
+        self.hub.auth.lock().unwrap().devices.clear();
     }
 }
 impl Server {
@@ -135,23 +164,7 @@ impl Server {
         };
         let (stop, stopped) = oneshot::channel();
         let (retry, retries) = async_channel::bounded(1);
-        let hub = Arc::new(Hub {
-            inspectors: Default::default(),
-            watching: Default::default(),
-            alerts: Default::default(),
-            readers: Arc::new(tokio::sync::Semaphore::new(3)),
-            operations: Default::default(),
-            calls,
-            events: tokio::sync::broadcast::channel(128).0,
-            auth: Default::default(),
-            remote: Default::default(),
-            instance: auth::random(),
-            local: local.clone(),
-            dir: auth::directory()?,
-            retry,
-            changes,
-            running: AtomicBool::new(true),
-        });
+        let hub = Arc::new(Hub::new(local.clone(), auth::directory()?, changes, calls, retry));
         let watcher = hub.monitor()?;
         hub.refresh();
         let app = Router::new()

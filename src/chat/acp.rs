@@ -775,7 +775,7 @@ impl Protocol for Driver {
             return;
         };
         match a {
-            Action::Send(prompt) => {
+            Action::Send(mut prompt) => {
                 if self.prompt != PromptState::Idle {
                     self.note(Kind::Error, "Já existe uma resposta em andamento.", io);
                     io.emit(Event::SendRejected);
@@ -795,8 +795,12 @@ impl Protocol for Driver {
                     io.emit(Event::Busy(false));
                     return;
                 }
+                let grant = prompt.grant.take();
                 let mut params = json!({"sessionId":session});
                 params["prompt"] = prompt.into_content(self.agent);
+                if !io.allow_prompt(grant) {
+                    return;
+                }
                 self.end_chunk(io);
                 self.turn = self.request("session/prompt", params, Request::Prompt, io);
                 if io.failure.is_some() || io.closed {

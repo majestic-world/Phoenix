@@ -104,7 +104,7 @@ impl Attachments {
         if start < text.len() {
             parts.push(PromptPart::Text(text[start..].to_owned()));
         }
-        Ok(Prompt { parts, selected_skills })
+        Ok(Prompt { parts, selected_skills, grant: None })
     }
 
     fn previews(&self) -> impl Iterator<Item = (usize, &Arc<Image>)> {

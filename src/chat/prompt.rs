@@ -1,13 +1,15 @@
 use super::Agent;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use std::{fmt, sync::Arc};
+use std::{fmt, sync::{Arc, Weak}};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Prompt {
     pub parts: Vec<PromptPart>,
     // Only live skill tokens chosen in the composer, never inferred from message text.
     pub selected_skills: Vec<String>,
+    // Native sends are not tied to a remote device.
+    pub grant: Option<Weak<()>>,
 }
 
 #[derive(Clone)]
@@ -34,7 +36,7 @@ impl fmt::Debug for PromptPart {
 
 impl From<String> for Prompt {
     fn from(text: String) -> Self {
-        Self { parts: vec![PromptPart::Text(text)], selected_skills: Vec::new() }
+        Self { parts: vec![PromptPart::Text(text)], selected_skills: Vec::new(), grant: None }
     }
 }
 
@@ -103,5 +105,6 @@ pub(super) fn mixed_fixture() -> Prompt {
             PromptPart::Text("after".into()),
         ],
         selected_skills: Vec::new(),
+        grant: None,
     }
 }

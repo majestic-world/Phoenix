@@ -308,7 +308,7 @@ impl super::Protocol for Driver {
     }
     fn action(&mut self, a: Action, io: &mut Wire) {
         match a {
-            Action::Send(input)
+            Action::Send(mut input)
                 if !self.thread.is_empty() && !self.starting && self.turn.is_none() =>
             {
                 if input.has_images() && !self.image_support() {
@@ -319,6 +319,7 @@ impl super::Protocol for Driver {
                     return;
                 }
                 let mut p = json!({"threadId":self.thread,"approvalsReviewer":"user"});
+                let grant = input.grant.take();
                 p["input"] = self.turn_input(input);
                 if !self.model.is_empty() {
                     p["model"] = json!(self.model);
@@ -355,6 +356,9 @@ impl super::Protocol for Driver {
                 }
                 if self.sandbox == "workspaceWrite" {
                     p["sandboxPolicy"] = json!({"type":"workspaceWrite","writableRoots":[],"networkAccess":false,"excludeTmpdirEnvVar":true,"excludeSlashTmp":true});
+                }
+                if !io.allow_prompt(grant) {
+                    return;
                 }
                 self.rpc("turn/start", p, io);
                 if io.failure.is_some() || io.closed {

@@ -18,6 +18,7 @@
     operation: string;
     page: { items: Entry[]; before: number };
     queued: string | null;
+    recovery: string | null;
     question: { serial: number; choices: string[]; text: string } | null;
     context: string;
     tasks: string[];
@@ -69,6 +70,8 @@
     async () => {
       if (!online) return;
       const result = await call<Snapshot>('chat');
+      if (!box) return;
+      if (result.recovery && draft === undefined) draft = result.recovery;
       const end = !snapshot || nearEnd();
       if (result.question?.serial !== snapshot?.question?.serial) response = '';
       if (operation && result.operation === operation) {
@@ -185,6 +188,14 @@
 {#if snapshot}
   <div class="composer">
     <small>{[snapshot.delivery, snapshot.context].filter(Boolean).join(' · ')}</small>
+    {#if snapshot.recovery}
+      {@const original = snapshot.recovery}
+      <details>
+        <summary>Mensagem inicial sem aceite</summary>
+        <p>{original}</p>
+        <button onclick={() => navigator.clipboard.writeText(original)}>Copiar mensagem inicial</button>
+      </details>
+    {/if}
     {#if snapshot.tasks.length}<details>
         <summary>Tarefas e subagentes</summary>{#each snapshot.tasks as task}<p>{task}</p>{/each}
       </details>{/if}

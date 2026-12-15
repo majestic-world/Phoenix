@@ -392,6 +392,7 @@ impl ChatView {
                     }
                     self.busy = busy;
                     if !busy {
+                        self.web.turn_ended();
                         self.finish_work();
                         self.cancelling = false;
                         self.questions.clear();

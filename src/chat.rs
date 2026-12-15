@@ -18,7 +18,7 @@ use std::{
     ffi::OsStr,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    sync::{Arc, OnceLock},
+    sync::{Arc, OnceLock, Weak},
     thread,
     time::{Duration, Instant},
 };
@@ -252,6 +252,15 @@ impl Wire {
         } else {
             self.send_wait.map(|(deadline, wait)| (deadline, wait.timeout_message()))
         }
+    }
+
+    // An adapter may have deferred the prompt until its settings were confirmed.
+    fn allow_prompt(&mut self, grant: Option<Weak<()>>) -> bool {
+        if grant.is_some_and(|g| g.strong_count() == 0) {
+            self.emit(Event::SendCancelled);
+            return false;
+        }
+        true
     }
 
     fn send(&mut self, frame: Value) {

@@ -1,7 +1,7 @@
 use super::*;
 use async_channel::Receiver;
 use crate::chat::prompt::mixed_fixture;
-use std::time::{Duration, Instant};
+use std::{sync::Arc, time::{Duration, Instant}};
 
 struct Peer {
     driver: Driver,
@@ -349,6 +349,23 @@ fn unconfirmed_or_overridden_config_never_releases_the_waiting_prompt() {
         assert_eq!(last[0].value, snapshot[0]["currentValue"].as_str().unwrap());
         p.prompt(); // The user can explicitly retry with the reported settings.
     }
+}
+
+#[test]
+fn revoking_web_access_while_changing_options_drops_the_waiting_prompt() {
+    let fast = |value| json!({"type":"boolean","id":"fast","currentValue":value});
+    let mut peer = Peer::open(json!({"sessionId":"s","configOptions":[fast(false)]}));
+    peer.action(Action::Set { key: "fast".into(), value: "true".into() });
+    let set = peer.call();
+    let grant = Arc::new(());
+    let mut prompt = crate::chat::Prompt::from("remote task");
+    prompt.grant = Some(Arc::downgrade(&grant));
+    peer.action(Action::Send(prompt));
+    drop(grant);
+    peer.answer(&set, json!({"configOptions":[fast(true)]}));
+    assert!(peer.wire.test_frames().is_empty());
+    assert!(peer.drain().iter().any(|e| matches!(e, Event::SendCancelled)));
+    peer.prompt();
 }
 
 #[test]

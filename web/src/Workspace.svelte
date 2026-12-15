@@ -53,7 +53,8 @@
         }),
       );
   });
-  let creating = $state(false),
+  // A launcher belongs to the project chosen when it opened, not the latest catalog selection.
+  let creating = $state(''),
     tool = $state('Oh My Pi'),
     chat = $state(true),
     initial = $state(''),
@@ -67,6 +68,7 @@
   const pendingKey = () => 'creation:' + access.instance;
   async function create(previous?: Creation) {
     if (sending || !online) return;
+    if (!previous && (!creating || creating !== project || !folders[creating])) return;
     if (
       !previous &&
       uncertain &&
@@ -77,7 +79,7 @@
     const current = navigation;
     const task = previous ?? {
       operation: crypto.randomUUID(),
-      projectId: project,
+      projectId: creating,
       text: initial,
       terminal: !chat || tool === 'PowerShell',
     };
@@ -108,7 +110,6 @@
         project === task.projectId &&
         folders[project]?.sessions.some((s) => s.id === result.id)
       ) {
-        creating = false;
         choose(task.projectId, result.id);
       }
     } catch (e) {
@@ -196,7 +197,7 @@
     if (manual) navigation++;
     project = p;
     target = id;
-    if (manual) creating = false;
+    if (manual) creating = '';
     screen = 'Sessões';
     if (mobile) inspector = '';
     sessionStorage.setItem('last', JSON.stringify([access.instance, p, id]));
@@ -208,6 +209,15 @@
     async () => {
       if (!online) return;
       folders = await call<Record<string, Folder>>('catalog');
+      if (creating && !folders[creating]) {
+        if (project) {
+          project = '';
+          target = '';
+          show('Projetos');
+          error = 'O projeto foi removido. Escolha outro e abra Nova sessão para retomar o rascunho.';
+        }
+        return;
+      }
       if (!Object.keys(folders).length) show('Projetos');
       if (!folders[project]) {
         const [instance, p, id] = JSON.parse(sessionStorage.getItem('last') || '[]');
@@ -427,7 +437,10 @@
             class="ghost new-session"
             title={creating ? 'Voltar' : 'Nova sessão'}
             aria-label={creating ? 'Voltar' : 'Nova sessão'}
-            onclick={() => (creating = !creating)}
+            onclick={() => {
+              navigation++;
+              creating = creating ? '' : project;
+            }}
           >
             <Icon name={creating ? 'close' : 'plus'} size={18} /><span
               >{creating ? 'Voltar' : 'Nova sessão'}</span
@@ -476,7 +489,7 @@
               {#if tool === 'PowerShell' || !chat}<p>
                   No terminal, confirme o envio quando o programa estiver pronto.
                 </p>{/if}
-              <button class="primary" disabled={!online || sending}>Criar aba</button>
+              <button class="primary" disabled={!online || sending || creating !== project}>Criar aba</button>
             </form>
           </div>
         {:else if session?.chat}
@@ -511,7 +524,8 @@
                     class="ghost"
                     onclick={() => {
                       tool = name;
-                      creating = true;
+                      navigation++;
+                      creating = project;
                     }}
                   >
                     <img src={logo} width="32" height="32" alt="" />{name}

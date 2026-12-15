@@ -252,7 +252,7 @@ impl Protocol for Driver {
             return;
         }
         match action {
-            Action::Send(prompt) => {
+            Action::Send(mut prompt) => {
                 let applied = self.required.drain().all(|(key, value)| {
                     value.is_some_and(|value| self.options.matches(&key, &value))
                 });
@@ -262,7 +262,11 @@ impl Protocol for Driver {
                 }
                 let session = io.session_id().unwrap_or("default");
                 let mut frame = json!({"type":"user", "session_id":session, "parent_tool_use_id":null, "message":{"role":"user"}});
+                let grant = prompt.grant.take();
                 frame["message"]["content"] = prompt.into_content(Agent::Claude);
+                if !io.allow_prompt(grant) {
+                    return;
+                }
                 io.send(frame);
                 if io.failure.is_some() || io.closed {
                     Self::reject_send("Não foi possível enviar a mensagem ao Claude.", io);

@@ -105,6 +105,26 @@ for await (const line of createInterface({input:process.stdin})) {
         reply({stopReason:'end_turn'});
         break;
       }
+      if (params.prompt.some(part => part.text === 'Recusar a mensagem inicial')) {
+        emit({id, error:{code:-32602, message:'Recusa do agente local'}});
+        break;
+      }
+      if (params.prompt.some(part => part.text === 'Transmitir até interrupção')) {
+        const stream = async () => {
+          const deadline = Date.now() + 15000;
+          while (turn === id && Date.now() < deadline) {
+            if (existsSync(`${process.env.PHOENIX_CHAT_TRACE}.interrupt`)) {
+              reply({stopReason:'cancelled'});
+              turn = undefined;
+              return;
+            }
+            update({sessionUpdate:'agent_message_chunk',messageId:`live-${id}`,content:{type:'text',text:'atividade '}});
+            await delay(15);
+          }
+        };
+        void stream();
+        break;
+      }
       if (process.env.PHOENIX_CHAT_BURST === '1') { void streamUntilCancelled(id); break; }
       if (++count === 2) {
         const kind = 'agent_thought_chunk', messageId = 'live-thought';
