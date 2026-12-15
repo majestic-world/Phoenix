@@ -144,7 +144,7 @@ const DEEP_BLUE: Palette = harmonize(Palette {
     git_renamed: 0x80bbff, git_conflict: 0xb38cff, ..DARK
 });
 
-const fn blend(a: u32, b: u32, percent: u32) -> u32 {
+pub(crate) const fn blend(a: u32, b: u32, percent: u32) -> u32 {
     const fn channel(a: u32, b: u32, percent: u32, shift: u32) -> u32 {
         (((a >> shift & 255) * (100 - percent) + (b >> shift & 255) * percent) / 100) << shift
     }

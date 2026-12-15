@@ -1,77 +1,134 @@
 use super::{card, preference_switch};
-use crate::{Phoenix, remote::Access, theme::palette, workspace::action};
+use crate::{
+    Phoenix, dialog,
+    remote::Access,
+    theme::{blend, palette},
+    workspace::{action, action_button},
+};
 use gpui::{prelude::*, *};
 
+fn actions() -> Div {
+    div().flex().flex_wrap().items_center().gap(px(8.))
+}
+
+fn status(label: &'static str, color: u32) -> Div {
+    div()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .text_size(px(13.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(color))
+        .child(div().size(px(7.)).flex_none().rounded_full().bg(rgb(color)))
+        .child(label)
+}
+
 impl Phoenix {
-    fn devices(&self, mut panel: Div, server: &crate::remote::Server, cx: &Context<Self>) -> Div {
-        let hub = &server.hub;
-        let remote = hub.remote.lock().unwrap();
-        panel = panel.child(
-            div()
-                .id("web-publication")
-                .role(Role::Status)
-                .aria_label(remote.message.clone())
-                .child(remote.message.clone()),
-        );
-        if let Some(link) = remote
-            .message
-            .split_whitespace()
-            .find(|s| s.starts_with("https://login.tailscale.com/"))
-        {
-            let link = link.to_owned();
-            panel=panel.child("Certificados HTTPS podem registrar o nome DNS da máquina em um registro público. Confira a autorização antes de continuar.")
-                .child(action("web-consent","Conferir no Tailscale",cx.listener(move|_,_,_,cx|cx.open_url(&link))));
-        }
+    fn publication(&self, server: &crate::remote::Server, cx: &Context<Self>) -> Stateful<Div> {
+        let colors = palette();
+        let remote = server.hub.remote.lock().unwrap();
+        let mut section = div()
+            .id("web-publication")
+            .role(Role::Status)
+            .aria_label(remote.message.clone())
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .p(px(12.))
+            .rounded(px(8.))
+            .border_1();
+        let mut buttons = actions();
         if remote.url.is_empty() {
-            let retry = hub.retry.clone();
-            panel = panel.child(action(
+            section = section
+                .bg(rgb(colors.warning_fill))
+                .border_color(rgb(colors.warning_border))
+                .child(status(
+                    "Tailscale · Acesso privado pendente",
+                    colors.warning,
+                ));
+            if let Some(link) = remote
+                .message
+                .split_whitespace()
+                .find(|s| s.starts_with("https://login.tailscale.com/"))
+            {
+                let link = link.to_owned();
+                section = section.child(
+                    div()
+                        .text_size(px(13.))
+                        .child("Autorize o Serve e o HTTPS no Tailscale e tente novamente. O certificado HTTPS pode registrar o nome DNS do computador em um registro público."),
+                );
+                buttons = buttons.child(action(
+                    "web-consent",
+                    "Conferir no Tailscale",
+                    cx.listener(move |_, _, _, cx| cx.open_url(&link)),
+                ));
+            } else {
+                section = section.child(remote.message.clone());
+            }
+            let retry = server.hub.retry.clone();
+            section.child(buttons.child(action(
                 "retry-web",
                 "Tentar novamente",
                 cx.listener(move |_, _, _, _| {
                     let _ = retry.try_send(());
                 }),
-            ));
+            )))
         } else {
             let url = remote.url.clone();
             let open = url.clone();
-            panel = panel
+            section
+                .bg(rgb(colors.panel))
+                .border_color(rgb(colors.line))
+                .child(
+                    div()
+                        .text_color(rgb(colors.git_added))
+                        .child(remote.message.clone()),
+                )
                 .child(url.clone())
-                .child(action(
-                    "open-private",
-                    "Abrir URL privada",
-                    cx.listener(move |_, _, _, cx| cx.open_url(&open)),
-                ))
-                .child(action(
-                    "copy-private",
-                    "Copiar URL privada",
-                    cx.listener(move |_, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(url.clone()))
-                    }),
-                ));
-            if let Some(qr) = &remote.qr {
-                panel = panel.child(img(qr.clone()).size(px(176.)));
-            }
+                .child(
+                    buttons
+                        .child(action(
+                            "open-private",
+                            "Abrir URL privada",
+                            cx.listener(move |_, _, _, cx| cx.open_url(&open)),
+                        ))
+                        .child(action(
+                            "copy-private",
+                            "Copiar URL privada",
+                            cx.listener(move |_, _, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(url.clone()))
+                            }),
+                        )),
+                )
+                .when_some(remote.qr.as_ref(), |s, qr| {
+                    s.child(img(qr.clone()).size(px(176.)))
+                })
         }
+    }
+
+    fn devices(&self, mut panel: Div, server: &crate::remote::Server, cx: &Context<Self>) -> Div {
+        let colors = palette();
+        let danger = (colors.danger_fill, 0xffffff, colors.danger_hover);
+        let hub = &server.hub;
         let auth = hub.auth.lock().unwrap();
         if let Some(error) = &auth.error {
-            panel = panel.child(error.clone())
+            panel = panel.child(dialog::error(error.clone()));
         }
         if let Some(p) = &auth.pending {
             let prompt = format!(
                 "Confira o código {} em {} ({})",
                 p.code, p.device.name, p.device.origin
             );
-            panel = panel.child(
-                div()
-                    .id("pairing")
-                    .role(Role::Status)
-                    .aria_label(prompt.clone())
-                    .child(prompt),
+            let approve = (
+                colors.git_added,
+                colors.panel,
+                blend(colors.git_added, colors.text, 22),
             );
+            let mut buttons = actions();
             for (label, allow) in [("Autorizar dispositivo", true), ("Recusar", false)] {
                 let code = p.code.clone();
                 let h = hub.clone();
-                panel = panel.child(action(
+                let button = action_button(
                     label,
                     label,
                     cx.listener(move |_, _, _, cx| {
@@ -80,24 +137,73 @@ impl Phoenix {
                         cx.background_spawn(async move { h.decide(&code, allow) })
                             .detach();
                     }),
-                ));
+                    if allow { approve } else { danger },
+                );
+                buttons =
+                    buttons.child(button.when(allow, |b| b.font_weight(FontWeight::SEMIBOLD)));
             }
+            panel = panel.child(
+                div()
+                    .id("pairing")
+                    .role(Role::Status)
+                    .aria_label(prompt)
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.))
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(colors.git_added))
+                    .bg(rgb(colors.panel))
+                    .p(px(14.))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Solicitação de acesso"),
+                    )
+                    .child(format!("{} · {}", p.device.name, p.device.origin))
+                    .child(
+                        actions()
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .text_color(rgb(colors.muted))
+                                    .child("Confira o código no dispositivo:"),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(20.))
+                                    .font_weight(FontWeight::BOLD)
+                                    .text_color(rgb(colors.git_added))
+                                    .child(p.code.clone()),
+                            ),
+                    )
+                    .child(buttons),
+            );
+        }
+        if !auth.devices.is_empty() {
+            panel = panel.child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child("Dispositivos autorizados"),
+            );
         }
         for (i, d) in auth.devices.iter().enumerate() {
             let id = d.id.clone();
             let h = hub.clone();
-            let status = if auth.active.contains_key(&id) {
-                "Conectado"
+            let connection = if auth.active.contains_key(&id) {
+                status("Conectado", colors.git_added)
             } else {
-                "Desconectado"
+                status("Desconectado", colors.muted)
             };
             panel = panel.child(
-                div()
-                    .flex()
-                    .items_center()
+                actions()
                     .justify_between()
-                    .child(format!("{} · {} · {status}", d.name, &id[..8]))
-                    .child(action(
+                    .child(
+                        actions()
+                            .child(format!("{} · {}", d.name, &id[..8]))
+                            .child(connection),
+                    )
+                    .child(action_button(
                         format!("revoke-{i}"),
                         "Revogar",
                         cx.listener(move |_, _, _, cx| {
@@ -105,11 +211,14 @@ impl Phoenix {
                             let h = h.clone();
                             cx.background_spawn(async move { h.revoke(&id) }).detach();
                         }),
+                        danger,
                     )),
             );
         }
-        panel
+        drop(auth);
+        panel.child(self.publication(server, cx))
     }
+
     pub(super) fn remote_card(&self, cx: &Context<Self>) -> Div {
         let auto = self.prefs.web_auto;
         let mut panel = card(
@@ -129,7 +238,7 @@ impl Phoenix {
                 .justify_between()
                 .child(label)
                 .child(
-                    preference_switch("web-toggle", label, running, palette().accent).on_click(
+                    preference_switch("web-toggle", label, running, palette().git_added).on_click(
                         cx.listener(move |v, _, w, cx| {
                             if running {
                                 v.remote = Access::Off;
@@ -143,25 +252,26 @@ impl Phoenix {
                 ),
         );
         panel = match &self.remote {
-            Access::Off => panel.child(if auto {
-                "Desativado até a próxima inicialização."
-            } else {
-                "Desativado"
-            }),
-            Access::Starting { .. } => panel.child("Iniciando…"),
-            Access::Failed(e) => panel.child(e.clone()),
+            Access::Off => panel.child(status(
+                if auto {
+                    "Desativado até a próxima inicialização."
+                } else {
+                    "Desativado"
+                },
+                palette().muted,
+            )),
+            Access::Starting { .. } => panel.child(status("Iniciando…", palette().warning)),
+            Access::Failed(e) => panel.child(dialog::error(e.clone())),
             Access::Online(server) => {
                 let url = server.local.clone();
                 let copy = url.clone();
                 let panel = panel.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
+                    actions()
+                        .child(status("Servidor local ativo", palette().git_added))
                         .child(
                             div()
                                 .id("local-address")
-                                .flex_1()
+                                .flex_grow(1.)
                                 .role(Role::Status)
                                 .aria_label(url.clone())
                                 .child(url.clone()),

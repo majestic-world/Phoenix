@@ -583,7 +583,7 @@ fn button(
         .focus_visible(|s| s.border_color(rgb(palette().accent)))
 }
 
-fn action_button(
+pub(crate) fn action_button(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,

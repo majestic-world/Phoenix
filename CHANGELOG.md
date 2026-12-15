@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Em **Preferências → Acesso remoto**, o pedido de acesso agora destaca o código e o botão verde **Autorizar dispositivo**. **Recusar** e **Revogar** aparecem em vermelho, e os avisos do Tailscale ficam separados do estado do servidor local.
 - A lista e o diff do Git remoto não seguem junções para arquivos de fora da worktree.
 - Instale o Phoenix Web na tela inicial do Android ou iOS e, se quiser, ative o início automático do servidor com a IDE.
 - Leia arquivos salvos, veja imagens e compare as alterações e os commits da worktree sem editar o projeto pelo inspetor web.
