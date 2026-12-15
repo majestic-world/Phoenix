@@ -229,6 +229,8 @@
     if (e.pointerType !== 'touch') return;
     stopTouchScroll();
     if (e.isPrimary && online && history && gridHeight) {
+      // Incoming frames can remove the span that would implicitly capture the touch.
+      viewport.setPointerCapture(e.pointerId);
       swipe = {
         id: e.pointerId, x: e.clientX, y: e.clientY, time: e.timeStamp,
         vertical: false, velocity: 0, remainder: 0,
@@ -381,6 +383,9 @@
   onpointermove={moveSwipe}
   onpointerup={endSwipe}
   onpointercancel={endSwipe}
+  onlostpointercapture={(e) => {
+    if (e.target === viewport) endSwipe(e);
+  }}
 >
   {#if columns && rows.length}
     <div class="grid" class:fit={fit || autoFit} class:mobile={autoFit} style:--cols={columns} bind:offsetHeight={gridHeight}>
