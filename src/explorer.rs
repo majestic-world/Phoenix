@@ -1,15 +1,18 @@
 //! The project file tree in the inspector: browse, filter, and manage files through the
 //! context menu (new file or folder, paste, rename, Recycle Bin, reveal in File Explorer, copy path).
+mod deletion;
+mod selection;
+
+use self::selection::Selection;
 use crate::{
     file_icons,
     files::{self, Kind, guard_folders, invalid_name, reason},
-    modal::confirm,
     repository::{Side, Snapshot},
-    tabs::{RemovalPlan, RemovalTarget},
     theme::{git_status, palette},
     workspace::{copy_with_check, copyable, icon_tile, wash},
 };
 use gpui::{prelude::*, *};
+use gpui_kit::base::Disableable;
 use gpui_kit::component::{
     Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
@@ -258,8 +261,7 @@ pub struct Explorer {
     /// The name was just copied; its check is showing.
     copied: bool,
     tree_focus: FocusHandle,
-    /// The entry last clicked, marked in the tree.
-    selected: Option<Arc<Entry>>,
+    selection: Selection,
     owner: WeakEntity<crate::Phoenix>,
     scroll: UniformListScrollHandle,
 }
@@ -302,7 +304,7 @@ impl Explorer {
             copied: false,
             scroll: UniformListScrollHandle::new(),
             tree_focus: cx.focus_handle(),
-            selected: None,
+            selection: Selection::default(),
             owner,
         };
         view.refresh(cx);
@@ -323,6 +325,7 @@ impl Explorer {
             creating,
         };
         collect_rows(&walk, &self.root, 0, &mut self.rows);
+        self.selection.retain_visible(&self.rows);
         if self.rows.is_empty() {
             self.rows
                 .push(Row::Note(0, "Nenhum nome nas pastas abertas."));
@@ -421,14 +424,13 @@ impl Explorer {
         self.schedule_read(cx);
     }
 
-    fn mark(&mut self, entry: Option<&Arc<Entry>>, cx: &mut Context<Self>) {
-        if self.selected.as_ref().map(Arc::as_ptr) != entry.map(Arc::as_ptr) {
-            self.selected = entry.cloned();
+    fn mark(&mut self, entry: Option<&Entry>, cx: &mut Context<Self>) {
+        if self.selection.mark(entry.map(|entry| entry.path.as_path())) {
             cx.notify();
         }
     }
 
-    fn select(&mut self, entry: &Arc<Entry>, window: &mut Window, cx: &mut Context<Self>) {
+    fn select(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
         self.mark(Some(entry), cx);
         if entry.kind == Kind::Folder {
             if !self.expanded.remove(&entry.path) {
@@ -446,6 +448,7 @@ impl Explorer {
     }
 
     fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.selection.is_multiple() { return; }
         let paths = cx.read_from_clipboard().into_iter().flat_map(ClipboardItem::into_entries)
             .find_map(|entry| match entry {
                 ClipboardEntry::ExternalPaths(paths) if !paths.paths().is_empty() => Some(paths),
@@ -458,7 +461,7 @@ impl Explorer {
         };
 
         let root = self.root.clone();
-        let folder = paste_folder(&root, self.selected.as_deref()).to_owned();
+        let folder = paste_folder(&root, self.selection.entries(&self.rows).next()).to_owned();
         if folder != root && self.expanded.insert(folder.clone()) {
             self.load(folder.clone(), cx);
             self.rebuild(cx);
@@ -602,75 +605,6 @@ impl Explorer {
         .detach();
     }
 
-    fn deletion_plan(&mut self, target: &RemovalTarget, cx: &mut Context<Self>) -> Option<RemovalPlan> {
-        let owner = self.owner.upgrade()?;
-        match owner.read(cx).plan_removal(target, cx) {
-            Ok(plan) => Some(plan),
-            Err(message) => {
-                self.error = Some(message.into());
-                cx.notify();
-                None
-            }
-        }
-    }
-
-    fn delete(&mut self, path: PathBuf, name: SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let task = cx.background_spawn(async move {
-            let resolved = RemovalTarget::resolve(&path);
-            (path, resolved)
-        });
-        cx.spawn_in(window, async move |this, cx| {
-            let (path, resolved) = task.await;
-            let _ = this.update_in(cx, |view, window, cx| match resolved {
-                Ok(target) => view.confirm_delete(path, target, name, window, cx),
-                Err(error) => {
-                    view.error = Some(reason(error).into());
-                    cx.notify();
-                }
-            });
-        }).detach();
-    }
-
-    fn confirm_delete(
-        &mut self, path: PathBuf, target: RemovalTarget, name: SharedString,
-        window: &mut Window, cx: &mut Context<Self>,
-    ) {
-        if self.deletion_plan(&target, cx).is_none() {
-            return;
-        }
-        confirm(
-            "Mover para a Lixeira?",
-            &format!("{name} será movido para a Lixeira do Windows."),
-            "Mover para a Lixeira",
-            true,
-            window,
-            cx,
-            move |view, window, cx| {
-                let Some(plan) = view.deletion_plan(&target, cx) else { return; };
-                let owner = view.owner.clone();
-                let root = view.root.clone();
-                let task = cx.background_spawn(async move { files::recycle(&root, &path) });
-                cx.spawn_in(window, async move |this, cx| {
-                    let result = task.await;
-                    // The user can switch projects and release this Explorer while the
-                    // shell works. Reconcile every tab on the window's owner regardless.
-                    let _ = owner.update_in(cx, |owner, window, cx| match &result {
-                        Ok(()) => owner.documents_removed(&plan, window, cx),
-                        Err(error) => {
-                            owner.notice = format!("Não foi possível mover para a Lixeira: {error}");
-                            cx.notify();
-                        }
-                    });
-                    let _ = this.update(cx, |view, cx| {
-                        view.error = result.err().map(|error| error.to_string().into());
-                        view.refresh(cx);
-                    });
-                })
-                .detach();
-            },
-        );
-    }
-
     fn reveal(&mut self, path: &Path, select: bool, cx: &mut Context<Self>) {
         if let Err(error) = files::reveal(path, select) {
             self.error = Some(format!("Não foi possível abrir o Explorador: {error}").into());
@@ -692,7 +626,16 @@ impl Explorer {
         entry: Option<Arc<Entry>>,
     ) -> impl Fn(PopupMenu, &mut Window, &mut Context<PopupMenu>) -> PopupMenu + 'static {
         move |menu, _, cx| {
-            let _ = this.update(cx, |view, cx| view.mark(entry.as_ref(), cx));
+            let multiple = this.update(cx, |view, cx| {
+                let keep_selection = match &entry {
+                    Some(entry) => view.selection.contains(&entry.path),
+                    None => view.selection.is_multiple(),
+                };
+                if !keep_selection {
+                    view.mark(entry.as_deref(), cx);
+                }
+                view.selection.is_multiple()
+            }).unwrap_or(false);
             let item = |label: &'static str,
                         icon: &'static str,
                         run: Box<dyn Fn(&mut Explorer, &mut Window, &mut Context<Explorer>)>| {
@@ -707,6 +650,14 @@ impl Explorer {
                         let _ = this.update(cx, |view, cx| run(view, window, cx));
                     })
             };
+            let delete = || item(
+                "Mover para a Lixeira",
+                "icons/trash.svg",
+                Box::new(Explorer::delete_selection),
+            ).danger();
+            if multiple {
+                return menu.item(delete());
+            }
             let (path, folder) = match &entry {
                 Some(entry) if entry.kind == Kind::Folder => (entry.path.clone(), entry.path.clone()),
                 Some(entry) => (
@@ -749,8 +700,7 @@ impl Explorer {
                 "icons/clipboard-paste.svg",
                 Box::new(|view, _, cx| view.paste(cx)),
             )).separator();
-            if let Some(entry) = entry.clone() {
-                let (renamed, deleted) = (entry.clone(), entry.clone());
+            if let Some(renamed) = entry.clone() {
                 menu = menu
                     .item(item(
                         "Renomear",
@@ -760,16 +710,7 @@ impl Explorer {
                             view.begin(EditKind::Rename, folder, Some(&renamed), window, cx)
                         }),
                     ))
-                    .item(
-                        item(
-                            "Mover para a Lixeira",
-                            "icons/trash.svg",
-                            Box::new(move |view, window, cx| {
-                                view.delete(deleted.path.clone(), deleted.name.clone(), window, cx)
-                            }),
-                        )
-                        .danger(),
-                    )
+                    .item(delete())
                     .separator();
             }
             let select = entry.is_some();
@@ -851,7 +792,7 @@ impl Explorer {
         let ignored = status.is_none()
             && !self.ignored.is_empty()
             && entry.path.ancestors().any(|path| self.ignored.contains(path));
-        let selected = self.selected.as_ref().is_some_and(|s| s.path == entry.path);
+        let selected = self.selection.contains(&entry.path);
         let icon = match entry.kind {
             Kind::File => file_icons::file(&entry.path, file_icons::FilePlace::Tree { selected, ignored }, scale, cx),
             Kind::Folder => file_icons::folder(&entry.path, open, ignored, scale, cx),
@@ -956,9 +897,18 @@ impl Explorer {
                         .child(letter.to_string())
                 })
             })
-            .on_click(cx.listener(move |view, _, window, cx| {
+            .on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                view.select(&target, window, cx);
+                let modifiers = event.modifiers();
+                if modifiers.shift {
+                    view.selection.range(&target.path, &view.rows, modifiers.control);
+                    cx.notify();
+                } else if modifiers.control {
+                    view.selection.toggle(&target.path);
+                    cx.notify();
+                } else {
+                    view.select(&target, window, cx);
+                }
                 window.focus(&view.tree_focus, cx);
             }))
             .context_menu(Self::menu(
@@ -1002,6 +952,7 @@ impl Render for Explorer {
                 Button::new("explorer-new-file")
                     .ghost()
                     .small()
+                    .disabled(self.selection.is_multiple())
                     .icon(Icon::empty().path("icons/file-plus.svg"))
                     .tooltip("Novo arquivo")
                     .cursor_pointer()
@@ -1013,6 +964,7 @@ impl Render for Explorer {
                 Button::new("explorer-new-folder")
                     .ghost()
                     .small()
+                    .disabled(self.selection.is_multiple())
                     .icon(Icon::empty().path("icons/folder-plus.svg"))
                     .tooltip("Nova pasta")
                     .cursor_pointer()
@@ -1099,15 +1051,17 @@ impl Render for Explorer {
                             view.mark(None, cx);
                         }
                     }))
-                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
+                    .on_key_down(cx.listener(|view, event: &KeyDownEvent, window, cx| {
+                        if view.edit.is_some() { return; }
                         let key = &event.keystroke;
-                        if view.edit.is_none() && key.key == "v" && key.modifiers.control
+                        if key.key == "v" && key.modifiers.control
                             && !key.modifiers.alt && !key.modifiers.shift && !key.modifiers.platform
                         {
                             cx.stop_propagation();
-                            if !event.is_held {
-                                view.paste(cx);
-                            }
+                            if !event.is_held { view.paste(cx); }
+                        } else if key.key == "delete" && !key.modifiers.modified() {
+                            cx.stop_propagation();
+                            if !event.is_held { view.delete_selection(window, cx); }
                         }
                     }))
                     .relative()

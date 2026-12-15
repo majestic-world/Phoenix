@@ -661,7 +661,7 @@ impl Phoenix {
                         v.removing = None;
                         match result {
                             Ok(()) => {
-                                v.documents_removed(&plan, w, cx);
+                                v.documents_removed(std::slice::from_ref(&plan), w, cx);
                                 let pending = v.prefs.pending_agents.len();
                                 v.prefs.pending_agents.retain(|dir, _| !dir.starts_with(&path));
                                 if pending != v.prefs.pending_agents.len() { v.persist(); }

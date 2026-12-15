@@ -241,12 +241,6 @@ pub fn rename(root: &Path, from: &Path, name: &str) -> io::Result<PathBuf> {
     }
 }
 
-/// Move `path` to the Recycle Bin, so a deletion can be undone from Windows.
-#[cfg(windows)]
-pub fn recycle(root: &Path, path: &Path) -> io::Result<()> {
-    recycle_all(root, &[path.to_path_buf()])
-}
-
 /// Move `paths` to the Recycle Bin, a few hundred per shell operation.
 #[cfg(windows)]
 pub fn recycle_all(root: &Path, paths: &[PathBuf]) -> io::Result<()> {

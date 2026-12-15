@@ -88,8 +88,26 @@ mod tests {
         let path = dir.path().join("locked.txt");
         std::fs::write(&path, b"original").unwrap();
         let _lock = std::fs::OpenOptions::new().read(true).share_mode(1).open(&path).unwrap();
-        assert!(super::super::recycle(dir.path(), &path).is_err());
+        assert!(super::super::recycle_all(dir.path(), std::slice::from_ref(&path)).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), b"original");
+    }
+
+    #[test]
+    fn one_batch_recycles_a_file_and_nonempty_folder_but_not_unselected_items() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("selected.txt");
+        let folder = root.path().join("folder");
+        let keep = root.path().join("keep.txt");
+        std::fs::write(&file, b"selected").unwrap();
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::write(folder.join("child.txt"), b"child").unwrap();
+        std::fs::write(&keep, b"keep").unwrap();
+
+        super::super::recycle_all(root.path(), &[file.clone(), folder.clone()]).unwrap();
+        for path in [file, folder] {
+            assert_eq!(std::fs::symlink_metadata(path).unwrap_err().kind(), io::ErrorKind::NotFound);
+        }
+        assert_eq!(std::fs::read(keep).unwrap(), b"keep");
     }
 
     #[test]

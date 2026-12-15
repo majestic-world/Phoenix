@@ -136,6 +136,10 @@ pub(crate) struct RemovalPlan {
 enum AfterRemoval { Keep, Close, Recover }
 
 impl RemovalPlan {
+    pub(crate) fn path(&self) -> &Path {
+        &self.target.path
+    }
+
     fn prepare<'a>(
         target: &RemovalTarget,
         documents: impl Iterator<Item = (u64, &'a Path, Option<(&'a Path, &'a Path)>, u64, bool)>,
@@ -645,18 +649,21 @@ impl Phoenix {
         RemovalPlan::prepare(target, documents)
     }
 
-    pub(crate) fn documents_removed(&mut self, plan: &RemovalPlan, w: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn documents_removed(&mut self, plans: &[RemovalPlan], w: &mut Window, cx: &mut Context<Self>) {
         let mut keep = |tab: &Tab| {
             let Content::File { path, view, .. } = &tab.content else { return true; };
             let document = view.read(cx);
-            match plan.after(tab.id, path, document.path_identity(), document.edit_revision(), document.dirty()) {
-                AfterRemoval::Keep => true,
-                AfterRemoval::Close => false,
-                AfterRemoval::Recover => {
-                    view.update(cx, |doc, cx| doc.disk_removed(plan.target.directory, cx));
-                    true
+            for plan in plans {
+                match plan.after(tab.id, path, document.path_identity(), document.edit_revision(), document.dirty()) {
+                    AfterRemoval::Keep => {}
+                    AfterRemoval::Close => return false,
+                    AfterRemoval::Recover => {
+                        view.update(cx, |doc, cx| doc.disk_removed(plan.target.directory, cx));
+                        return true;
+                    }
                 }
             }
+            true
         };
         for group in self.parked.values_mut() {
             retain_selected(&mut group.items, &mut group.active, |t| t.id, &mut keep);

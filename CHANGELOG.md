@@ -4,6 +4,7 @@
 
 ### Arquivos
 - O visualizador ajusta imagens à largura da aba sem distorção e permite rolar até a parte inferior quando elas não cabem na altura disponível.
+- Na árvore de arquivos, **Ctrl+clique** seleciona itens separados e **Shift+clique** seleciona um intervalo. Com vários itens selecionados, a única ação disponível no menu é **Mover para a Lixeira**, que pede confirmação. A tecla **Delete** abre a mesma confirmação.
 
 ## 0.16
 
