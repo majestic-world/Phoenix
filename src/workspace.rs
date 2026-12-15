@@ -69,6 +69,7 @@ pub struct Preferences {
     pub current: Option<PathBuf>,
     /// New agent tabs use the structured chat instead of their terminal UI.
     pub agent_chat: bool,
+    pub web_auto: bool,
     pub resume_agents: bool,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub(crate) pending_agents: BTreeMap<PathBuf, Vec<resume::SavedAgent>>,
@@ -124,6 +125,7 @@ impl Default for Preferences {
             folders: Vec::new(),
             current: None,
             agent_chat: false,
+            web_auto: false,
             resume_agents: false,
             pending_agents: BTreeMap::new(),
             inspector_mode: Default::default(),
@@ -274,6 +276,7 @@ impl Preferences {
             folders,
             current,
             agent_chat,
+            web_auto,
             resume_agents,
             pending_agents,
             inspector_mode,
@@ -301,6 +304,7 @@ impl Preferences {
         list(folders, &base.folders, &mut latest.folders);
         field(current, &base.current, &mut latest.current);
         field(agent_chat, &base.agent_chat, &mut latest.agent_chat);
+        field(web_auto, &base.web_auto, &mut latest.web_auto);
         field(resume_agents, &base.resume_agents, &mut latest.resume_agents);
         if latest.resume_agents {
             entries(pending_agents, &base.pending_agents, &mut latest.pending_agents);

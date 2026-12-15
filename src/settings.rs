@@ -1,6 +1,7 @@
 //! Application preferences displayed in the center panel.
 pub(crate) mod fonts;
 mod tools;
+mod remote;
 
 use crate::{
     Phoenix, TOOLS,
@@ -735,6 +736,7 @@ impl Phoenix {
             SettingsTab::Terminal => cards
                 .child(self.powershell_card(cx))
                 .child(self.terminal_history_card(cx)),
+            SettingsTab::Remote => cards.child(self.remote_card(cx)),
             SettingsTab::Appearance => cards
                 .child(self.theme_card(cx))
                 .child(self.file_icons_card(cx))
@@ -761,10 +763,11 @@ pub(crate) enum SettingsTab {
     Agents,
     Terminal,
     Appearance,
+    Remote,
 }
 
 impl SettingsTab {
-    const ALL: [Self; 4] = [Self::General, Self::Agents, Self::Terminal, Self::Appearance];
+    const ALL: [Self; 5] = [Self::General, Self::Agents, Self::Terminal, Self::Appearance, Self::Remote];
 
     fn label(self) -> &'static str {
         match self {
@@ -772,6 +775,7 @@ impl SettingsTab {
             Self::Agents => "Agentes",
             Self::Terminal => "Terminal",
             Self::Appearance => "Aparência",
+            Self::Remote => "Acesso remoto",
         }
     }
 
@@ -781,6 +785,7 @@ impl SettingsTab {
             Self::Agents => "icons/bot.svg",
             Self::Terminal => "icons/square-terminal.svg",
             Self::Appearance => "icons/palette.svg",
+            Self::Remote => "icons/globe.svg",
         }
     }
 }

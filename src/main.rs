@@ -22,6 +22,7 @@ mod patch_view;
 mod modal;
 mod keys;
 mod repository;
+mod remote;
 mod resource_panel;
 mod quota;
 mod resources;
@@ -100,7 +101,8 @@ struct Phoenix {
     settings: bool,
     /// The preferences section shown, kept while the app runs.
     settings_tab: settings::SettingsTab,
-    settings_scroll: [ScrollHandle; 4],
+    settings_scroll: [ScrollHandle; 5],
+    remote: remote::Access,
     font_picker: settings::fonts::FontPicker,
     accent_pickers: Option<[Entity<ColorPickerState>; 2]>,
     /// One color picker per listed project, behind its swatch in the rail.
@@ -562,6 +564,7 @@ fn main() {
                         settings: false,
                         settings_tab: settings::SettingsTab::default(),
                         settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
+                        remote: Default::default(),
                         font_picker,
                         accent_pickers: None,
                         workspace_rail,
@@ -585,6 +588,7 @@ fn main() {
                     if let Err(error) = phoenix.prefs.frame_rate.apply(window) {
                         phoenix.notice = error.into();
                     }
+                    if phoenix.prefs.web_auto { phoenix.start_web(cx); }
                     phoenix.load_all_trees(cx);
                     phoenix.check_for_update(cx);
                     phoenix.start_limits(window, cx);

@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Phoenix Web",
+  "short_name": "Phoenix",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#17191d",
+  "theme_color": "#17191d",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18
+
+### Phoenix Web
+- Em **Preferências → Acesso remoto**, ative a interface web incorporada e abra o endereço local indicado. O Phoenix escolhe uma porta livre a partir de 3000.
+
 ## 0.17
 
 ### Agentes

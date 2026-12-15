@@ -6,6 +6,9 @@ license = "MIT"
 publish = false
 
 [dependencies]
+axum = { version = "0.8", features = ["ws"] }
+tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros", "process", "io-util"] }
+rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }
 gpui = { package = "gpui-pre", version = "=0.3.15", default-features = false }
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15", default-features = false }
 gpui-kit = { version = "=0.12.0", default-features = false, features = [
