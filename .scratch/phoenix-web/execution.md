@@ -60,6 +60,10 @@ Base fixa d3049edf3e0f03c695c97cd0cbf2146b73522c3b. Revisões independentes e so
 - Agente ACP local: recusa de pergunta, reserva cancelada, segunda reserva mantida na recarga e entregue uma única vez; duas mensagens no transporte, depois interrupção e retorno a disponível. Arquivo de texto, binário, prévia, imagem, Git de subpasta com alteração preparada e outra local no mesmo arquivo e alerta ao mudar arquivo fora da subpasta.
 - Amostras pontuais de memória privada do processo release antes e depois de ativar sem cliente oscilaram entre −0,6 e +1,2 MiB de diferença. Não estabelecem um limite nem comparam com build anterior. Sem medição de CPU ou banda em carga.
 
+### Resultado da última revisão
+
+- ef26f8e8a0 — os dois revisores apontaram que a primeira proteção de junções também escondia arquivos em edição. A listagem passou a excluir apenas caminhos com link ou junção; abertura do diff preserva a proteção do caminho com escrita concorrente. Standards e Spec confirmaram a correção, inclusive para submódulos. Sem achados pendentes dessas revisões.
+- Após o ajuste: cargo build --locked em debug e release; 88 testes Rust passaram, 1 ignorado, 0 falhas nos filtros keys, chat_view, workspace, session, files, document e repository. Cenário de janela aprovado nas duas builds com arquivo aberto para escrita, junção, diff, chat, autorização, revogação e parada. O cenário de dois projetos também passou. Perfis e processos de teste removidos.
 ### Próxima etapa
 
 Continuar a validação em uma tailnet de teste com Serve e HTTPS autorizados pelo administrador, Android e iOS físicos, e completar a matriz indicada nos tickets. Nenhum consentimento administrativo concedido, instalação em loja, publicação remota, push, PR ou deploy.
