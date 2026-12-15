@@ -20,6 +20,8 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Navegar por projetos e localizar sessões](issues/03-catalogo.md) — depende de: 02.
 
+dccbfe226d — cargo build e teste com Chromium e GPUI: o projeto temporário e 0 sessões apareceram no cliente após reconectar sem novo pareamento; controle de revogação disponível no desktop.
+
 ## Etapa 04
 
 [Conversar com agentes e criar abas](issues/04-chat.md) — depende de: 03.
@@ -36,4 +38,4 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 03.
+Próxima etapa: 04.

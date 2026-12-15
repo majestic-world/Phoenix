@@ -476,6 +476,19 @@ pub(super) struct Timeline {
 }
 
 impl Timeline {
+    pub(super) fn web_page(&self,before:Option<usize>)->serde_json::Value {
+        let end=before.unwrap_or(self.messages.len()).min(self.messages.len());
+        let mut start=end;
+        let mut bytes=0;
+        let mut items=Vec::new();
+        while start>0 && items.len()<32 && bytes<128*1024 {
+            start-=1;
+            let m=&self.messages[start];if m.hidden{continue}
+            let text=m.body.copy();bytes+=text.len();
+            items.push(serde_json::json!({"index":start,"kind":format!("{:?}",m.kind),"text":text,"path":m.code_path.as_deref()}));
+        }
+        items.reverse();serde_json::json!({"before":start,"items":items})
+    }
     pub fn new() -> Self {
         let list = ListState::new(0, ListAlignment::Top, px(80.));
         list.set_follow_mode(FollowMode::Tail);

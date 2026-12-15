@@ -191,9 +191,27 @@ impl Phoenix {
     }
 
     fn start_agent_or_shell(&mut self, index: usize, chat: bool, resume: Option<&str>, w: &mut Window, cx: &mut Context<Self>) -> Option<u64> {
-        if self.removing_here(cx) {
-            return None;
+        if self.removing_here(cx) {return None;}
+        self.launch_at(index,chat,resume,None,w,cx)
+    }
+
+    fn insert_session(&mut self,tab:tabs::Tab,remote:Option<PathBuf>,cx:&mut Context<Self>){
+        let background=remote.is_some();
+        let id=tab.id;
+        if let Some(folder)=remote.filter(|p|p!=&self.directory){
+            let group=self.parked.entry(folder).or_default();
+            if group.items.is_empty(){group.active=id;}
+            group.items.push(tab);
+        }else{
+            self.tabs.push(tab);
+            if background && self.tabs.len()==1{self.active=id;}
         }
+        cx.notify();
+    }
+
+    fn launch_at(&mut self,index:usize,chat:bool,resume:Option<&str>,remote:Option<PathBuf>,w:&mut Window,cx:&mut Context<Self>)->Option<u64>{
+        let activate=remote.is_none();
+        let folder=remote.as_ref().unwrap_or(&self.directory);
         let (name, default) = TOOLS[index];
         let (program, fallback) = self.program(index);
         let agent = chat::Agent::for_command(default);
@@ -201,7 +219,7 @@ impl Phoenix {
         if chat && let Some(agent) = agent {
             // The preference is terminal-only when the agent has no native chat mode for it.
             let opened = chat::ChatSession::open_resuming(
-                agent, &program, &self.directory, full_access && agent.supports_full_chat(), resume.map(str::to_owned),
+                agent, &program, folder, full_access && agent.supports_full_chat(), resume.map(str::to_owned),
             );
             match opened {
                 Ok(session) => {
@@ -227,25 +245,26 @@ impl Phoenix {
                             v.change_agent_access(index, event.0, true, w, cx);
                         }
                     });
-                    let cwd = self.directory.clone();
+                    let cwd = folder.clone();
                     let limits = cx.subscribe(&view, move |v, _, event: &chat_view::LiveLimits, cx| {
                         v.limits_live(event.0, &event.1, &cwd, cx);
                     });
                     let mut needed_input = false;
-                    cx.observe(&view, move |_, view, cx| {
+                    cx.observe(&view, move |v, view, cx| {
+                        v.invalidate_web(id,cx);
                         let pending = view.read(cx).needs_input();
                         if std::mem::replace(&mut needed_input, pending) != pending {
                             cx.notify();
                         }
                     }).detach();
                     self.next = id;
-                    self.tabs.push(tabs::Tab {
+                    self.insert_session(tabs::Tab {
                         id,
                         content: tabs::Content::Chat {
                             tool: name, view, unread: None, _lifecycle: lifecycle, _access: access, _limits: limits,
                         },
-                    });
-                    self.activate_tab(id, w, cx);
+                    },remote,cx);
+                    if activate {self.activate_tab(id,w,cx);}
                     return Some(id);
                 }
                 Err(error) => self.notice = format!("{name}: {error:#}"),
@@ -256,17 +275,17 @@ impl Phoenix {
         let size = self.size;
         let history = self.prefs.terminal_history;
         let opened = if self.prefs.resume_agents && let Some(agent) = agent {
-            Session::open_agent(&program, &self.directory, size, agent, full_access, history, resume)
+            Session::open_agent(&program, folder, size, agent, full_access, history, resume)
         } else {
-            Session::open(&program, &self.directory, size, agent.filter(|_| full_access), history)
+            Session::open(&program, folder, size, agent.filter(|_| full_access), history)
         };
         match opened {
             Ok(session) => {
                 self.next += 1;
                 let id = self.next;
                 self.watch_terminal(id, name, &session, true, w, cx);
-                self.tabs.push(tabs::Tab::terminal(id, name, session, size));
-                self.activate_tab(id, w, cx);
+                self.insert_session(tabs::Tab::terminal(id,name,session,size),remote,cx);
+                if activate {self.activate_tab(id,w,cx);}
                 if let Some(message) = fallback { self.notice = message; }
                 return Some(id);
             }

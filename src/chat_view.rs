@@ -9,6 +9,7 @@ mod mention_files;
 mod model_identity;
 mod model_palette;
 mod question;
+mod web;
 mod timeline;
 mod tracker;
 mod transcript;
@@ -71,6 +72,7 @@ pub struct ChatView {
     image_support: Option<bool>,
     has_draft: bool,
     awaiting_send: bool,
+    web: web::Delivery,
     ready: bool,
     live: bool,
     busy: bool,
@@ -172,6 +174,7 @@ impl ChatView {
             image_support: None,
             has_draft: false,
             awaiting_send: false,
+            web:Default::default(),
             ready: false,
             live: true,
             work_clock: None,
@@ -218,6 +221,7 @@ impl ChatView {
             return;
         }
         self.live = false;
+        self.web.closed();
         self.awaiting_send = false;
         self.close_pickers();
         self.finish_work();
@@ -348,8 +352,8 @@ impl ChatView {
                 Event::EndThought(key) => self.timeline.end_thought(&key),
                 // Only the adapter knows if cancellation preceded completion on the wire.
                 Event::FinalAnswer(key) => self.timeline.mark_final_answer(&key),
-                Event::TurnFinished => cx.emit(ChatLifecycle::Attention(Attention::Finished)),
-                Event::TurnFailed => cx.emit(ChatLifecycle::Attention(Attention::Failed)),
+                Event::TurnFinished => {self.web.finished=true;cx.emit(ChatLifecycle::Attention(Attention::Finished))},
+                Event::TurnFailed => {self.web.clear_queue();cx.emit(ChatLifecycle::Attention(Attention::Failed))},
                 Event::ImageSupport(supported) => self.image_support = Some(supported),
                 Event::Commands(commands) => self.completion.set_commands(commands),
                 Event::ContextUsage { used, total } => self.context_meter.update(used, total),
@@ -361,11 +365,19 @@ impl ChatView {
                 Event::Ready => self.ready = true,
                 Event::SendAccepted => {
                     if std::mem::take(&mut self.awaiting_send) {
-                        let text = self.composer.read(cx).value();
-                        self.commit_prompt(&text, w, cx);
+                        if let Some(text)=self.web.accept(){
+                            self.busy=true;
+                            self.timeline.new_turn();
+                            self.timeline.text(Kind::User,String::new(),&text,false);
+                            self.start_work(cx);
+                        }else{
+                            let text = self.composer.read(cx).value();
+                            self.commit_prompt(&text, w, cx);
+                        }
                     }
                 }
                 Event::SendRejected | Event::SendCancelled => {
+                    self.web.rejected();
                     if matches!(event, Event::SendRejected) && self.awaiting_send && !self.cancelling {
                         cx.emit(ChatLifecycle::Attention(Attention::Failed));
                     }
@@ -433,6 +445,7 @@ impl ChatView {
                 }
             }
         }
+        self.advance_web(cx);
         // Notify once when a batch leaves the user newly blocked, not when it
         // refreshes an existing question or withdraws one before display.
         if !had_questions && self.needs_input() && !self.cancelling {
@@ -545,6 +558,7 @@ impl ChatView {
     fn cancel(&mut self, cx: &mut Context<Self>) {
         if (self.busy || self.awaiting_send) && !self.cancelling && self.dispatch(Action::Cancel, cx) {
             self.cancelling = true;
+            self.web.clear_queue();
             cx.notify();
         }
     }

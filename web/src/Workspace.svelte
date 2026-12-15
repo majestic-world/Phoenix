@@ -2,6 +2,19 @@
  import {onMount} from 'svelte';
  import {request,token,type Access} from './api';
  import './workspace.css';
+ import Chat from './Chat.svelte';
+ let creating=$state(false),tool=$state('Oh My Pi'),chat=$state(true),initial=$state(''),sending=$state(false),revision=$state(0);
+ let drafts=$state<Record<string,string>>({});
+ async function create(){
+   if(sending||!online)return;
+   sending=true;
+   const p=project;
+   try{
+     const result=await call<{id:string,error?:string}>('create',{tool,chat,text:initial,operation:crypto.randomUUID()});
+     if(!chat||tool==='PowerShell'||result.error)drafts[result.id]=initial;
+     error=result.error||'';initial='';creating=false;await catalog();choose(p,result.id);
+   }catch(e){error=String(e)}finally{sending=false}
+ }
  type Session={id:string,tab:number,name:string,chat:boolean,state:string,attention:string|null};
  type Folder={name:string,workspace:string|null,branch:string|null,pending:boolean,sessions:Session[]};
  let {access,logout}:{access:Access,logout:()=>void}=$props();
@@ -41,7 +54,8 @@
        ws.onmessage=e=>{
          if(n!==attempt)return;
          const event=JSON.parse(e.data);clients=event.clients;online=true;delay=500;
-         if(event.change===0)void catalog();
+         if(!event.change||String(event.change)===target.split(':')[0])revision++;
+         void catalog();
        };
        ws.onclose=()=>{if(n===attempt){online=false;retry()}};
      }catch(e){if(n===attempt){if(e instanceof Error&&e.message==='Não autorizado')logout();else retry()}}
@@ -65,7 +79,17 @@
 {/if}</aside>
 <main class:visible={screen==='Sessões'}>
 {#if folder}<div class="tabs">{#each folder.sessions as s}<button class:selected={s.id===target} onclick={()=>choose(project,s.id)}>{s.name} · {s.id.split(':')[0]}<small>{s.state}</small></button>{/each}</div>
- {#if !session}<div class="empty"><h1>{folder.name}</h1><p>{folder.sessions.length?'Escolha uma sessão':'Nenhuma sessão aberta'}</p></div>{/if}
+ <div class="toolbar"><strong>{folder.name} {folder.branch||''}</strong><button onclick={()=>creating=!creating}>{creating?'Voltar':'+ Nova sessão'}</button></div>
+ {#if creating}
+ <form class="new" onsubmit={e=>{e.preventDefault();void create()}}>
+ <label>Ferramenta <select bind:value={tool}>{#each ['PowerShell','Codex','Claude Code','Oh My Pi','OpenCode'] as t}<option>{t}</option>{/each}</select></label>
+ {#if tool!=='PowerShell'}<label>Interface <select bind:value={chat}><option value={true}>Chat</option><option value={false}>Terminal</option></select></label>{/if}
+ <textarea rows="4" placeholder="Mensagem inicial opcional" bind:value={initial}></textarea>
+ {#if tool==='PowerShell'||!chat}<p>No terminal, confirme o envio quando o programa estiver pronto.</p>{/if}
+ <button class="primary" disabled={!online||sending}>Criar aba</button></form>
+ {:else if session?.chat}
+ {#key target}<Chat {call} {online} {revision} bind:draft={drafts[target]} />{/key}
+ {:else if !session}<div class="empty"><h1>{folder.name}</h1><p>{folder.sessions.length?'Escolha uma sessão':'Nenhuma sessão aberta'}</p></div>{/if}
 {/if}
 </main></div>
 <nav>{#each ['Projetos','Sessões'] as item}<button class:selected={screen===item} onclick={()=>screen=item}>{item}</button>{/each}</nav>

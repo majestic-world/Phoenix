@@ -552,6 +552,10 @@ impl ChatView {
                 (q.id.clone(), text.to_string(), text.to_string())
             }
         };
+        self.deliver_answer(id,choice,shown,cx);
+    }
+
+    pub(super) fn deliver_answer(&mut self,id:String,choice:String,shown:String,cx:&mut Context<Self>)->bool {
         if self.dispatch(Action::Reply { id, choice }, cx) {
             let q = self.questions.pop_front().unwrap();
             self.timeline.text(
@@ -561,7 +565,9 @@ impl ChatView {
                 false,
             );
             cx.notify();
+            return true;
         }
+        false
     }
 
     pub(super) fn question(&self, cx: &Context<Self>) -> Option<Div> {

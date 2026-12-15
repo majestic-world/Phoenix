@@ -52,6 +52,9 @@ pub(super) struct Tracker {
 }
 
 impl Tracker {
+    pub(super) fn web_rows(&self)->Vec<String>{
+        self.plan.iter().take(self.plan_len(Instant::now())).chain(&self.workers).map(|r|format!("{} · {} {}",status(r.state).0,r.title,r.detail.as_deref().unwrap_or_default())).collect()
+    }
     pub(super) fn is_empty(&self, now: Instant) -> bool {
         self.plan_len(now) == 0 && self.workers.is_empty()
     }

@@ -65,11 +65,41 @@ impl Phoenix{
         }
         Value::Object(items)
     }
-    fn web_command(&mut self,req:&Request,id:&str,_w:&mut Window,cx:&mut Context<Self>)->Result<Value>{
+    fn web_command(&mut self,req:&Request,id:&str,w:&mut Window,cx:&mut Context<Self>)->Result<Value>{
         let Access::Online(s)=&self.remote else{bail!("Acesso encerrado.")};
         ensure!(s.hub.authorized(id)&&s.hub.instance==req.instance,"Autorização revogada.");
         if req.op=="catalog"{return Ok(self.catalog(cx))}
-        bail!("Operação indisponível.")
+        let hub=s.hub.clone();
+        let folder:PathBuf=self.web_folders().into_keys().find(|p|folder_id(p)==req.project).ok_or_else(||anyhow::anyhow!("Projeto indisponível."))?.to_owned();
+        let view=|tab:&Tab|match &tab.content{Content::Chat{view,..}=>Some(view.clone()),_=>None};
+        let chat=self.web_tabs(&folder).iter().find(|t|t.id.to_string()==req.target).and_then(view);
+        if req.op=="chat"{
+            let chat=chat.ok_or_else(||anyhow::anyhow!("Aba encerrada."))?;
+            return Ok(chat.read(cx).web_page(req.data["before"].as_u64().map(|n|n as usize),cx))
+        }
+        let key=req.data["operation"].as_str().filter(|k|k.len()==36).ok_or_else(||anyhow::anyhow!("Identificação de envio inválida."))?;
+        let key=format!("{id}:{key}");
+        if let Some((_,v))=hub.operations.lock().unwrap().iter().find(|(k,_)|k==&key){return Ok(v.clone())}
+        let result=if req.op=="create"{
+            ensure!(self.removing.is_none(),"Aguarde a remoção da worktree.");
+            let index=crate::TOOLS.iter().position(|(name,_)|Some(*name)==req.data["tool"].as_str()).ok_or_else(||anyhow::anyhow!("Ferramenta desconhecida."))?;
+            let structured=index!=0 && req.data["chat"]==true;
+            let Some(tab)=self.launch_at(index,structured,None,Some(folder.clone()),w,cx)else{bail!("Confira a pasta e o executável configurado no Phoenix.")};
+            let created=self.web_tabs(&folder).iter().find(|t|t.id==tab).unwrap();
+            if let Some(chat)=view(created){
+                let mut error=None;
+                if req.data["text"].as_str().is_some_and(|s|!s.trim().is_empty()){
+                    error=chat.update(cx,|v,cx|v.web_action("initial",&req.data,id,&hub,cx)).err().map(|e|e.to_string());
+                }
+                json!({"id":tab.to_string(),"error":error})
+            }else if let Content::Terminal(t)=&created.content{json!({"id":format!("{}:{}",tab,t.primary().session.generation)})}else{unreachable!()}
+        }else{
+            ensure!(req.op!="initial","Ação indisponível.");
+            chat.ok_or_else(||anyhow::anyhow!("Sessão indisponível."))?.update(cx,|v,cx|v.web_action(&req.op,&req.data,id,&hub,cx))?
+        };
+        let mut operations=hub.operations.lock().unwrap();
+        if operations.len()>=256{operations.pop_front();}
+        operations.push_back((key,result.clone()));Ok(result)
     }
 }
 struct Client{hub:Arc<Hub>,id:String}

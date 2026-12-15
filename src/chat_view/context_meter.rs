@@ -24,6 +24,7 @@ impl Default for ContextMeter {
 }
 
 impl ContextMeter {
+    pub(super) fn web_detail(&self)->&str {&self.detail}
     pub(super) fn update(&mut self, used: Option<u64>, total: Option<u64>) {
         let total = total.filter(|&n| n > 0);
         if self.counts == (used, total) {

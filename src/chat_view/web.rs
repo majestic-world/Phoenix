@@ -1,0 +1,61 @@
+use super::{ChatView, Action};
+use crate::remote::Hub;
+use gpui::{App,Context};
+use serde_json::{json,Value};
+use std::sync::{Arc,Weak};
+use anyhow::{Result,ensure,bail};
+
+struct Draft { text:String, device:String, hub:Weak<Hub>, initial:bool }
+#[derive(Default)]
+pub(super) struct Delivery {
+    queued:Option<Draft>,pending:Option<Draft>,
+    pub finished:bool,
+    status:&'static str,
+}
+impl Delivery{
+    pub fn clear_queue(&mut self){if self.queued.take().is_some(){self.status="Reserva cancelada"}self.finished=false;}
+    pub fn closed(&mut self){self.clear_queue();if self.pending.take().is_some(){self.status="Envio sem confirmação"}}
+    pub fn accept(&mut self)->Option<String>{let draft=self.pending.take()?;self.status="Aceito";Some(draft.text)}
+    pub fn rejected(&mut self){if self.pending.take().is_some(){self.status="Envio recusado"}}
+}
+impl ChatView {
+    pub(super) fn advance_web(&mut self,cx:&mut Context<Self>){
+        let can_start=self.web.queued.as_ref().is_some_and(|q|q.initial||self.web.finished);
+        if !self.busy {self.web.finished=false;}
+        if !can_start||!self.ready||self.busy||self.awaiting_send||self.cancelling||self.needs_input()||!self.live{return}
+        let draft=self.web.queued.take().unwrap();
+        if draft.hub.upgrade().is_some_and(|h|h.authorized(&draft.device)) && self.dispatch(Action::Send(draft.text.clone().into()),cx){
+            self.awaiting_send=true;self.web.pending=Some(draft);self.web.status="Envio solicitado";
+        }else{self.web.status="Envio recusado"}
+        cx.notify();
+    }
+    pub(crate) fn web_page(&self,before:Option<usize>,cx:&App)->Value{
+        let question=self.questions.front().map(|q|json!({"serial":q.serial,"text":q.text.full(),"choices":q.choices.iter().map(|c|c.label.as_str()).collect::<Vec<_>>()}));
+        let tasks=self.tracker.as_ref().map(|t|t.read(cx).web_rows()).unwrap_or_default();
+        json!({"page":self.timeline.web_page(before),"question":question,"tasks":tasks,"context":self.context_meter.web_detail(),"state":self.web_state(),"delivery":self.web.status,"queued":self.web.queued.as_ref().map(|q|q.text.as_str())})
+    }
+    pub(crate) fn web_action(&mut self,op:&str,data:&Value,id:&str,hub:&Arc<Hub>,cx:&mut Context<Self>)->Result<Value>{
+        let text=data["text"].as_str().unwrap_or("");
+        ensure!(self.live,"Sessão encerrada.");
+        match op {
+            "reply"=>{
+                let Some(q)=self.questions.front().filter(|q|Some(q.serial)==data["serial"].as_u64())else{bail!("Pergunta indisponível.")};
+                let (choice,shown)=if q.choices.is_empty(){ensure!(!text.trim().is_empty(),"Resposta vazia.");(text.to_owned(),text.to_owned())}else{
+                    let Some(c)=data["choice"].as_u64().and_then(|i|q.choices.get(i as usize))else{bail!("Opção inválida.")};(c.id.clone(),c.label.clone())
+                };
+                ensure!(self.deliver_answer(q.id.clone(),choice,shown,cx),"Não foi possível responder.");
+            }
+            "cancel"=>{self.cancel(cx);ensure!(self.cancelling,"Turno não interrompido.")}
+            "unqueue"=>self.web.clear_queue(),
+            "send"|"queue"|"initial"=>{
+                ensure!(!text.trim().is_empty() && !matches!(text.split_whitespace().next(),Some("/config"|"/skills")),"Mensagem vazia ou comando exclusivo do desktop.");
+                ensure!(self.web.queued.is_none()&&!self.cancelling&&!self.awaiting_send,"Já existe uma mensagem pendente.");
+                ensure!(if op=="queue"{self.busy}else{!self.busy && !self.needs_input() && (self.ready||op=="initial")},"O estado do agente mudou. Confira a sessão.");
+                self.web.queued=Some(Draft{text:text.to_owned(),device:id.into(),hub:Arc::downgrade(hub),initial:op!="queue"});
+                self.web.status="Aguardando envio";self.advance_web(cx);
+            }
+            _=>bail!("Ação desconhecida."),
+        }
+        cx.notify();Ok(json!({"delivery":self.web.status}))
+    }
+}

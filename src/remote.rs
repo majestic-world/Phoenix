@@ -19,6 +19,7 @@ pub(crate) struct Hub {
     running:AtomicBool,
     calls:async_channel::Sender<Call>,
     events:tokio::sync::broadcast::Sender<u64>,
+    operations:Mutex<std::collections::VecDeque<(String,serde_json::Value)>>,
 }
 impl Hub {
     fn live(&self)->bool{self.running.load(Ordering::Acquire)}
@@ -79,7 +80,7 @@ impl Server {
         let listener={let _guard=rt.enter();tokio::net::TcpListener::from_std(socket)?};
         let (stop,stopped)=oneshot::channel();
         let (retry,retries)=async_channel::bounded(1);
-        let hub=Arc::new(Hub{calls,events:tokio::sync::broadcast::channel(128).0,auth:Default::default(),remote:Default::default(),instance:auth::random(),local:local.clone(),dir:auth::directory()?,retry,changes,running:AtomicBool::new(true)});
+        let hub=Arc::new(Hub{operations:Default::default(),calls,events:tokio::sync::broadcast::channel(128).0,auth:Default::default(),remote:Default::default(),instance:auth::random(),local:local.clone(),dir:auth::directory()?,retry,changes,running:AtomicBool::new(true)});
         hub.refresh();
         let app=Router::new()
             .route("/api/v1/pair",post(auth::pair))
