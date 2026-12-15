@@ -720,7 +720,7 @@ impl Document {
 
     fn preview(&self, body: &DocumentBody) -> AnyElement {
         match body {
-            DocumentBody::Image(image) => layout::picture(image, self.display.clone(), ObjectFit::ScaleDown),
+            DocumentBody::Image(image) => self.raster_view(image),
             DocumentBody::Notice(note) => div()
                 .p_3()
                 .text_size(px(13.))

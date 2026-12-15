@@ -1,7 +1,7 @@
 use super::{Body, Document, DocumentBody, EDIT_BYTES, svg};
 use crate::{chrome::{tool_button, toolbar}, theme::palette};
 use gpui::{prelude::*, *};
-use gpui_kit::component::{Rope, input::Editor, text::TextView};
+use gpui_kit::component::{Rope, input::Editor, scroll::ScrollableElement, text::TextView};
 use std::{cell::OnceCell, path::Path, sync::Arc, time::Duration};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +69,47 @@ pub(crate) fn picture(image: &Arc<RenderImage>, label: SharedString, fit: Object
 }
 
 impl Document {
+    pub(super) fn raster_view(&self, image: &Arc<RenderImage>) -> AnyElement {
+        let size = image.size(0).map(|dimension| dimension.0 as f32);
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .child(
+                div()
+                    .id("document-image-scroll")
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .p_2()
+                    .child(
+                        div()
+                            .id("document-picture")
+                            .role(Role::Image)
+                            .aria_label(self.display.clone())
+                            .relative()
+                            .flex_none()
+                            .my_auto()
+                            .w(px(size.width))
+                            .max_w_full()
+                            .aspect_ratio(size.width / size.height)
+                            .child(
+                                img(image.clone())
+                                    .absolute()
+                                    .inset_0()
+                                    .size_full()
+                                    .object_fit(ObjectFit::Contain),
+                            ),
+                    ),
+            )
+            .vertical_scrollbar(&self.scroll)
+            .into_any_element()
+    }
+
     pub(super) fn release_images(&mut self, w: &mut Window, cx: &mut App) {
         if let Body::Read(DocumentBody::Image(image)) = &self.body {
             cx.drop_image(image.clone(), Some(w));

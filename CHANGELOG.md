@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17
+
+### Arquivos
+- O visualizador ajusta imagens à largura da aba sem distorção e permite rolar até a parte inferior quando elas não cabem na altura disponível.
+
 ## 0.16
 
 ### Arquivos
