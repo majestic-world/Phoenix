@@ -14,6 +14,8 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Parear e acessar pela rede privada](issues/02-privado.md) — depende de: 01.
 
+9cc7ab042b — cargo build, GPUI e Chromium: 401 sem credencial, 403 para outra origem, mesmo código nas duas telas, autorização e revogação após recarga. CLI encontrada na pasta de instalação, exigiu consentimento HTTPS; não concedido. Publicação efetiva e QR pendentes.
+
 ## Etapa 03
 
 [Navegar por projetos e localizar sessões](issues/03-catalogo.md) — depende de: 02.
@@ -34,4 +36,4 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 02.
+Próxima etapa: 03.

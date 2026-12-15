@@ -588,7 +588,7 @@ fn main() {
                     if let Err(error) = phoenix.prefs.frame_rate.apply(window) {
                         phoenix.notice = error.into();
                     }
-                    if phoenix.prefs.web_auto { phoenix.start_web(cx); }
+                    if phoenix.prefs.web_auto { phoenix.start_web(window,cx); }
                     phoenix.load_all_trees(cx);
                     phoenix.check_for_update(cx);
                     phoenix.start_limits(window, cx);

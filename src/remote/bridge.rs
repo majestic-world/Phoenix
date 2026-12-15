@@ -1,0 +1,103 @@
+use super::{Access,Hub,auth};
+use crate::{Phoenix, tabs::{Tab,Content}};
+use axum::{Json,Extension,extract::{State,ws::{WebSocket,WebSocketUpgrade,Message}},http::{HeaderMap,StatusCode},response::Response};
+use gpui::{App,Context,Window,Task};
+use serde::{Deserialize,Serialize};
+use serde_json::{Value,json};
+use sha2::{Digest,Sha256};
+use std::{collections::BTreeMap,path::{Path,PathBuf},sync::Arc,time::{Instant,Duration}};
+use tokio::{sync::oneshot,time::timeout};
+use anyhow::{ensure,bail,Result};
+
+#[derive(Deserialize)]
+pub(super) struct Request{instance:String,op:String,#[serde(default)] project:String,#[serde(default)] target:String,#[serde(default)] data:Value}
+pub(super) struct Call{req:Request,id:String,answer:oneshot::Sender<Result<Value>>}
+impl Hub{
+    async fn call(&self,id:&str,req:Request)->Result<Value>{
+        ensure!(req.instance==self.instance && self.authorized(id),"Conexão expirada.");
+        let (answer,rx)=oneshot::channel();
+        self.calls.try_send(Call{req,id:id.into(),answer}).map_err(|_|anyhow::anyhow!("Servidor ocupado."))?;
+        timeout(Duration::from_secs(15),rx).await.map_err(|_|anyhow::anyhow!("Resultado não confirmado. Confira a sessão."))??
+    }
+}
+pub(super) async fn command(State(h):State<Arc<Hub>>,Extension(id):Extension<String>,Json(req):Json<Request>)->Result<Json<Value>,(StatusCode,String)>{
+    h.call(&id,req).await.map(Json).map_err(|e|(StatusCode::CONFLICT,e.to_string()))
+}
+pub(super) fn pump(rx:async_channel::Receiver<Call>,w:&mut Window,cx:&mut Context<Phoenix>)->Task<()>{
+    cx.spawn_in(w,async move|this,cx|{
+        while let Ok(call)=rx.recv().await{
+            if call.answer.is_closed(){continue}
+            let reply=this.update_in(cx,|v,w,cx|v.web_command(&call.req,&call.id,w,cx));
+            let _=call.answer.send(reply.unwrap_or_else(|_|Err(anyhow::anyhow!("Janela indisponível."))));
+        }
+    })
+}
+fn folder_id(p:&Path)->String{hex::encode(&Sha256::digest(p.as_os_str().as_encoded_bytes())[..16])}
+#[derive(Serialize)]
+struct Folder<'a>{name:String,workspace:Option<&'a String>,branch:Option<&'a String>,pending:bool,sessions:Vec<Value>}
+impl Phoenix{
+    pub(crate) fn invalidate_web(&self,id:u64,_cx:&App){
+        if let Access::Online(s)=&self.remote && s.hub.events.receiver_count()>0{let _=s.hub.events.send(id);}
+    }
+    fn web_folders(&self)->BTreeMap<&Path,(&Path,Option<&String>)>{
+        let mut folders=BTreeMap::new();
+        for p in &self.prefs.folders{
+            folders.insert(p.as_path(),(p.as_path(),None));
+            if let Some(list)=self.project_trees.get(p){for t in &list.trees{folders.insert(&t.folder,(p,t.branch.as_ref()));}}
+        }
+        for (path,tabs) in self.parked.iter().map(|(p,t)|(p,&t.items)).chain(std::iter::once((&self.directory,&self.tabs))){
+            if !tabs.is_empty(){folders.entry(path).or_insert((path,None));}
+        }
+        folders
+    }
+    fn web_tabs(&self,p:&Path)->&[Tab]{if p==self.directory{&self.tabs}else{self.parked.get(p).map_or(&[],|t|&t.items)}}
+    fn catalog(&self,cx:&App)->Value{
+        let mut items=serde_json::Map::new();
+        for (p,(root,branch)) in self.web_folders(){
+            let mut sessions=vec![];
+            for tab in self.web_tabs(p){match &tab.content{
+                Content::Terminal(t)=>for pane in t.panes(){sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":pane.unread.map(|a|a.label())}))},
+                Content::Chat{tool,view,unread,..}=>{let chat=view.read(cx);sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{unread.map(|a|a.label())}}))},
+                _=>{}
+            }}
+            let name=self.prefs.project_names.get(root).cloned().unwrap_or_else(||root.file_name().unwrap_or_default().to_string_lossy().into_owned());
+            items.insert(folder_id(p),json!(Folder{name,workspace:self.prefs.project_workspaces.get(root),branch,pending:self.prefs.pending_agents.contains_key(p),sessions}));
+        }
+        Value::Object(items)
+    }
+    fn web_command(&mut self,req:&Request,id:&str,_w:&mut Window,cx:&mut Context<Self>)->Result<Value>{
+        let Access::Online(s)=&self.remote else{bail!("Acesso encerrado.")};
+        ensure!(s.hub.authorized(id)&&s.hub.instance==req.instance,"Autorização revogada.");
+        if req.op=="catalog"{return Ok(self.catalog(cx))}
+        bail!("Operação indisponível.")
+    }
+}
+struct Client{hub:Arc<Hub>,id:String}
+impl Drop for Client{
+    fn drop(&mut self){let mut auth=self.hub.auth.lock().unwrap();if let Some(n)=auth.active.get_mut(&self.id){*n-=1;if *n==0{auth.active.remove(&self.id);}}drop(auth);self.hub.notify()}
+}
+pub(super) async fn events(State(h):State<Arc<Hub>>,headers:HeaderMap,ws:WebSocketUpgrade)->Response{
+    ws.max_message_size(128*1024).max_frame_size(128*1024).on_upgrade(move|socket|connect(h,headers,socket))
+}
+async fn connect(h:Arc<Hub>,mut headers:HeaderMap,mut socket:WebSocket){
+    let Ok(Some(Ok(Message::Text(key))))=timeout(Duration::from_secs(5),socket.recv()).await else{return};
+    let Ok(value)=format!("Bearer {key}").parse()else{return};headers.insert("authorization",value);
+    let Ok(id)=auth::identity(&headers)else{return};if !h.authorized(&id){return}
+    let _client=Client{hub:h.clone(),id:id.clone()};
+    *h.auth.lock().unwrap().active.entry(id.clone()).or_default()+=1;
+    let mut updates=h.events.subscribe();h.notify();
+    let mut heartbeat=tokio::time::interval(Duration::from_secs(15));
+    let mut heard=Instant::now();let mut seq=0u64;
+    loop{
+        let event=tokio::select!{
+            _=heartbeat.tick()=>{if heard.elapsed()>=Duration::from_secs(45){break}Message::Ping(Default::default())},
+            msg=socket.recv()=>{match msg{Some(Ok(Message::Pong(_)))=>{heard=Instant::now();continue},_=>break}},
+            result=updates.recv()=>{
+                let change=result.unwrap_or(0);seq+=1;
+                let clients:usize=h.auth.lock().unwrap().active.values().sum();
+                Message::Text(json!({"seq":seq,"change":change,"clients":clients}).to_string().into())
+            }
+        };
+        if !h.authorized(&id)||!matches!(timeout(Duration::from_secs(4),socket.send(event)).await,Ok(Ok(()))){break}
+    }
+}

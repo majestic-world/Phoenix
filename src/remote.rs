@@ -1,5 +1,7 @@
 use crate::Phoenix;
 mod auth;
+mod bridge;
+use bridge::Call;
 mod tailscale;
 use std::{sync::{Arc,Mutex,atomic::{AtomicBool,Ordering}},path::PathBuf};
 use axum::{routing::post, middleware, extract::DefaultBodyLimit};
@@ -15,10 +17,12 @@ pub(crate) struct Hub {
     dir:PathBuf,
     changes:async_channel::Sender<()>,
     running:AtomicBool,
+    calls:async_channel::Sender<Call>,
+    events:tokio::sync::broadcast::Sender<u64>,
 }
 impl Hub {
     fn live(&self)->bool{self.running.load(Ordering::Acquire)}
-    fn notify(&self){let _=self.changes.try_send(());}
+    fn notify(&self){let _=self.changes.try_send(());let _=self.events.send(0);}
     fn error(&self,message:&str){
         *self.remote.lock().unwrap()=Publication{message:message.into(),..Default::default()};self.notify()
     }
@@ -52,6 +56,7 @@ pub(crate) struct Server {
     _stop: oneshot::Sender<()>,
     pub hub:Arc<Hub>,
     _refresh:Option<gpui::Task<()>>,
+    _pump:Option<gpui::Task<()>>,
 }
 fn listen() -> io::Result<TcpListener> {
     for port in 3000..=u16::MAX {
@@ -66,7 +71,7 @@ impl Drop for Server {
     fn drop(&mut self){self.hub.running.store(false,Ordering::Release);}
 }
 impl Server {
-    fn open(changes:async_channel::Sender<()>) -> anyhow::Result<Self> {
+    fn open(changes:async_channel::Sender<()>,calls:async_channel::Sender<Call>) -> anyhow::Result<Self> {
         let socket=listen()?;
         let local=format!("http://{}",socket.local_addr()?);
         socket.set_nonblocking(true)?;
@@ -74,11 +79,13 @@ impl Server {
         let listener={let _guard=rt.enter();tokio::net::TcpListener::from_std(socket)?};
         let (stop,stopped)=oneshot::channel();
         let (retry,retries)=async_channel::bounded(1);
-        let hub=Arc::new(Hub{auth:Default::default(),remote:Default::default(),instance:auth::random(),local:local.clone(),dir:auth::directory()?,retry,changes,running:AtomicBool::new(true)});
+        let hub=Arc::new(Hub{calls,events:tokio::sync::broadcast::channel(128).0,auth:Default::default(),remote:Default::default(),instance:auth::random(),local:local.clone(),dir:auth::directory()?,retry,changes,running:AtomicBool::new(true)});
         hub.refresh();
         let app=Router::new()
             .route("/api/v1/pair",post(auth::pair))
             .route("/api/v1/status",post(auth::status))
+            .route("/api/v1/command",post(bridge::command))
+            .route("/api/v1/events",axum::routing::get(bridge::events))
             .fallback(axum::routing::get(asset))
             .layer(DefaultBodyLimit::max(128*1024))
             .layer(middleware::from_fn_with_state(hub.clone(),auth::guard)).with_state(hub.clone());
@@ -87,14 +94,18 @@ impl Server {
             tokio::spawn(supervisor);
             tokio::select!{ _=stopped=>{}, _=axum::serve(listener,app)=>{} }
         }))?;
-        Ok(Self{local,_stop:stop,hub,_refresh:None})
+        Ok(Self{local,_stop:stop,hub,_refresh:None,_pump:None})
     }
 }
 impl Phoenix {
-    pub(crate) fn start_web(&mut self,cx:&mut Context<Self>){
+    pub(crate) fn start_web(&mut self,w:&mut gpui::Window,cx:&mut Context<Self>){
         let (tx,rx)=async_channel::bounded(1);
-        let open=cx.background_spawn(async move{Server::open(tx)});
+        let (calls,requests)=async_channel::bounded(64);
+        let pump=bridge::pump(requests,w,cx);
+        let observe=cx.observe_self(|v,cx|v.invalidate_web(0,cx));
+        let open=cx.background_spawn(async move{Server::open(tx,calls)});
         let refresh=cx.spawn(async move |this,cx|{
+            let _observe=observe;
             while rx.recv().await.is_ok(){
                 if this.update(cx,|_,cx|cx.notify()).is_err(){break}
             }
@@ -102,7 +113,7 @@ impl Phoenix {
         let task=cx.spawn(async move |this,cx| {
             let result=open.await;
             let _=this.update(cx,|v,cx|{
-                v.remote=match result {Ok(mut s)=>{s._refresh=Some(refresh);Access::Online(s)},Err(e)=>Access::Failed(format!("Falha ao iniciar: {e}"))};
+                v.remote=match result {Ok(mut s)=>{s._refresh=Some(refresh);s._pump=Some(pump);Access::Online(s)},Err(e)=>Access::Failed(format!("Falha ao iniciar: {e}"))};
                 cx.notify();
             });
         });

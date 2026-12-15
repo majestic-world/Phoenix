@@ -17,7 +17,8 @@ impl Phoenix {
         }
         let auth=hub.auth.lock().unwrap();
         if let Some(p)=&auth.pending{
-            panel=panel.child(format!("Confira o código {} em {} ({})",p.code,p.device.name,p.device.origin));
+            let prompt=format!("Confira o código {} em {} ({})",p.code,p.device.name,p.device.origin);
+            panel=panel.child(div().id("pairing").role(Role::Status).aria_label(prompt.clone()).child(prompt));
             for (label,allow) in [("Autorizar dispositivo",true),("Recusar",false)]{
                 let code=p.code.clone();let h=hub.clone();
                 panel=panel.child(action(label,label,cx.listener(move|_,_,_,cx|{
@@ -44,8 +45,8 @@ impl Phoenix {
         let running=matches!(self.remote,Access::Online(_)|Access::Starting { .. });
         let label=if running {"Desativar Phoenix Web"}else{"Ativar Phoenix Web"};
         panel=panel.child(div().flex().items_center().justify_between().child(label)
-            .child(preference_switch("web-toggle",label,running,palette().accent).on_click(cx.listener(move|v,_,_,cx|{
-                if running { v.remote=Access::Off; }else{v.start_web(cx)}
+            .child(preference_switch("web-toggle",label,running,palette().accent).on_click(cx.listener(move|v,_,w,cx|{
+                if running { v.remote=Access::Off; }else{v.start_web(w,cx)}
                 cx.notify();
             }))));
         panel=match &self.remote {

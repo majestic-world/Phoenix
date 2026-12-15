@@ -45,7 +45,7 @@ impl Hub {
     }
     pub fn authorized(&self,id:&str)->bool{self.live() && self.dir.join(id).is_file()}
 }
-fn identity(headers:&HeaderMap)->Result<String,Code>{
+pub(super) fn identity(headers:&HeaderMap)->Result<String,Code>{
     let key=headers.get("authorization").and_then(|h|h.to_str().ok()).and_then(|h|h.strip_prefix("Bearer ")).ok_or(Code::UNAUTHORIZED)?;
     if key.len()!=64 || !key.bytes().all(|b|b.is_ascii_hexdigit()){return Err(Code::UNAUTHORIZED)}
     let origin=headers.get("origin").ok_or(Code::FORBIDDEN)?;

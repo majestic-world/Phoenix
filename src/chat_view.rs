@@ -200,6 +200,9 @@ impl ChatView {
         &self.session.job
     }
 
+    pub(crate) fn web_state(&self)->&'static str {
+        if !self.live {"Encerrada"} else if self.needs_input(){"Aguardando resposta"} else if self.cancelling {"Interrompendo"} else if self.busy {"Trabalhando"} else if !self.ready {"Iniciando"} else if self.awaiting_send {"Enviando"} else {"Disponível"}
+    }
     pub(crate) fn needs_input(&self) -> bool {
         !self.questions.is_empty()
     }

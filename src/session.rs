@@ -61,6 +61,7 @@ impl EventListener for Replies {
 }
 
 pub struct Session {
+    pub(crate) generation:u64,
     pub(crate) job: Arc<Job>,
     pub grid: Arc<Mutex<Term<Replies>>>,
     pub exit: Arc<Mutex<Option<String>>>,
@@ -159,7 +160,9 @@ impl Session {
             });
             let _ = wake.try_send(());
         });
+        static NEXT:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(1);
         Ok(Self {
+            generation:NEXT.fetch_add(1,Ordering::Relaxed),
             job,
             grid,
             exit,
