@@ -13,6 +13,9 @@ Os cenários em `tests/*.mjs` recebem o adaptador de automação de janela `comp
 Com um Chromium descartável em 1280 × 800 e o Phoenix compilado, chame `verifyPhoenixWeb(computer, tab, 'target/release/phoenix.exe')` de `tests/phoenix-web-window.mjs`. O cenário usa uma cópia do executável, um perfil temporário, um agente ACP local e nenhum Tailscale. Confere bloqueio de acesso sem autorização e de outra origem, código nas duas telas, recusa de permissão, reconexão sem repetir o prompt, arquivo salvo, revogação e parada. Use o mesmo cenário com a build de depuração no checkout.
 
 Em uma rede de teste, abra a URL HTTPS na PWA instalada no Chrome para Android e no Safari para iOS. Confira o teclado, rotação, bloqueio, retorno à sessão sem reenvio e troca de rede. Pare uma das duas instâncias e confira se a outra continua publicada. Compare memória privada, CPU e tráfego com o recurso desligado, ligado sem cliente, transmitindo e após fechar a última página. Separe os processos da IDE, do agente e do Tailscale.
+
+O cenário define `PHOENIX_WEB_LOCAL_ONLY=1` no processo descartável para impedir a publicação, inclusive em máquinas com Tailscale instalado. Para testar a CLI ausente ou desconectada, use um ambiente separado sem essa variável.
+
 ## Terminal e Git
 
 Para validar uma CLI real, use a janela do Phoenix: abra um menu, digite acentos, cole várias linhas, redimensione e confira `Shift+Tab`. Consultar a versão da CLI não testa a entrada interativa no ConPTY. Não é preciso enviar um pedido ao modelo.

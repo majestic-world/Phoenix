@@ -96,7 +96,21 @@ impl ChatView {
             .as_ref()
             .map(|t| t.read(cx).web_rows())
             .unwrap_or_default();
-        json!({"page":self.timeline.web_page(before),"question":question,"tasks":tasks,"context":self.context_meter.web_detail(),"state":self.web_state(),"delivery":self.web.status,"operation":self.web.operation,"queued":self.web.queued.as_ref().map(|q|q.text.as_str())})
+        let can_send = self.live
+            && self.ready
+            && !self.awaiting_send
+            && !self.cancelling
+            && !self.needs_input()
+            && self.web.queued.is_none();
+        json!({
+            "page":self.timeline.web_page(before),"question":question,"tasks":tasks,
+            "context":self.context_meter.web_detail(),"state":self.web_state(),
+            "send":can_send.then_some(if self.busy{"queue"}else{"send"}),
+            "interrupt":self.live&&!self.cancelling&&(self.busy||self.awaiting_send),
+            "delivery":self.web.status,"operation":self.web.operation,
+            "accepted":self.web.status=="Aceito",
+            "queued":self.web.queued.as_ref().map(|q|q.text.as_str())
+        })
     }
     pub(crate) fn web_action(
         &mut self,

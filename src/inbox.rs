@@ -82,6 +82,9 @@ impl Phoenix {
         if !seen && reason != Attention::Input && unread.replace(reason) != Some(reason) {
             cx.notify();
         }
+        if let crate::remote::Access::Online(server) = &self.remote {
+            server.hub.signal(source, reason);
+        }
         attention::notify(w, tool, reason, source, &self.attention_clicks);
     }
 

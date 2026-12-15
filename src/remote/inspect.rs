@@ -46,7 +46,20 @@ impl Subscription {
                 stamp.fetch_add(1, Ordering::Release);
                 let _ = events.send(u64::MAX);
             })?;
-        watcher.watch(path, notify::RecursiveMode::Recursive)?;
+        let root = path
+            .ancestors()
+            .find(|p| p.join(".git").exists())
+            .unwrap_or(path);
+        watcher.watch(root, notify::RecursiveMode::Recursive)?;
+        if root.join(".git").is_file() {
+            for flag in ["--absolute-git-dir", "--git-common-dir"] {
+                let meta = repository::text(root, &["rev-parse", "--path-format=absolute", flag])?;
+                let meta = Path::new(&meta);
+                if !meta.starts_with(root) {
+                    watcher.watch(meta, notify::RecursiveMode::Recursive)?;
+                }
+            }
+        }
         let result = Arc::new(Self {
             _watcher: watcher,
             epoch,
@@ -56,12 +69,13 @@ impl Subscription {
         Ok(result)
     }
     pub fn listing(&self, folder: &Path, op: &str, data: &Value) -> Result<Value> {
-        let key = format!("{op}:{data}");
+        let key = format!("{op}:{}:{}:{}", data["path"], data["history"], data["sha"]);
         let epoch = self.epoch.load(Ordering::Acquire);
         let mut cached = self.listing.lock().unwrap();
         if let Some((generation, last, listing)) = &*cached
             && *generation == epoch
             && *last == key
+            && data["force"] != true
         {
             return Ok(listing.clone());
         }
@@ -119,7 +133,7 @@ fn git(folder: &Path, data: &Value) -> Result<Value> {
         "Esta pasta não pertence a um repositório Git."
     );
     let snapshot = Snapshot::load(folder, None, history)
-        .map_err(|e| anyhow::anyhow!("Falha ao consultar o Git: {e}"))?;
+        .context("Falha ao consultar o Git. Confira a instalação e o repositório.")?;
     let commit = if let Some(sha) = selected {
         let c = snapshot
             .history

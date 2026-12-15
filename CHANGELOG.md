@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Instale o Phoenix Web na tela inicial do Android ou iOS e, se quiser, ative o início automático do servidor com a IDE.
 - Leia arquivos salvos, veja imagens e compare as alterações e os commits da worktree sem editar o projeto pelo inspetor web.
 - Controle o painel de terminal selecionado com teclado auxiliar no celular. A rolagem e as dimensões da tela remota não redimensionam o terminal no computador.
 - Abra abas e converse com os agentes à distância. Responda perguntas, interrompa um turno ou deixe uma mensagem para depois da conclusão.

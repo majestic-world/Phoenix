@@ -152,13 +152,15 @@ impl Phoenix {
         self.launch_mode(index, self.prefs.agent_chat, w, cx);
     }
 
+    fn removing_folder(&self, folder: &std::path::Path) -> bool {
+        self.removing.as_ref().is_some_and(|p| {
+            folder.ancestors().any(|a| same_file::is_same_file(a, p).unwrap_or(true))
+        })
+    }
+
     /// Whether the open folder is a worktree being removed; nothing new may start in it.
     pub(crate) fn removing_here(&mut self, cx: &mut Context<Self>) -> bool {
-        let removing = self.removing.as_ref().is_some_and(|p| {
-            self.directory
-                .ancestors()
-                .any(|a| same_file::is_same_file(a, p).unwrap_or(true))
-        });
+        let removing = self.removing_folder(&self.directory);
         if removing {
             self.notice = "Aguarde a remoção da worktree.".into();
             cx.notify();

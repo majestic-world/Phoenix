@@ -16,7 +16,35 @@ use serde_json::{Value, json};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-type Run = (u32, u32, bool, bool, String);
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(serde::Serialize, Hash)]
+struct Run {
+    fg: u32,
+    bg: u32,
+    bold: bool,
+    underline: bool,
+    text: String,
+}
+struct Frame {
+    generation: u64,
+    revision: u64,
+    columns: usize,
+    offset: usize,
+    history: usize,
+    lines: Vec<(String, Vec<Run>)>,
+}
+#[derive(Default)]
+pub(super) struct FrameCache {
+    revision: AtomicU64,
+    // Retain one viewport per subscribed panel, never a second scrollback.
+    last: Mutex<Option<Frame>>,
+}
+impl FrameCache {
+    pub fn invalidate(&self) {
+        self.revision.fetch_add(1, Ordering::Release);
+    }
+}
 pub(super) fn input(s: &Session, data: &Value) -> Result<Value> {
     ensure!(s.running(), "Processo encerrado.");
     let text = data["text"].as_str().unwrap_or_default();
@@ -42,25 +70,51 @@ pub(super) fn input(s: &Session, data: &Value) -> Result<Value> {
 pub(super) struct Source {
     grid: Arc<Mutex<Term<Replies>>>,
     palette: Palette,
+    generation: u64,
+    cache: Arc<FrameCache>,
 }
 impl Source {
-    pub fn new(s: &Session) -> Self {
+    pub fn new(s: &Session, cache: Arc<FrameCache>) -> Self {
         Self {
             grid: s.grid.clone(),
+            generation: s.generation,
+            cache,
             palette: (*palette()).clone(),
         }
     }
     pub fn capture(&self, data: &Value) -> Result<Value> {
+        let mut last = self.cache.last.lock().unwrap();
+        let revision = self.cache.revision.load(Ordering::Acquire);
+        let requested = data["offset"].as_u64().unwrap_or(0) as usize;
+        if last.as_ref().is_none_or(|f| {
+            f.generation != self.generation
+                || f.revision != revision
+                || f.offset != requested.min(f.history)
+        }) {
+            *last = Some(self.snapshot(revision, requested));
+        }
+        let frame = last.as_ref().unwrap();
+        let changed = frame
+            .lines
+            .iter()
+            .enumerate()
+            .filter_map(|(y, (hash, runs))| (data["hashes"][y] != *hash).then_some((y, hash, runs)))
+            .collect::<Vec<_>>();
+        Ok(
+            json!({"columns":frame.columns,"rows":frame.lines.len(),"offset":frame.offset,"history":frame.history,"changed":changed}),
+        )
+    }
+    fn snapshot(&self, revision: u64, requested: usize) -> Frame {
         let p = &self.palette;
         let term = self.grid.lock().unwrap();
         let grid = term.grid();
         let history = grid.history_size();
-        let offset = (data["offset"].as_u64().unwrap_or(0) as usize).min(history);
+        let offset = requested.min(history);
         let rows = grid.screen_lines();
         let cols = grid.columns();
         let cursor = grid.cursor.point;
         let colors = term.colors();
-        let mut changed = Vec::new();
+        let mut lines = Vec::with_capacity(rows);
         for y in 0..rows {
             let line = Line(y as i32 - offset as i32);
             let mut runs: Vec<Run> = Vec::new();
@@ -80,11 +134,17 @@ impl Source {
                 let underline = cell.flags.contains(Flags::UNDERLINE);
                 if runs
                     .last()
-                    .is_none_or(|r| (r.0, r.1, r.2, r.3) != (fg, bg, bold, underline))
+                    .is_none_or(|r| (r.fg, r.bg, r.bold, r.underline) != (fg, bg, bold, underline))
                 {
-                    runs.push((fg, bg, bold, underline, String::new()))
+                    runs.push(Run {
+                        fg,
+                        bg,
+                        bold,
+                        underline,
+                        text: String::new(),
+                    })
                 }
-                let text = &mut runs.last_mut().unwrap().4;
+                let text = &mut runs.last_mut().unwrap().text;
                 if cell.flags.contains(Flags::HIDDEN) {
                     text.push(' ')
                 } else {
@@ -97,11 +157,15 @@ impl Source {
             let mut hash = DefaultHasher::new();
             runs.hash(&mut hash);
             let hash = hash.finish().to_string();
-            if data["hashes"][y] != hash {
-                changed.push((y, hash, runs))
-            }
+            lines.push((hash, runs));
         }
-        drop(term);
-        Ok(json!({"columns":cols,"rows":rows,"offset":offset,"history":history,"changed":changed}))
+        Frame {
+            generation: self.generation,
+            revision,
+            columns: cols,
+            offset,
+            history,
+            lines,
+        }
     }
 }

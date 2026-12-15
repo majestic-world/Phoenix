@@ -21,6 +21,10 @@ pub struct Publication {
     pub qr: Option<Arc<gpui::Image>>,
 }
 fn executable() -> Result<PathBuf> {
+    ensure!(
+        std::env::var_os("PHOENIX_WEB_LOCAL_ONLY").as_deref() != Some(std::ffi::OsStr::new("1")),
+        "Somente acesso local (PHOENIX_WEB_LOCAL_ONLY)."
+    );
     let installed =
         PathBuf::from(std::env::var_os("ProgramFiles").context("Program Files indisponível")?)
             .join("Tailscale/tailscale.exe");
@@ -141,7 +145,7 @@ async fn publish(h: Weak<Hub>, local: String) -> Result<()> {
         .context("Ative MagicDNS na rede Tailscale.")?
         .trim_end_matches('.');
     ensure!(!dns.is_empty(), "Ative MagicDNS e HTTPS na rede Tailscale.");
-    let dir = auth_dir(&h)?;
+    let dir = serve_dir(&h)?;
     std::fs::create_dir_all(&dir)?;
     let lock = File::options()
         .create(true)
@@ -231,7 +235,7 @@ async fn publish(h: Weak<Hub>, local: String) -> Result<()> {
     drop(job);
     bail!("O Tailscale Serve foi interrompido. Confira a rede e tente novamente.")
 }
-fn auth_dir(h: &Weak<Hub>) -> Result<PathBuf> {
+fn serve_dir(h: &Weak<Hub>) -> Result<PathBuf> {
     Ok(h.upgrade()
         .context("Servidor interrompido")?
         .dir

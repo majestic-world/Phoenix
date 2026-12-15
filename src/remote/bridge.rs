@@ -1,5 +1,6 @@
 use super::terminal;
 use super::{Access, Hub, auth};
+use crate::attention::{Attention, Source};
 use crate::{
     Phoenix,
     tabs::{Content, Tab},
@@ -26,6 +27,12 @@ use std::{
 };
 use tokio::{sync::oneshot, time::timeout};
 
+#[derive(Default)]
+pub(super) struct Audience {
+    viewers: usize,
+    frame: Arc<terminal::FrameCache>,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Request {
     instance: String,
@@ -37,19 +44,45 @@ pub(super) struct Request {
     #[serde(default)]
     data: Value,
 }
+impl Request {
+    fn reads_disk(&self) -> bool {
+        matches!(self.op.as_str(), "directory" | "file" | "git")
+    }
+}
 pub(super) struct Call {
     req: Request,
     id: String,
     answer: oneshot::Sender<Result<Value>>,
 }
 impl Hub {
+    pub(crate) fn signal(&self, source: Source, reason: Attention) {
+        if self.events.receiver_count() == 0 || reason == Attention::Input {
+            return;
+        }
+        let mut alerts = self.alerts.lock().unwrap();
+        alerts.retain(|(s, _)| *s != source);
+        if alerts.len() == 128 {
+            alerts.pop_front();
+        }
+        alerts.push_back((source, reason));
+        drop(alerts);
+        let _ = self.events.send(0);
+    }
+    fn alert(&self, source: Source) -> Option<Attention> {
+        self.alerts
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|(s, _)| *s == source)
+            .map(|(_, a)| *a)
+    }
     async fn call(&self, id: &str, req: Request) -> Result<Value> {
         ensure!(
             req.instance == self.instance && self.authorized(id),
             "Conexão expirada."
         );
         let _permit =
-            if matches!(req.op.as_str(), "directory" | "file" | "git") {
+            if req.reads_disk() {
                 Some(self.readers.clone().try_acquire_owned().map_err(|_| {
                     anyhow::anyhow!("Já há leituras em andamento. Tente novamente.")
                 })?)
@@ -91,12 +124,18 @@ pub(super) fn pump(
         while let Ok(call)=rx.recv().await{
             if call.answer.is_closed(){continue}
             if call.req.op=="frame"{
-                let source=this.update(cx,|v,_|v.web_terminal(&call.req).map(terminal::Source::new));
+                let source=this.update(cx,|v,_|{
+                    let Access::Online(server)=&v.remote else{bail!("Acesso encerrado.")};
+                    let session=v.web_terminal(&call.req)?;
+                    let pane=call.req.target.split(':').next().unwrap().parse::<u64>()?;
+                    let cache=server.hub.watching.lock().unwrap().get(&pane).map(|a|a.frame.clone());
+                    Ok(terminal::Source::new(session,cache.unwrap_or_default()))
+                });
                 cx.background_spawn(async move{
                     if !call.answer.is_closed(){let _=call.answer.send((||source??.capture(&call.req.data))());}
                 }).detach();continue;
             }
-            if matches!(call.req.op.as_str(),"directory"|"file"|"git"){
+            if call.req.reads_disk(){
                 let context=this.update(cx,|v,cx|{
                     let Access::Online(s)=&v.remote else{bail!("Acesso encerrado.")};
                     let folder=v.web_folder(&call.req.project)?;
@@ -110,7 +149,7 @@ pub(super) fn pump(
                         ensure!(hub.authorized(&call.id)&&!call.answer.is_closed(),"Consulta cancelada.");
                         let req=&call.req;
                         let sub=hub.inspectors.lock().unwrap().get(&req.project).and_then(|s|s.upgrade());
-                        let result=if let Some(sub)=sub && (req.op=="directory"||req.op=="git"&&req.data["path"].is_null()) && req.data["force"]!=true{
+                        let result=if let Some(sub)=sub && (req.op=="directory"||req.op=="git"&&req.data["path"].is_null()){
                             sub.listing(&folder,&req.op,&req.data)?
                         }else{super::inspect::read(&folder,&req.op,&req.data,dirty)?};
                         ensure!(hub.authorized(&call.id),"Acesso revogado.");Ok(result)
@@ -140,6 +179,13 @@ impl Phoenix {
         if let Access::Online(s) = &self.remote
             && s.hub.events.receiver_count() > 0
         {
+            if id != 0 {
+                let watchers = s.hub.watching.lock().unwrap();
+                let Some(audience) = watchers.get(&id) else {
+                    return;
+                };
+                audience.frame.invalidate();
+            }
             let _ = s.hub.events.send(id);
         }
     }
@@ -190,7 +236,7 @@ impl Phoenix {
             .map(Path::to_owned)
             .ok_or_else(|| anyhow::anyhow!("Projeto indisponível."))
     }
-    fn catalog(&self, cx: &App) -> Value {
+    fn catalog(&self, hub: &Hub, cx: &App) -> Value {
         let mut items = serde_json::Map::new();
         for (p, (root, branch)) in self.web_folders() {
             let mut sessions = vec![];
@@ -198,14 +244,14 @@ impl Phoenix {
                 match &tab.content {
                     Content::Terminal(t) => {
                         for pane in t.panes() {
-                            sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":pane.unread.map(|a|a.label())}))
+                            sessions.push(json!({"id":format!("{}:{}",pane.id,pane.session.generation),"tab":tab.id,"name":pane.tool,"chat":false,"state":if pane.session.running(){"Em execução"}else{"Encerrada"},"attention":hub.alert(Source::Terminal(pane.id)).or(pane.unread).map(|a|a.label())}))
                         }
                     }
                     Content::Chat {
                         tool, view, unread, ..
                     } => {
                         let chat = view.read(cx);
-                        sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{unread.map(|a|a.label())}}))
+                        sessions.push(json!({"id":tab.id.to_string(),"tab":tab.id,"name":tool,"chat":true,"state":chat.web_state(),"attention":if chat.needs_input(){Some("Resposta necessária")}else{hub.alert(Source::Chat(tab.id)).or(*unread).map(|a|a.label())}}))
                     }
                     _ => {}
                 }
@@ -267,7 +313,7 @@ impl Phoenix {
             "Autorização revogada."
         );
         if req.op == "catalog" {
-            return Ok(self.catalog(cx));
+            return Ok(self.catalog(&s.hub, cx));
         }
         if req.op == "observe" {
             return Ok(json!(self.web_folder(&req.project)?));
@@ -311,7 +357,10 @@ impl Phoenix {
             "Resultado desconhecido. Confira a sessão antes de tentar novamente."
         );
         let result = if req.op == "create" {
-            ensure!(self.removing.is_none(), "Aguarde a remoção da worktree.");
+            ensure!(
+                !self.removing_folder(&folder),
+                "Aguarde a remoção da worktree."
+            );
             let index = crate::TOOLS
                 .iter()
                 .position(|(name, _)| Some(*name) == req.data["tool"].as_str())
@@ -363,14 +412,14 @@ impl Client {
             return;
         }
         let mut watching = self.hub.watching.lock().unwrap();
-        if let Some(n) = watching.get_mut(&self.watch) {
-            *n -= 1;
-            if *n == 0 {
+        if let Some(audience) = watching.get_mut(&self.watch) {
+            audience.viewers -= 1;
+            if audience.viewers == 0 {
                 watching.remove(&self.watch);
             }
         }
         if target != 0 {
-            *watching.entry(target).or_default() += 1;
+            watching.entry(target).or_default().viewers += 1;
         }
         self.watch = target;
         drop(watching);
@@ -386,6 +435,9 @@ impl Drop for Client {
             if *n == 0 {
                 auth.active.remove(&self.id);
             }
+        }
+        if auth.active.is_empty() {
+            self.hub.alerts.lock().unwrap().clear();
         }
         drop(auth);
         self.hub.notify()
@@ -473,7 +525,7 @@ async fn connect(h: Arc<Hub>, mut headers: HeaderMap, mut socket: WebSocket) {
                 }}
                 seq+=1;
                 let clients:usize=h.auth.lock().unwrap().active.values().sum();
-                let viewers=h.watching.lock().unwrap().get(&client.watch).copied().unwrap_or_default();
+                let viewers=h.watching.lock().unwrap().get(&client.watch).map_or(0,|a|a.viewers);
                 Message::Text(json!({"seq":seq,"change":change,"clients":clients,"viewers":viewers,"files":files}).to_string().into())
             }
         };

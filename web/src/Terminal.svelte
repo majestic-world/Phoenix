@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack, onDestroy } from 'svelte';
-  type Run = [number, number, boolean, boolean, string];
+  type Run = { fg: number; bg: number; bold: boolean; underline: boolean; text: string };
   type Frame = { history: number; offset: number; rows: number; changed: [number, string, Run[]][] };
   let {
     send,
@@ -53,8 +53,13 @@
     }
     if (offset) scroll(0);
   }
-  function press(key: string, c = ctrl, a = alt) {
-    let value = keys[key] ?? key;
+  function press(key: string, c = ctrl, a = alt, shift = false) {
+    let value = shift && key === 'Tab' ? '\x1b[Z' : (keys[key] ?? key);
+    if ((c || a || shift) && /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(key)) {
+      const modifier = 1 + Number(shift) + 2 * Number(a) + 4 * Number(c);
+      value = '\x1b[1;' + modifier + value.slice(-1);
+      a = false;
+    }
     if (c && key.length === 1) value = String.fromCharCode(key.toUpperCase().charCodeAt(0) & 31);
     input((a ? '\x1b' : '') + value);
     ctrl = alt = false;
@@ -69,7 +74,7 @@
       return;
     if (keys[e.key] || e.key.length === 1) {
       e.preventDefault();
-      press(e.key, e.ctrlKey || ctrl, e.altKey || alt);
+      press(e.key, e.ctrlKey || ctrl, e.altKey || alt, e.shiftKey);
     }
   }
   function paste(e: ClipboardEvent) {
@@ -148,10 +153,10 @@
 <div class="terminal" role="textbox" aria-label="Terminal" tabindex="0" onkeydown={keyboard} onpaste={paste}>
   {#each rows as row}<div>
       {#each row || [] as r}<span
-          style:color={color(r[0])}
-          style:background-color={color(r[1])}
-          style:font-weight={r[2] ? 'bold' : 'normal'}
-          style:text-decoration={r[3] ? 'underline' : 'none'}>{r[4]}</span
+          style:color={color(r.fg)}
+          style:background-color={color(r.bg)}
+          style:font-weight={r.bold ? 'bold' : 'normal'}
+          style:text-decoration={r.underline ? 'underline' : 'none'}>{r.text}</span
         >{/each}
     </div>{/each}
 </div>

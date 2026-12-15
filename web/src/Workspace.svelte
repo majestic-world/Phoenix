@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { coalesce } from './refresh';
   import { identify, request, token, type Access } from './api';
   import './workspace.css';
   import Chat from './Chat.svelte';
@@ -38,8 +39,9 @@
     sending = $state(false),
     revision = $state(0);
   let drafts = $state<Record<string, string>>({});
-  type Creation = { operation: string; p: string; text: string; terminal: boolean };
+  type Creation = { operation: string; projectId: string; text?: string; terminal: boolean };
   let uncertain = $state<Creation>();
+  const pendingKey = () => 'creation:' + access.instance;
   async function create(previous?: Creation) {
     if (sending || !online) return;
     if (
@@ -51,33 +53,45 @@
     sending = true;
     const task = previous ?? {
       operation: crypto.randomUUID(),
-      p: project,
+      projectId: project,
       text: initial,
       terminal: !chat || tool === 'PowerShell',
     };
     uncertain = undefined;
+    if (!previous) {
+      const { operation, projectId, terminal } = task;
+      sessionStorage.setItem(pendingKey(), JSON.stringify({ operation, projectId, terminal }));
+    }
     try {
       const result = await request<{ id: string; error?: string }>('command', {
         instance: access.instance,
-        project: task.p,
+        project: task.projectId,
         op: previous ? 'result' : 'create',
         data: previous
           ? { operation: task.operation }
           : { tool, chat, text: task.text, operation: task.operation },
       });
-      if (task.terminal || result.error) drafts[result.id] = task.text;
+      sessionStorage.removeItem(pendingKey());
+      if (task.text && (task.terminal || result.error)) drafts[result.id] = task.text;
       error = result.error || '';
       if (initial === task.text) initial = '';
       await catalog();
-      if (project === task.p) {
+      if (previous || project === task.projectId) {
         creating = false;
-        choose(task.p, result.id);
+        choose(task.projectId, result.id);
       }
     } catch (e) {
       if (e instanceof TypeError || String(e).includes('não confirmado') || previous) {
         uncertain = task;
         error = 'Criação não confirmada. Confira as sessões antes de tentar novamente.';
-      } else error = String(e);
+        if (!previous && online) {
+          sending = false;
+          await create(task);
+        }
+      } else {
+        sessionStorage.removeItem(pendingKey());
+        error = String(e);
+      }
     } finally {
       sending = false;
     }
@@ -119,34 +133,26 @@
   function call<T>(op: string, data: unknown = {}) {
     return request<T>('command', { instance: access.instance, op, project, target, data });
   }
-  let reading = false,
-    dirty = false;
-  async function catalog() {
-    dirty = true;
-    if (reading) return;
-    reading = true;
-    try {
-      while (dirty) {
-        dirty = false;
-        folders = await call<Record<string, Folder>>('catalog');
-        if (!Object.keys(folders).length) show('Projetos');
-        if (!folders[project]) {
-          const [instance, p, id] = JSON.parse(sessionStorage.getItem('last') || '[]');
-          if (instance === access.instance && folders[p]) choose(p, id);
-          else {
-            project = Object.keys(folders)[0] || '';
-            target = '';
-          }
+  const catalog = coalesce(
+    async () => {
+      if (!online) return;
+      folders = await call<Record<string, Folder>>('catalog');
+      if (!Object.keys(folders).length) show('Projetos');
+      if (!folders[project]) {
+        const [instance, p, id] = JSON.parse(sessionStorage.getItem('last') || '[]');
+        if (instance === access.instance && folders[p]) choose(p, id);
+        else {
+          project = Object.keys(folders)[0] || '';
+          target = '';
         }
-        if (!session) target = '';
       }
-    } catch (e) {
-      error = String(e);
-    } finally {
-      reading = false;
-    }
-  }
+      if (!session) target = '';
+    },
+    (e) => (error = String(e)),
+  );
   onMount(() => {
+    const stored = sessionStorage.getItem(pendingKey());
+    if (stored) uncertain = JSON.parse(stored);
     let delay = 500,
       timer: number,
       disposed = false,
@@ -246,6 +252,9 @@
     >
   </header>
   {#if error}<button class="error" onclick={() => (error = '')}>{error} ×</button>{/if}
+  {#if uncertain}<button disabled={!online || sending} onclick={() => create(uncertain)}
+      >Consultar criação sem reenviar</button
+    >{/if}
   <div class="layout" class:collapsed>
     <aside class:visible={screen === 'Projetos'}>
       <h2>Projetos</h2>

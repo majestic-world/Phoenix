@@ -69,6 +69,10 @@
       <h1>Phoenix Web</h1>
       {#if code}<h2>{code}</h2>
         <p>Confira o código em Preferências → Acesso remoto no computador e autorize este dispositivo.</p>
+        <p>
+          O terminal permite executar comandos com as permissões da sua conta do Windows. Autorize apenas
+          dispositivos de confiança.
+        </p>
       {:else}
         <p>Conecte este dispositivo à IDE aberta no computador.</p>
         <label>Nome do dispositivo <input maxlength="40" bind:value={name} /></label>

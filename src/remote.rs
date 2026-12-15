@@ -29,7 +29,9 @@ pub(crate) struct Hub {
     events: tokio::sync::broadcast::Sender<u64>,
     operations: Mutex<std::collections::VecDeque<(String, serde_json::Value)>>,
     readers: Arc<tokio::sync::Semaphore>,
-    watching: Mutex<std::collections::HashMap<u64, usize>>,
+    watching: Mutex<std::collections::HashMap<u64, bridge::Audience>>,
+    alerts:
+        Mutex<std::collections::VecDeque<(crate::attention::Source, crate::attention::Attention)>>,
     inspectors: Mutex<std::collections::HashMap<String, std::sync::Weak<inspect::Subscription>>>,
 }
 impl Hub {
@@ -137,6 +139,7 @@ impl Server {
         let hub = Arc::new(Hub {
             inspectors: Default::default(),
             watching: Default::default(),
+            alerts: Default::default(),
             readers: Arc::new(tokio::sync::Semaphore::new(3)),
             operations: Default::default(),
             calls,

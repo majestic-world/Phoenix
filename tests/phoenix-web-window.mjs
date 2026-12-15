@@ -40,7 +40,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
   const env = gitEnvironment(root);
   for (const key of Object.keys(env)) if (/^(path|programfiles)$/i.test(key)) delete env[key];
   Object.assign(env, {
-    ProgramFiles: root,
+    PHOENIX_WEB_LOCAL_ONLY: '1',
     PATH: [
       dirname(execFileSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' }).trim()),
       join(process.env.SystemRoot, 'System32'),

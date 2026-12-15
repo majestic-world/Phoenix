@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
+  import { coalesce } from './refresh';
   type Entry = {
     kind: 'User' | 'Assistant' | 'Work' | 'Thought' | 'Tool' | 'Code' | 'Info' | 'Error' | 'Usage';
     text: string;
@@ -8,6 +9,9 @@
   };
   type Snapshot = {
     state: string;
+    send: 'queue' | 'send' | null;
+    interrupt: boolean;
+    accepted: boolean;
     delivery: string;
     operation: string;
     page: { items: Entry[]; before: number };
@@ -35,42 +39,31 @@
     box: HTMLDivElement;
   let requested = '',
     operation = '',
-    reading = false,
-    dirty = false,
     unknown = $state(false),
     loading = $state(false);
-  async function update() {
-    dirty = true;
-    if (reading) return;
-    reading = true;
-    try {
-      while (dirty) {
-        dirty = false;
-        const result = await call<Snapshot>('chat');
-        const end = !snapshot || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
-        if (result.question?.serial !== snapshot?.question?.serial) response = '';
-        if (operation && result.operation === operation) {
-          unknown = false;
-          if (requested && result.delivery === 'Aceito') {
-            if (draft === requested) draft = '';
-            requested = '';
-          }
-          if (result.delivery.includes('recusado')) requested = '';
+  const update = coalesce(
+    async () => {
+      if (!online) return;
+      const result = await call<Snapshot>('chat');
+      const end = !snapshot || box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+      if (result.question?.serial !== snapshot?.question?.serial) response = '';
+      if (operation && result.operation === operation) {
+        unknown = false;
+        if (requested && result.accepted) {
+          if (draft === requested) draft = '';
+          requested = '';
         }
-        if (older.length && snapshot) {
-          const first = result.page.before;
-          older = [...older, ...snapshot.page.items].filter((e) => e.index < first);
-        }
-        snapshot = result;
-        await tick();
-        if (end) box.scrollTop = box.scrollHeight;
       }
-    } catch (e) {
-      error = String(e);
-    } finally {
-      reading = false;
-    }
-  }
+      if (older.length && snapshot) {
+        const first = result.page.before;
+        older = [...older, ...snapshot.page.items].filter((e) => e.index < first);
+      }
+      snapshot = result;
+      await tick();
+      if (end && box) box.scrollTop = box.scrollHeight;
+    },
+    (e) => (error = String(e)),
+  );
   $effect(() => {
     revision;
     if (online) untrack(() => void update());
@@ -161,17 +154,12 @@
     {:else}<textarea placeholder="Mensagem ao agente" bind:value={draft}></textarea>
       <button
         class="primary"
-        disabled={busy ||
-          !online ||
-          !draft?.trim() ||
-          !!snapshot.queued ||
-          !['Disponível', 'Trabalhando'].includes(snapshot.state)}
-        onclick={() => act(snapshot?.state === 'Trabalhando' ? 'queue' : 'send')}
-        >{snapshot.state === 'Trabalhando' ? 'Enviar após este turno' : 'Enviar'}</button
+        disabled={busy || !online || !draft?.trim() || !snapshot.send}
+        onclick={() => snapshot?.send && act(snapshot.send)}
+        >{snapshot.send === 'queue' ? 'Enviar após este turno' : 'Enviar'}</button
       >{/if}
-    {#if ['Trabalhando', 'Enviando', 'Aguardando resposta'].includes(snapshot.state)}<button
-        disabled={!online || busy}
-        onclick={() => act('cancel')}>Interromper</button
+    {#if snapshot.interrupt}<button disabled={!online || busy} onclick={() => act('cancel')}
+        >Interromper</button
       >{/if}
   </div>
 {/if}
