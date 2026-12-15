@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Conecte pelo endereço HTTPS privado do Tailscale ou pelo QR Code. Confira o código no computador antes de autorizar cada dispositivo e revogue acessos pelas Preferências.
 - Em **Preferências → Acesso remoto**, ative a interface web incorporada e abra o endereço local indicado. O Phoenix escolhe uma porta livre a partir de 3000.
 
 ## 0.17

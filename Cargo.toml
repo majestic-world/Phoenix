@@ -6,6 +6,8 @@ license = "MIT"
 publish = false
 
 [dependencies]
+ring = "0.17"
+qrcode = { version = "0.14", default-features = false, features = ["image"] }
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros", "process", "io-util"] }
 rust-embed = { version = "8", features = ["debug-embed", "mime-guess"] }

@@ -8,6 +8,8 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Ativar o servidor local e instalar a interface incorporada](issues/01-local.md) — depende de: Nenhum.
 
+7f14f9dc0c — cargo build e smoke GPUI + Chromium com perfil isolado: a aba ausente na referência passou a abrir o endereço local; portas 3001, 3002 e 3003 liberadas a cada parada. Windows negou bind em 3000 (EACCES).
+
 ## Etapa 02
 
 [Parear e acessar pela rede privada](issues/02-privado.md) — depende de: 01.
@@ -32,4 +34,4 @@ Fronteira confirmada: navegador com Phoenix real, efeitos no desktop e agentes d
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 01.
+Próxima etapa: 02.
