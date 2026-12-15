@@ -2,6 +2,7 @@
 //! editor and save with Ctrl+S; larger files show a read-only preview of their start.
 //! Markdown and SVG documents open with their source beside a live preview.
 mod format;
+pub(crate) mod web;
 mod gitignore;
 mod layout;
 mod makefile;

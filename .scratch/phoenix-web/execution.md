@@ -32,6 +32,7 @@ dccbfe226d — cargo build e teste com Chromium e GPUI: o projeto temporário e 
 
 [Operar o terminal interativo](issues/05-terminal.md) — depende de: 04.
 
+e01867f2a6 — Build e Chromium: sessão PowerShell nova, entrada com acento e cálculo executado, saída ação-81 na grade remota.
 ## Etapa 06
 
 [Consultar arquivos e Git](issues/06-arquivos.md) — depende de: 03.
@@ -40,4 +41,4 @@ dccbfe226d — cargo build e teste com Chromium e GPUI: o projeto temporário e 
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 05.
+Próxima etapa: 06.

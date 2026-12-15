@@ -4,6 +4,9 @@
  import './workspace.css';
  import Chat from './Chat.svelte';
  import Terminal from './Terminal.svelte';
+ import Inspector from './Inspector.svelte';
+ let inspector=$state('');
+ function show(name:string){screen=name;inspector=['Arquivos','Git'].includes(name)?name:''}
  let terminal:Terminal|undefined;
  function send(op:string,data:unknown={}){
    if(!socket||socket.readyState!==WebSocket.OPEN)return false;
@@ -102,6 +105,12 @@
  {#key target}<Terminal bind:this={terminal} {online} {revision} {send} bind:draft={drafts[target]} />{/key}
  {:else}<div class="empty"><h1>{folder.name}</h1><p>{folder.sessions.length?'Escolha uma sessão':'Nenhuma sessão aberta'}</p></div>{/if}
 {/if}
-</main></div>
-<nav>{#each ['Projetos','Sessões'] as item}<button class:selected={screen===item} onclick={()=>screen=item}>{item}</button>{/each}</nav>
+</main>
+{#if folder}
+<div class="inspector" class:expanded={inspector} class:visible={['Arquivos','Git'].includes(screen)}>
+<div class="toolbar">{#each ['Arquivos','Git'] as item}<button class:selected={inspector===item} onclick={()=>show(inspector===item?'Sessões':item)}>{item}</button>{/each}</div>
+{#if inspector}{#key project+inspector}<Inspector git={inspector==='Git'} {call} {online}/>{/key}{/if}
+</div>
+{/if}</div>
+<nav>{#each ['Projetos','Sessões','Arquivos','Git'] as item}<button class:selected={screen===item} onclick={()=>show(item)}>{item}</button>{/each}</nav>
 </div>

@@ -2,7 +2,7 @@ use super::{Access,Hub,auth};
 use super::terminal;
 use crate::{Phoenix, tabs::{Tab,Content}};
 use axum::{Json,Extension,extract::{State,ws::{WebSocket,WebSocketUpgrade,Message}},http::{HeaderMap,StatusCode},response::Response};
-use gpui::{App,Context,Window,Task};
+use gpui::{App,AppContext,Context,Window,Task};
 use serde::{Deserialize,Serialize};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
@@ -28,6 +28,25 @@ pub(super) fn pump(rx:async_channel::Receiver<Call>,w:&mut Window,cx:&mut Contex
     cx.spawn_in(w,async move|this,cx|{
         while let Ok(call)=rx.recv().await{
             if call.answer.is_closed(){continue}
+            if matches!(call.req.op.as_str(),"directory"|"file"|"git"){
+                let context=this.update(cx,|v,cx|{
+                    let Access::Online(s)=&v.remote else{bail!("Acesso encerrado.")};
+                    let folder=v.web_folder(&call.req.project)?;
+                    let path=folder.join(call.req.data["path"].as_str().unwrap_or_default());
+                    let dirty=v.web_tabs(&folder).iter().any(|tab|matches!(&tab.content,Content::File{path:p,view,..} if p==&path&&view.read(cx).dirty()));
+                    Ok((folder,dirty,s.hub.clone()))
+                });
+                cx.background_spawn(async move{
+                    let result=(||{
+                        let (folder,dirty,hub)=context??;
+                        ensure!(hub.authorized(&call.id)&&!call.answer.is_closed(),"Consulta cancelada.");
+                        let result=super::inspect::read(&folder,&call.req.op,&call.req.data,dirty)?;
+                        ensure!(hub.authorized(&call.id),"Acesso revogado.");Ok(result)
+                    })();
+                    let _=call.answer.send(result);
+                }).detach();
+                continue;
+            }
             let reply=this.update_in(cx,|v,w,cx|v.web_command(&call.req,&call.id,w,cx));
             let _=call.answer.send(reply.unwrap_or_else(|_|Err(anyhow::anyhow!("Janela indisponível."))));
         }
@@ -52,6 +71,9 @@ impl Phoenix{
         folders
     }
     fn web_tabs(&self,p:&Path)->&[Tab]{if p==self.directory{&self.tabs}else{self.parked.get(p).map_or(&[],|t|&t.items)}}
+    fn web_folder(&self,key:&str)->Result<PathBuf>{
+        self.web_folders().into_keys().find(|p|folder_id(p)==key).map(Path::to_owned).ok_or_else(||anyhow::anyhow!("Projeto indisponível."))
+    }
     fn catalog(&self,cx:&App)->Value{
         let mut items=serde_json::Map::new();
         for (p,(root,branch)) in self.web_folders(){
@@ -71,7 +93,7 @@ impl Phoenix{
         ensure!(s.hub.authorized(id)&&s.hub.instance==req.instance,"Autorização revogada.");
         if req.op=="catalog"{return Ok(self.catalog(cx))}
         let hub=s.hub.clone();
-        let folder:PathBuf=self.web_folders().into_keys().find(|p|folder_id(p)==req.project).ok_or_else(||anyhow::anyhow!("Projeto indisponível."))?.to_owned();
+        let folder=self.web_folder(&req.project)?;
         if req.op=="frame"||req.op=="input"{
             let (pane,generation)=req.target.split_once(':').ok_or_else(||anyhow::anyhow!("Painel inválido."))?;
             let pane=pane.parse::<u64>()?;
