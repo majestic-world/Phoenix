@@ -11,6 +11,7 @@ fn main() {
         "web/vite.config.js",
         "web/build.mjs",
         "assets/phoenix.png",
+        "assets/icons",
         "assets/fonts",
     ] {
         println!("cargo:rerun-if-changed={path}");

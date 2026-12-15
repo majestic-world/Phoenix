@@ -168,6 +168,7 @@ fn folder_id(p: &Path) -> String {
 }
 #[derive(Serialize)]
 struct Folder<'a> {
+    root: String,
     name: String,
     workspace: Option<&'a String>,
     branch: Option<&'a String>,
@@ -270,6 +271,7 @@ impl Phoenix {
             items.insert(
                 folder_id(p),
                 json!(Folder {
+                    root: folder_id(root),
                     name,
                     workspace: self.prefs.project_workspaces.get(root),
                     branch,

@@ -19,6 +19,7 @@ process.env.VITE_PHOENIX_BUILD = hash(
     'index.html',
     'package-lock.json',
     'build.mjs',
+    ...readdirSync('../assets/icons').map((n) => '../assets/icons/' + n),
     ...readdirSync('src').map((n) => 'src/' + n),
     ...readdirSync('public').map((n) => 'public/' + n),
   ]

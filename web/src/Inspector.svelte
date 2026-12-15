@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import hljs from 'highlight.js/lib/common';
   import 'highlight.js/styles/github-dark.css';
+  import Icon from './Icon.svelte';
   type Change = {
     path: string;
     previous?: string;
@@ -14,11 +15,13 @@
   type Preview = { text?: string; image?: string; dirty?: boolean; truncated?: boolean };
   let {
     git,
+    projectName,
     call,
     online,
     fileRevision,
   }: {
     git: boolean;
+    projectName: string;
     call: <T>(op: string, data: unknown) => Promise<T>;
     online: boolean;
     fileRevision: number;
@@ -109,20 +112,35 @@
 </script>
 
 <div class="inspect">
-  <div class="actions">
-    {#if path || dir || sha}<button onclick={back}>‹ Voltar</button>{/if}<button
+  <div class="actions heading">
+    {#if path || dir || sha}
+      <button class="ghost icon" title="Voltar" aria-label="Voltar" onclick={back}
+        ><Icon name="back" /></button
+      >
+    {:else}<Icon name={git ? 'branch' : 'folder'} />{/if}
+    <strong>{path || dir || sha?.slice(0, 7) || projectName}</strong>
+    {#if path}
+      <button
+        class="ghost icon"
+        title="Copiar caminho"
+        aria-label="Copiar caminho"
+        onclick={() => navigator.clipboard.writeText(path)}><Icon name="copy" size={14} /></button
+      >
+    {/if}
+    <button
+      class="ghost icon"
+      title="Atualizar"
+      aria-label="Atualizar"
       onclick={() => load(true)}
-      disabled={!online || loading}>Atualizar</button
+      disabled={!online || loading}><Icon name="refresh" size={15} /></button
     >
-    {#if path}<button onclick={() => navigator.clipboard.writeText(path)}>Copiar caminho</button>{/if}
   </div>
   {#if outdated}<small role="status">Há mudanças no projeto. Atualize para conferir.</small>{/if}
   {#if loading}<p>Carregando…</p>{:else if error}<p class="error">{error}</p>
   {:else if path && preview}
-    <strong>{path}</strong>
     {#if preview.dirty}<p>Versão salva no disco. Há um rascunho no computador.</p>{/if}
     {#if preview.truncated}<p>Prévia dos primeiros 16 KiB.</p>{/if}
-    {#if preview.image}<img alt={path} src={'data:image/png;base64,' + preview.image} />
+    {#if preview.image}<img class="preview" alt={path} src={'data:image/png;base64,' + preview.image} />
     {:else}
       <div class="actions">
         <button onclick={() => navigator.clipboard.writeText(preview?.text || '')}>Copiar conteúdo</button>
@@ -150,22 +168,25 @@
       </div>
     {/if}
   {:else if git && repo}
-    <h2>{repo.branch} · Worktree inteira</h2>
-    <small
-      >{repo.files.length}
-      {repo.files.length === 1 ? 'alteração' : 'alterações'} · +{repo.files.reduce(
-        (n, f) => n + (f.added || 0),
-        0,
-      )} −{repo.files.reduce((n, f) => n + (f.deleted || 0), 0)}</small
-    >
+    <div class="summary">
+      <strong>{repo.branch} · Worktree inteira</strong>
+      <small
+        >{repo.files.length}
+        {repo.files.length === 1 ? 'alteração' : 'alterações'}
+        <span class="added">+{repo.files.reduce((n, f) => n + (f.added || 0), 0)}</span>
+        <span class="deleted">−{repo.files.reduce((n, f) => n + (f.deleted || 0), 0)}</span>
+      </small>
+    </div>
     {#each repo.files.slice(page, page + size) as file}
-      <button class="row" onclick={() => open(file.path, file.side)}
-        ><small
-          >{file.side} · {file.code}{file.added !== null
-            ? ' · +' + file.added + ' −' + file.deleted
-            : ''}</small
-        >{file.previous ? file.previous + ' → ' : ''}{file.path}</button
-      >
+      <button class="ghost row change" onclick={() => open(file.path, file.side)}>
+        <span>{file.previous ? file.previous + ' → ' : ''}{file.path}</span>
+        <small
+          >{file.side} · {file.code}
+          {#if file.added !== null}
+            <span class="added">+{file.added}</span> <span class="deleted">−{file.deleted}</span>
+          {/if}
+        </small>
+      </button>
     {/each}
     {#if !sha}<button
         onclick={() => {
@@ -174,16 +195,16 @@
         }}>{history ? 'Ocultar commits' : 'Ver commits'}</button
       >
       {#each repo.commits as c}<button
-          class="row"
+          class="row ghost"
           onclick={() => {
             sha = c.sha;
             void load();
           }}>{c.sha.slice(0, 7)} · {c.subject}</button
         >{/each}{/if}
   {:else if !git}
-    <h2>{dir || 'Arquivos'}</h2>
     {#each entries.slice(page, page + size) as [file, name]}<button
-        class="row"
+        class="row ghost entry"
+        class:folder={!file}
         onclick={() => {
           const next = dir ? dir + '/' + name : name;
           if (file) open(next);
@@ -191,7 +212,7 @@
             dir = next;
             void load();
           }
-        }}>{file ? '' : '› '}{name}</button
+        }}><Icon name={file ? 'file' : 'folder'} size={15} /><span>{name}</span></button
       >{:else}<p>Pasta vazia</p>{/each}
   {/if}
   {#if count > size}<div class="actions">
@@ -204,8 +225,47 @@
 
 <style>
   .inspect {
-    padding: 10px;
+    overflow: auto;
     overflow-wrap: anywhere;
+    padding: 4px;
+    font-size: 13px;
+  }
+  .heading {
+    border-bottom: 1px solid var(--line);
+    padding: 0 2px 6px;
+  }
+  .heading strong {
+    flex: 1;
+  }
+  .summary,
+  .change {
+    display: grid;
+    gap: 3px;
+    padding: 7px;
+  }
+  .summary {
+    margin-bottom: 6px;
+  }
+  .added {
+    color: var(--green);
+  }
+  .deleted {
+    color: var(--danger);
+  }
+  [role='status'] {
+    color: var(--warning);
+  }
+  .entry {
+    padding: 4px 8px;
+  }
+  .entry span {
+    color: var(--text);
+  }
+  .entry.folder {
+    color: #80bbff;
+  }
+  .inspect p {
+    margin: 12px 4px;
   }
   .actions {
     display: flex;
@@ -214,7 +274,7 @@
     flex-wrap: wrap;
     align-items: center;
   }
-  .actions button {
+  .actions button:not(.icon) {
     padding: 7px;
     font-size: 0.86rem;
   }
@@ -224,9 +284,7 @@
   .code {
     overflow: auto;
     max-height: 65dvh;
-    font:
-      13px/1.55 JetBrains,
-      monospace;
+    font: 13px/1.55 var(--mono);
   }
   .split {
     display: grid;
@@ -247,7 +305,7 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  pre span {
+  pre > span:first-child {
     display: inline-block;
     width: 6ch;
     color: var(--muted);

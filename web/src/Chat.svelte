@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { coalesce } from './refresh';
+  import Icon from './Icon.svelte';
   type Entry = {
     kind: 'User' | 'Assistant' | 'Work' | 'Thought' | 'Tool' | 'Code' | 'Info' | 'Error' | 'Usage';
     text: string;
@@ -112,31 +113,46 @@
       >Mensagens anteriores</button
     >{/if}
   {#each [...older, ...(snapshot?.page.items || [])] as item (item.index)}
-    <article class:user={item.kind === 'User'}>
-      <small
-        >{item.path ||
-          {
-            User: 'Você',
-            Assistant: 'Agente',
-            Thought: 'Raciocínio',
-            Tool: 'Ferramenta',
-            Code: 'Código',
-            Work: 'Atividade',
-            Info: 'Informação',
-            Error: 'Erro',
-            Usage: 'Uso',
-          }[item.kind]}</small
-      >{item.text}
-      {#if item.kind === 'Assistant'}<button onclick={() => navigator.clipboard.writeText(item.text)}
-          >Copiar</button
-        >{/if}
+    <article
+      class:user={item.kind === 'User'}
+      class:code={item.kind === 'Code' || item.kind === 'Tool'}
+      class:error={item.kind === 'Error'}
+      class:muted={item.kind === 'Thought' || item.kind === 'Usage'}
+    >
+      <div class="label">
+        <small
+          >{item.path ||
+            {
+              User: 'Você',
+              Assistant: 'Agente',
+              Thought: 'Raciocínio',
+              Tool: 'Ferramenta',
+              Code: 'Código',
+              Work: 'Atividade',
+              Info: 'Informação',
+              Error: 'Erro',
+              Usage: 'Uso',
+            }[item.kind]}</small
+        >
+        {#if item.kind === 'Assistant'}
+          <button
+            class="ghost icon"
+            aria-label="Copiar"
+            title="Copiar"
+            onclick={() => navigator.clipboard.writeText(item.text)}
+          >
+            <Icon name="copy" size={14} />
+          </button>
+        {/if}
+      </div>
+      <div class="message">{item.text}</div>
     </article>
   {/each}
 </div>
 {#if error}<p class="error">{error}</p>{/if}
 {#if snapshot}
   <div class="composer">
-    <small>{snapshot.state} · {snapshot.delivery} · {snapshot.context}</small>
+    <small>{[snapshot.delivery, snapshot.context].filter(Boolean).join(' · ')}</small>
     {#if snapshot.tasks.length}<details>
         <summary>Tarefas e subagentes</summary>{#each snapshot.tasks as task}<p>{task}</p>{/each}
       </details>{/if}
@@ -151,14 +167,21 @@
           disabled={!online || busy}
           onclick={() => act('reply')}>Responder</button
         >{/each}
-    {:else}<textarea placeholder="Mensagem ao agente" bind:value={draft}></textarea>
-      <button
-        class="primary"
-        disabled={busy || !online || !draft?.trim() || !snapshot.send}
-        onclick={() => snapshot?.send && act(snapshot.send)}
-        >{snapshot.send === 'queue' ? 'Enviar após este turno' : 'Enviar'}</button
-      >{/if}
-    {#if snapshot.interrupt}<button disabled={!online || busy} onclick={() => act('cancel')}
+    {:else}
+      <div class="compose">
+        <textarea rows="2" aria-label="Mensagem ao agente" placeholder="Mensagem ao agente" bind:value={draft}
+        ></textarea>
+        <button
+          class="primary"
+          disabled={busy || !online || !draft?.trim() || !snapshot.send}
+          onclick={() => snapshot?.send && act(snapshot.send)}
+          ><Icon name="send" size={15} />{snapshot.send === 'queue'
+            ? 'Enviar após este turno'
+            : 'Enviar'}</button
+        >
+      </div>
+    {/if}
+    {#if snapshot.interrupt}<button class="error" disabled={!online || busy} onclick={() => act('cancel')}
         >Interromper</button
       >{/if}
   </div>
@@ -168,40 +191,71 @@
   .conversation {
     overflow: auto;
     flex: 1;
-    padding: 16px;
+    padding: 10px 18px;
   }
   .composer {
-    border-top: 1px solid var(--line);
-    padding: 12px;
+    margin: 0 auto;
+    width: min(100%, 860px);
+    padding: 10px 14px;
     max-height: 55%;
     overflow: auto;
   }
-  .composer textarea {
+  .composer > small:not(:empty) {
     display: block;
-    width: 100%;
-    margin: 8px 0;
+    margin-bottom: 8px;
   }
-  .composer button {
-    margin: 3px;
+  .composer > button,
+  details {
+    margin: 5px 5px 0 0;
+  }
+  .composer p {
+    overflow-wrap: anywhere;
+  }
+  .compose button {
+    max-width: 45%;
   }
   article {
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
-    margin: 12px auto;
-    padding: 10px;
-    max-width: 76ch;
+    margin: 14px auto;
+    padding: 8px 14px;
+    max-width: 820px;
     content-visibility: auto;
+    line-height: 1.6;
   }
-  .user {
-    background: #302d3e;
+  .label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 4px;
+  }
+  .message,
+  .composer article {
+    white-space: pre-wrap;
+  }
+  .user,
+  .code,
+  .composer article {
+    padding: 12px 14px;
+    background: var(--raised);
     border-radius: 10px;
   }
-  article button {
-    display: block;
-    font-size: 0.8em;
-    padding: 4px 8px;
+  .user {
+    border: 1px solid var(--line);
   }
-  small {
-    margin-bottom: 6px;
+  .code .message {
+    font: 13px/1.55 var(--mono);
+  }
+  .code small {
+    color: var(--warning);
+  }
+  @media (max-width: 740px) {
+    .conversation,
+    .composer {
+      padding: 8px;
+    }
+    article {
+      margin: 6px auto;
+      padding: 8px;
+    }
   }
 </style>

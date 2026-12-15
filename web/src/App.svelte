@@ -63,10 +63,9 @@
     }}
   />
 {:else}
-  <main class="welcome">
+  <main class="welcome dotted">
     <section>
-      <img src="/icon-192.png" width="72" alt="" />
-      <h1>Phoenix Web</h1>
+      <h1><img src="/icon-192.png" width="42" alt="" />Phoenix Web</h1>
       {#if code}<h2>{code}</h2>
         <p>Confira o código em Preferências → Acesso remoto no computador e autorize este dispositivo.</p>
         <p>
@@ -78,7 +77,7 @@
         <label>Nome do dispositivo <input maxlength="40" bind:value={name} /></label>
         <button class="primary" disabled={waiting || !name.trim()} onclick={pair}>Solicitar acesso</button>
       {/if}
-      {#if error}<p role="alert">{error}</p>{/if}
+      {#if error}<p class="error" role="alert">{error}</p>{/if}
       <details>
         <summary>Instalar na tela inicial</summary>
         <p>
