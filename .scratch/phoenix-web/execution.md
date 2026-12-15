@@ -42,4 +42,24 @@ be7fb21b9f — cargo build com svelte-check e Chromium: texto Rust, binário, pr
 
 [Usar a PWA em telas e redes diferentes](issues/07-continuidade.md) — depende de: 04, 05, 06.
 
-Próxima etapa: 07.
+c5f8020f32 — PWA responsiva, reconexão, prova com chave não exportável, documentação e cenário automatizado de janela. Todas as sete etapas estão implementadas localmente, sem encerramento definitivo dos tickets.
+
+## Revisão e aceite integrado
+
+Base fixa d3049edf3e0f03c695c97cd0cbf2146b73522c3b. Revisões independentes e somente leitura. Correções locais em 922ad85bef e b022713713.
+
+- Standards: instalação e início automático registrados no changelog. Centralizadas classificação das leituras e atualização assíncrona; estados da entrega, trechos de terminal, projeto e diretório da publicação receberam nomes explícitos. A segunda leitura apontou invalidação de paleta e comparação com rótulo; ambas corrigidas e revistas.
+- Spec: corrigidos aviso de permissões, compartilhamento de grade, atenção independente do foco, remoção de worktree, recuperação da criação, invalidação no alcance da worktree e modificadores do teclado. Reanálise confirmou os sete pontos, inclusive recuperação do texto na recarga e preservação da navegação.
+- 26784564d4: o Git para Windows enumerou uma junção externa no cenário de subpasta. A listagem e o diff agora protegem o caminho e a contagem lê pelo mesmo mecanismo do explorador. O cenário automatizado cria uma junção e confere que o arquivo externo não aparece.
+
+### Evidências no Windows
+
+- Compilação de depuração e de distribuição com Cargo, incluindo verificação Svelte/TypeScript e Vite. Cenário verifyPhoenixWeb com binário real em perfil descartável nas duas builds. Cópia release fora do checkout, sem Node no PATH do Phoenix, usada para ativar a interface e operar PowerShell. Não equivale a instalar o pacote em outra máquina.
+- Chromium em desktop e emulação 390 × 844 e 844 × 390. Recusa, autorização, revogação ao vivo, desafio reutilizado rejeitado, oito caminhos inválidos ou ausentes recusados, origem indevida e cabeçalho Funnel rejeitados. Cache do service worker sem respostas de API. Início automático ligado e desligado, porta 3001 até 3003 e liberação na parada.
+- Dois clientes no mesmo painel, presença e mesma saída; dois projetos com diretórios do PowerShell distintos. Shift+Tab e Ctrl+Tab conferidos por Console.ReadKey, Ctrl+C interrompeu o processo de teste. Resposta HTTP da criação descartada após sucesso; recarga antes da confirmação recuperou a aba única e o texto preparado sem execução automática.
+- Agente ACP local: recusa de pergunta, reserva cancelada, segunda reserva mantida na recarga e entregue uma única vez; duas mensagens no transporte, depois interrupção e retorno a disponível. Arquivo de texto, binário, prévia, imagem, Git de subpasta com alteração preparada e outra local no mesmo arquivo e alerta ao mudar arquivo fora da subpasta.
+- Amostras pontuais de memória privada do processo release antes e depois de ativar sem cliente oscilaram entre −0,6 e +1,2 MiB de diferença. Não estabelecem um limite nem comparam com build anterior. Sem medição de CPU ou banda em carga.
+
+### Próxima etapa
+
+Continuar a validação em uma tailnet de teste com Serve e HTTPS autorizados pelo administrador, Android e iOS físicos, e completar a matriz indicada nos tickets. Nenhum consentimento administrativo concedido, instalação em loja, publicação remota, push, PR ou deploy.

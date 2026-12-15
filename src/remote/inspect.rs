@@ -127,6 +127,19 @@ fn side(change: &Change) -> &'static str {
         Side::Commit { .. } => "Commit",
     }
 }
+// Listing needs no read lock: busy files, deletions and submodules are changes too.
+fn through_link(root: &Path, c: &Change) -> bool {
+    if !matches!(c.side, Side::Worktree) {
+        return false;
+    }
+    let mut path = root.to_owned();
+    Path::new(&c.path).iter().any(|part| {
+        path.push(part);
+        path.symlink_metadata()
+            .is_ok_and(|meta| files::kind(&meta) == Kind::Link)
+    })
+}
+
 // Git for Windows may enumerate untracked files through a junction. Keep the
 // actual worktree path pinned while Git reads it, not just during discovery.
 fn pin_change(root: &Path, c: &Change) -> io::Result<Vec<File>> {
@@ -143,9 +156,9 @@ fn pin_change(root: &Path, c: &Change) -> io::Result<Vec<File>> {
         let file = relative::open(
             guards.last().unwrap(),
             path.file_name().ok_or(io::ErrorKind::InvalidInput)?,
-            relative::Mode::LockedRead,
+            relative::Mode::Anchor,
         )?;
-        if files::kind(&file.metadata()?) != Kind::File {
+        if !matches!(files::kind(&file.metadata()?), Kind::File | Kind::Folder) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         guards.push(file);
@@ -191,7 +204,16 @@ fn git(folder: &Path, data: &Value) -> Result<Value> {
         );
         return Ok(json!({"text":text}));
     }
-    let files=changes.into_iter().filter(|c|pin_change(&snapshot.root,c).is_ok()).map(|c|json!({"path":c.path,"previous":c.previous,"side":side(c),"code":c.code,"added":c.stat.map(|s|s.added),"deleted":c.stat.map(|s|s.deleted)})).collect::<Vec<_>>();
+    let files = changes
+        .into_iter()
+        .filter(|c| !through_link(&snapshot.root, c))
+        .map(|c| {
+            json!({
+                "path":c.path,"previous":c.previous,"side":side(c),"code":c.code,
+                "added":c.stat.map(|s|s.added),"deleted":c.stat.map(|s|s.deleted)
+            })
+        })
+        .collect::<Vec<_>>();
     let commits = snapshot
         .history
         .iter()

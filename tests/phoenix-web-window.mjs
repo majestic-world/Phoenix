@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -107,12 +107,17 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     assert.ok(!(await tab.text()).includes('junction'));
     await click('leitura.txt');
     await see('versão salva');
-    await click('Git');
-    await see('Worktree inteira');
-    await see('leitura.txt');
-    assert.ok(!(await tab.text()).includes('outside.txt'));
-    await click('leitura.txt');
-    await see('+versão salva');
+    const writer = await open(join(project, 'leitura.txt'), 'r+');
+    try {
+      await click('Git');
+      await see('Worktree inteira');
+      await see('leitura.txt');
+      assert.ok(!(await tab.text()).includes('outside.txt'));
+      await click('leitura.txt');
+      await see('+versão salva');
+    } finally {
+      await writer.close();
+    }
     await desktop('Revogar');
     await see('Solicitar acesso');
     assert.ok(!(await tab.text()).includes('versão salva'));
