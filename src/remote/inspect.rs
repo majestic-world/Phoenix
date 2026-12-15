@@ -1,4 +1,5 @@
 use super::Hub;
+use crate::files::relative;
 use crate::{
     document,
     files::{self, Kind},
@@ -12,6 +13,7 @@ use std::sync::{
     Arc, Mutex,
     atomic::{AtomicU64, Ordering},
 };
+use std::{fs::File, io};
 
 // Only retain a listing while an inspector is open. Files and patches are never cached.
 pub(super) struct Subscription {
@@ -125,6 +127,31 @@ fn side(change: &Change) -> &'static str {
         Side::Commit { .. } => "Commit",
     }
 }
+// Git for Windows may enumerate untracked files through a junction. Keep the
+// actual worktree path pinned while Git reads it, not just during discovery.
+fn pin_change(root: &Path, c: &Change) -> io::Result<Vec<File>> {
+    if !matches!(c.side, Side::Worktree) {
+        return Ok(Vec::new());
+    }
+    let path = root.join(&c.path);
+    let parent = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let mut guards = match files::guard_folders(root, parent) {
+        Err(e) if c.code == 'D' && e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        result => result?,
+    };
+    if c.code != 'D' {
+        let file = relative::open(
+            guards.last().unwrap(),
+            path.file_name().ok_or(io::ErrorKind::InvalidInput)?,
+            relative::Mode::LockedRead,
+        )?;
+        if files::kind(&file.metadata()?) != Kind::File {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        guards.push(file);
+    }
+    Ok(guards)
+}
 fn git(folder: &Path, data: &Value) -> Result<Value> {
     let selected = data["sha"].as_str();
     let history = data["history"] == true || selected.is_some();
@@ -153,6 +180,8 @@ fn git(folder: &Path, data: &Value) -> Result<Value> {
             .iter()
             .find(|c| c.path == path && data["side"] == side(c))
             .context("A comparação mudou. Atualize a lista.")?;
+        let _guards = pin_change(&snapshot.root, c)
+            .context("Caminho indisponível. Links e junções não são seguidos.")?;
         let patch =
             repository::patch(&snapshot.root, c, None)?.context("Comparação indisponível.")?;
         let text = String::from_utf8(patch.bytes)?;
@@ -162,7 +191,7 @@ fn git(folder: &Path, data: &Value) -> Result<Value> {
         );
         return Ok(json!({"text":text}));
     }
-    let files=changes.into_iter().map(|c|json!({"path":c.path,"previous":c.previous,"side":side(c),"code":c.code,"added":c.stat.map(|s|s.added),"deleted":c.stat.map(|s|s.deleted)})).collect::<Vec<_>>();
+    let files=changes.into_iter().filter(|c|pin_change(&snapshot.root,c).is_ok()).map(|c|json!({"path":c.path,"previous":c.previous,"side":side(c),"code":c.code,"added":c.stat.map(|s|s.added),"deleted":c.stat.map(|s|s.deleted)})).collect::<Vec<_>>();
     let commits = snapshot
         .history
         .iter()

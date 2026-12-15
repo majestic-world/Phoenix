@@ -14,3 +14,7 @@ Bloqueado por: 02.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-03)
+
+## Comments
+
+Implementado localmente em dccbfe226d, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. Validar também duas worktrees, troca de processo em painel dividido e foco do desktop minimizado.

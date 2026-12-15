@@ -14,3 +14,7 @@ Bloqueado por: 04, 05, 06.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-07)
+
+## Comments
+
+Implementado localmente em c5f8020f32, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. Faltam instalação física no Android e iOS, troca de rede e comparação completa de desempenho.

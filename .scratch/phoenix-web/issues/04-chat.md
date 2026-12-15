@@ -14,3 +14,7 @@ Bloqueado por: 03.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-04)
+
+## Comments
+
+Implementado localmente em 5daa840626, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. O teste integrado usa um agente ACP local; falta repetir nos demais adaptadores e na disputa por uma pergunta entre interfaces.

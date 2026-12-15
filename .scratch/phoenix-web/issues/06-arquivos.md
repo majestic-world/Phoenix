@@ -14,3 +14,7 @@ Bloqueado por: 03.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-06)
+
+## Comments
+
+Implementado localmente em be7fb21b9f, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. Falta a matriz integrada de duas worktrees, links, junções, limites de imagem e diff.

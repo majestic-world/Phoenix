@@ -14,3 +14,7 @@ Bloqueado por: 04.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-05)
+
+## Comments
+
+Implementado localmente em e01867f2a6, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. Falta completar a matriz com painéis divididos, troca de processo e cliente lento.

@@ -420,9 +420,11 @@ fn count_untracked(root: &Path, change: &Change, previous: Option<&Counted>) -> 
     let stat = (len <= LIMIT)
         .then(|| {
             let mut bytes = Vec::new();
-            std::fs::File::open(root.join(&change.path))
-                .ok()?
-                .take(LIMIT)
+            let file = crate::files::open_document(root, &root.join(&change.path)).ok()?;
+            if crate::files::kind(&file.metadata().ok()?) != crate::files::Kind::File {
+                return None;
+            }
+            file.take(LIMIT)
                 .read_to_end(&mut bytes)
                 .ok()?;
             if bytes.contains(&0) {

@@ -14,3 +14,7 @@ Bloqueado por: Nenhum.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-01)
+
+## Comments
+
+Implementado localmente em 7f14f9dc0c, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. A porta 3000 está reservada pelo Windows nesta máquina. Ainda falta exercitar 3000 livre e esgotamento.

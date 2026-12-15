@@ -14,3 +14,7 @@ Bloqueado por: 01.
 ## Evidências de implementação
 
 [Registro de execução](../execution.md#etapa-02)
+
+## Comments
+
+Implementado localmente em 9cc7ab042b, com integração em c5f8020f32 e revisões 922ad85bef e b022713713. Aceite integrado em aberto. A rede de teste precisa permitir Serve e HTTPS para validar endereço privado, QR Code e convivência entre publicações.

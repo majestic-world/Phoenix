@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { setTimeout as pause } from 'node:timers/promises';
@@ -38,10 +38,17 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     }),
   );
   const env = gitEnvironment(root);
+  const git = execFileSync('where.exe', ['git.exe'], { encoding: 'utf8' }).split(/\r?\n/)[0];
+  execFileSync(git, ['init', '-q', '-b', 'main'], { cwd: project, env });
+  const outside = join(root, 'elsewhere');
+  await mkdir(outside);
+  await writeFile(join(outside, 'outside.txt'), 'outside the selected project');
+  await symlink(outside, join(project, 'junction'), 'junction');
   for (const key of Object.keys(env)) if (/^(path|programfiles)$/i.test(key)) delete env[key];
   Object.assign(env, {
     PHOENIX_WEB_LOCAL_ONLY: '1',
     PATH: [
+      dirname(git),
       dirname(execFileSync('node', ['-p', 'process.execPath'], { encoding: 'utf8' }).trim()),
       join(process.env.SystemRoot, 'System32'),
       join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0'),
@@ -96,8 +103,16 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await see('Resposta do agente local');
     assert.equal((await tab.text()).split('Revisar a entrada').length, 2);
     await click('Arquivos');
+    await see('leitura.txt');
+    assert.ok(!(await tab.text()).includes('junction'));
     await click('leitura.txt');
     await see('versão salva');
+    await click('Git');
+    await see('Worktree inteira');
+    await see('leitura.txt');
+    assert.ok(!(await tab.text()).includes('outside.txt'));
+    await click('leitura.txt');
+    await see('+versão salva');
     await desktop('Revogar');
     await see('Solicitar acesso');
     assert.ok(!(await tab.text()).includes('versão salva'));
@@ -112,6 +127,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     });
     return {
       authorization: true,
+      git: true,
       chat: true,
       reconnection: true,
       file: true,
