@@ -159,6 +159,14 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await tab.click('button[aria-label="Mencionar arquivo"]');
     await see('Entrada: "/rev@"');
     await tab.click('button[title="Voltar ao rascunho"]');
+    await click('Tab');
+    await see('Entrada: "/rev@\\t"');
+    assert.equal(await tab.value(command), '');
+    await tab.click('.dock .compose .primary');
+    await see('Entrada: "/rev@\\t\\r"');
+    await tab.fill(command, 'outro');
+    await tab.click('.dock .compose .primary');
+    await see('Entrada: "/rev@\\t\\routro\\r"');
     await click('Oh My Pi');
     await tab.waitFor(chat);
     assert.equal(await tab.value(chat), prompt);

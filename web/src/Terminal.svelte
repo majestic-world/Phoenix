@@ -338,7 +338,6 @@
         oncompositionend={(e) => typeDirect(e.currentTarget)}
         onpaste={paste}
       ></textarea>
-      <button class="primary" onmousedown={(e) => e.preventDefault()} onclick={() => press('Enter')}>Enter</button>
     {:else}
       <PromptInput
         {call}
@@ -352,15 +351,19 @@
           }
         }}
       />
-      <button
-        class="primary"
-        disabled={!online || !draft || !!pending}
-        onclick={() => {
-          if (draft && (!/[\n\r]/.test(draft) || confirm('Enviar várias linhas ao terminal?')))
-            input(draft, true, true);
-        }}><Icon name="send" size={15} />Enviar</button
-      >
     {/if}
+    <button
+      class="primary"
+      disabled={!online || !!pending}
+      onmousedown={(e) => e.preventDefault()}
+      onclick={() => {
+        if (live || !draft) press('Enter', live && ctrl, live && alt);
+        else if (!/[\n\r]/.test(draft) || confirm('Enviar várias linhas ao terminal?'))
+          input(draft, true, true);
+      }}
+    >
+      {#if live || !draft}Enter{:else}<Icon name="send" size={15} />Enviar{/if}
+    </button>
   </div>
 </div>
 

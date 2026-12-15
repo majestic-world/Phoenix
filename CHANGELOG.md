@@ -3,6 +3,7 @@
 ## 0.18
 
 ### Phoenix Web
+- Com o campo de comando vazio, o botão **Enter** confirma o texto que já está no terminal, inclusive sugestões aceitas com **Tab**. Com um rascunho, o botão continua como **Enviar**.
 - No chat, digite `/` para escolher comandos e skills do agente ou `@` para mencionar arquivos do projeto. O campo de comando do terminal também completa caminhos com `@`.
 - No terminal, os atalhos `/` e `@` ativam a digitação direta para usar as sugestões do próprio programa. Toque em **Direto** para voltar ao rascunho.
 - No iPhone, o app instalado usa a barra de status padrão do iOS e aproxima a marca e o estado da conexão do topo.
