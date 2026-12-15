@@ -1,5 +1,6 @@
 use crate::{
     Phoenix, Session, Size,
+    attention::Attention,
     browser::Browser,
     chat::process::Job,
     chat_view::ChatView,
@@ -24,7 +25,8 @@ pub(crate) enum Content {
     Chat {
         tool: &'static str,
         view: Entity<ChatView>,
-        _closed: Subscription,
+        unread: Option<Attention>,
+        _lifecycle: Subscription,
         _access: Subscription,
         _limits: Subscription,
     },
@@ -512,6 +514,7 @@ impl Phoenix {
             w.focus(if self.session().is_some() { &self.focus } else { &self.workspace_focus }, cx);
         }
         self.sync_terminal_focus(w, cx);
+        self.acknowledge_visible_attention(w, cx);
         cx.notify();
     }
     pub(crate) fn close_tab(&mut self, id: u64, w: &mut Window, cx: &mut Context<Self>) {

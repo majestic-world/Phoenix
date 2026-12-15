@@ -1,4 +1,11 @@
-use crate::{Phoenix, TOOLS, modal::confirm, search::{self, PlaceKind}, theme::*, worktrees::ProjectListing};
+use crate::{
+    Phoenix, TOOLS,
+    chrome::{attention_badge, attention_summary},
+    modal::confirm,
+    search::{self, PlaceKind},
+    theme::*,
+    worktrees::ProjectListing,
+};
 use anyhow::{Context as _, Result};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
@@ -670,11 +677,26 @@ fn hex_color(color: Hsla) -> u32 {
     byte(c.r) << 16 | byte(c.g) << 8 | byte(c.b)
 }
 
-fn described(path: &str, sessions: usize) -> String {
-    match sessions {
-        0 => path.to_owned(),
-        1 => format!("{path}\n1 sessão em execução"),
-        n => format!("{path}\n{n} sessões em execução"),
+#[derive(Clone, Copy, Default)]
+struct SessionCounts {
+    running: usize,
+    attention: usize,
+}
+
+type SessionsByFolder<'a> = HashMap<&'a Path, SessionCounts>;
+
+impl SessionCounts {
+    fn describe(self, path: &str) -> String {
+        let mut description = match self.running {
+            0 => path.to_owned(),
+            1 => format!("{path}\n1 sessão em execução"),
+            n => format!("{path}\n{n} sessões em execução"),
+        };
+        if self.attention > 0 {
+            description.push('\n');
+            description.push_str(&attention_summary(self.attention));
+        }
+        description
     }
 }
 
@@ -963,6 +985,11 @@ impl Phoenix {
     }
 
     fn select_folder(&mut self, folder: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
+        self.switch_folder(folder, w, cx);
+        self.activate_tab(self.active, w, cx);
+    }
+
+    pub(crate) fn switch_folder(&mut self, folder: PathBuf, w: &mut Window, cx: &mut Context<Self>) {
         self.restoring_worktree = false;
         if folder != self.directory {
             crate::modal::cancel(w, cx);
@@ -982,7 +1009,6 @@ impl Phoenix {
             self.prefs.current = Some(self.directory.clone());
             self.limits_workspace_changed(w, cx);
         }
-        self.activate_tab(self.active, w, cx);
     }
     pub fn may_exit(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((detail, sessions)) = self.exit_warning(cx) else {
@@ -1160,9 +1186,12 @@ impl Phoenix {
                     .child("Adicionar projeto"),
             );
         }
-        let mut running: HashMap<&Path, usize> = HashMap::new();
+        let mut sessions = SessionsByFolder::new();
         for (dir, ..) in self.live_sessions(cx) {
-            *running.entry(dir).or_default() += 1;
+            sessions.entry(dir).or_default().running += 1;
+        }
+        for (dir, ..) in self.attention_items(cx) {
+            sessions.entry(dir).or_default().attention += 1;
         }
         let mut shown = 0;
         for (k, name) in self.prefs.workspaces.iter().enumerate() {
@@ -1173,12 +1202,12 @@ impl Phoenix {
                 continue;
             }
             shown += 1;
-            projects = projects.child(self.workspace_group(k, name, &running, cx));
+            projects = projects.child(self.workspace_group(k, name, &sessions, cx));
         }
         for (i, root) in self.prefs.folders.iter().enumerate() {
             if self.prefs.workspace_of(root).is_none() && self.listed_in_rail(root) {
                 shown += 1;
-                projects = projects.child(self.project_group(i, root, &running, cx));
+                projects = projects.child(self.project_group(i, root, &sessions, cx));
             }
         }
         if only && shown == 0 && !self.prefs.folders.is_empty() {
@@ -1217,7 +1246,7 @@ impl Phoenix {
                     None,
                     Place::Folder,
                     palette().accent,
-                    &running,
+                    &sessions,
                     cx,
                 )
                 .context_menu({
@@ -1321,7 +1350,7 @@ impl Phoenix {
         &self,
         i: usize,
         root: &Path,
-        running: &HashMap<&Path, usize>,
+        sessions: &SessionsByFolder<'_>,
         cx: &Context<Self>,
     ) -> Div {
         let name = self.prefs.project_name(root);
@@ -1330,12 +1359,14 @@ impl Phoenix {
         let open = !self.collapsed_projects.contains(root);
         let trees = self.known_trees(root);
         let tint = self.project_color(root);
-        // The project holds the open folder, and how many sessions run in its folders.
-        let (mut active, mut live) = (false, 0);
+        let (mut active, mut live, mut pending) = (false, 0, 0);
         for (path, _) in project_places(root, trees) {
             active |= path == self.directory;
-            live += running.get(path).copied().unwrap_or(0);
+            let counts = sessions.get(path).copied().unwrap_or_default();
+            live += counts.running;
+            pending += counts.attention;
         }
+        let attention = (pending > 0).then(|| attention_summary(pending));
         let id = format!("project-{i}");
         let toggle = root.to_path_buf();
         let header = button(id.clone(), format!("Projeto: {name}"), wash(palette().text, 0.06))
@@ -1387,13 +1418,20 @@ impl Phoenix {
             .when(favorite, |r| {
                 r.child(svg().path("icons/star.svg").size(px(11.)).flex_none().text_color(rgb(palette().git_modified)))
             })
+            .when_some(attention.clone(), |r, summary| r.aria_description(summary))
             // A renamed project no longer shows its folder; the tooltip does.
-            .when(renamed, |r| {
-                let folder: SharedString = format!("Pasta: {}", root.display()).into();
-                r.tooltip(move |w, cx| Tooltip::new(folder.clone()).build(w, cx))
-            })
-            // Collapsed rows hide their sessions, so the header carries the total.
+            .when_some(if renamed {
+                let path = root.display();
+                Some(match attention {
+                    Some(summary) => format!("Pasta: {path}\n{summary}").into(),
+                    None => format!("Pasta: {path}").into(),
+                })
+            } else {
+                attention
+            }, |r, tip| r.tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)))
+            // Collapsed rows hide their live sessions, so the header carries that total.
             .when(!open && live > 0, |r| r.child(live_count(live)))
+            .when(pending > 0, |r| r.child(attention_badge(pending.to_string())))
             .when(trees.is_some(), |r| {
                 let project = root.to_path_buf();
                 r.child(
@@ -1584,7 +1622,7 @@ impl Phoenix {
                 tree.map(|t| t.branch.clone().unwrap_or_else(|| "HEAD destacado".into())),
                 place,
                 tint,
-                running,
+                sessions,
                 cx,
             );
             if let Some(tree) = tree.filter(|t| !t.primary) {
@@ -1621,11 +1659,11 @@ impl Phoenix {
         branch: Option<String>,
         place: Place,
         tint: u32,
-        running: &HashMap<&Path, usize>,
+        sessions: &SessionsByFolder<'_>,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let selected = path == self.directory;
-        let sessions = running.get(path).copied().unwrap_or(0);
+        let counts = sessions.get(path).copied().unwrap_or_default();
         let full: SharedString = match &branch {
             Some(branch) => format!("{}\nBranch: {branch}", path.display()),
             None => path.display().to_string(),
@@ -1670,7 +1708,7 @@ impl Phoenix {
                         .bg(rgb(tint)),
                 )
             })
-            .aria_description(described(&full, sessions))
+            .aria_description(counts.describe(&full))
             .aria_selected(selected)
             .tooltip(move |w, cx| Tooltip::new(full.clone()).build(w, cx))
             .on_click(cx.listener(move |v, _, w, cx| v.choose(target.clone(), w, cx)))
@@ -1682,7 +1720,8 @@ impl Phoenix {
                     .text_color(rgb(if selected { tint } else { palette().muted })),
             )
             .child(div().flex_1().min_w_0().truncate().child(title))
-            .when(sessions > 0, |r| r.child(live_count(sessions)))
+            .when(counts.running > 0, |r| r.child(live_count(counts.running)))
+            .when(counts.attention > 0, |r| r.child(attention_badge(counts.attention.to_string())))
     }
 
     pub fn toggle_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {

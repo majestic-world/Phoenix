@@ -1,7 +1,8 @@
 //! Names in the rail: projects the user renamed and workspaces that group projects.
 //! Only the profile changes; folders on disk keep their names and places.
 use super::{
-    Entry, Preferences, button, folder_name, live_count, menu_entry, project_places, small_button, wash,
+    Entry, Preferences, SessionsByFolder, attention_badge, attention_summary, button, folder_name, live_count,
+    menu_entry, project_places, small_button, wash,
 };
 use crate::{
     Phoenix,
@@ -17,7 +18,7 @@ use gpui_kit::component::{
     tooltip::Tooltip,
 };
 use std::{
-    collections::HashMap,
+    collections::HashSet,
     path::{Path, PathBuf},
 };
 
@@ -340,7 +341,7 @@ impl Phoenix {
         &self,
         k: usize,
         name: &str,
-        running: &HashMap<&Path, usize>,
+        sessions: &SessionsByFolder<'_>,
         cx: &Context<Self>,
     ) -> Div {
         let open = !self.collapsed_workspaces.contains(name);
@@ -352,11 +353,18 @@ impl Phoenix {
             .filter(|(_, root)| self.prefs.workspace_of(root) == Some(name) && self.listed_in_rail(root))
             .collect();
         // Like a collapsed project, a collapsed workspace carries what it hides.
-        let (mut active, mut live) = (false, 0);
+        let (mut active, mut live, mut pending) = (false, 0, 0);
+        let mut pending_folders = HashSet::new();
         for (_, root) in &members {
             for (path, _) in project_places(root, self.known_trees(root)) {
                 active |= path == self.directory;
-                live += running.get(path).copied().unwrap_or(0);
+                if !open {
+                    let counts = sessions.get(path).copied().unwrap_or_default();
+                    live += counts.running;
+                    if counts.attention > 0 && pending_folders.insert(path) {
+                        pending += counts.attention;
+                    }
+                }
             }
         }
         let id = format!("workspace-{k}");
@@ -394,6 +402,9 @@ impl Phoenix {
                     .child(name.to_owned()),
             )
             .when(!open && live > 0, |r| r.child(live_count(live)))
+            .when(pending > 0, |r| r
+                .aria_description(attention_summary(pending))
+                .child(attention_badge(pending.to_string())))
             .child(
                 div()
                     .flex_none()
@@ -467,7 +478,7 @@ impl Phoenix {
             );
         }
         for (i, root) in members {
-            body = body.child(self.project_group(i, root, running, cx));
+            body = body.child(self.project_group(i, root, sessions, cx));
         }
         group.child(body)
     }

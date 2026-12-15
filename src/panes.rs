@@ -1,7 +1,7 @@
 //! A terminal tab holds one or more panes, each running its own session. Splitting a
 //! pane puts a new one beside or below it; the splits nest as a binary tree.
 
-use crate::{Phoenix, Session, Size, TOOLS, modal::confirm, surface::{TerminalScrollbar, grid_size, pane_minimum}};
+use crate::{Phoenix, Session, Size, TOOLS, attention::Attention, modal::confirm, surface::{TerminalScrollbar, grid_size, pane_minimum}};
 use gpui::{Axis, Bounds, Context, Empty, Pixels, Point, Render, ScrollHandle, Window, prelude::*, px, size};
 
 pub(super) const DIVIDER: f32 = 6.;
@@ -38,6 +38,7 @@ pub(crate) struct Pane {
     pub id: u64,
     pub tool: &'static str,
     pub session: Session,
+    pub unread: Option<Attention>,
     /// Where the grid was last laid out and the region not clipped by the layout viewport.
     pub grid: Bounds<Pixels>,
     pub visible_grid: Bounds<Pixels>,
@@ -51,6 +52,7 @@ impl Pane {
     pub fn new(id: u64, tool: &'static str, session: Session, size: Size) -> Self {
         Self {
             id, tool, session, size, grid: Bounds::default(), visible_grid: Bounds::default(),
+            unread: None,
             display_offset: 0,
             scrollbar: TerminalScrollbar::default(),
         }
@@ -59,6 +61,7 @@ impl Pane {
     /// Run a new session in this pane, as a project's run does again in its tab.
     pub fn replace(&mut self, session: Session, size: Size) {
         self.session = session;
+        self.unread = None;
         self.size = size;
         self.display_offset = 0;
         self.scrollbar = TerminalScrollbar::default();
@@ -289,6 +292,7 @@ impl Phoenix {
         }
         w.focus(&self.focus, cx);
         self.sync_terminal_focus(w, cx);
+        self.acknowledge_visible_attention(w, cx);
     }
 
     /// Confirm only for running agents. The last pane closes the tab.

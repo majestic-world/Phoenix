@@ -14,7 +14,7 @@ mod tracker;
 mod transcript;
 
 use crate::{
-    attention::{self, Attention},
+    attention::Attention,
     chat::{Action, Agent, ChatSession, Choice, Event, Kind, process::Job},
     chat_image,
     chrome::agent_logo,
@@ -41,7 +41,7 @@ use std::{
 use timeline::Timeline;
 use tracker::Tracker;
 
-pub(crate) enum ChatLifecycle { Closed, RecoverDraft }
+pub(crate) enum ChatLifecycle { Attention(Attention), Closed, RecoverDraft }
 
 /// Requests a new chat with this launch mode; never changes the current session.
 pub struct ChangeAccess(pub bool);
@@ -153,8 +153,8 @@ impl ChatView {
                     .timer(Duration::from_millis(16))
                     .await;
             }
-            let _ = this.update_in(cx, |v, w, cx| {
-                v.disconnected(w);
+            let _ = this.update_in(cx, |v, _, cx| {
+                v.disconnected(cx);
                 v.close("A conexão com o agente foi encerrada.".into(), cx)
             });
         });
@@ -200,9 +200,13 @@ impl ChatView {
         &self.session.job
     }
 
-    fn disconnected(&self, w: &Window) {
+    pub(crate) fn needs_input(&self) -> bool {
+        !self.questions.is_empty()
+    }
+
+    fn disconnected(&self, cx: &mut Context<Self>) {
         if self.live && !self.cancelling && (self.awaiting_send || self.busy || !self.ready) {
-            attention::notify(w, self.tool, Attention::Failed);
+            cx.emit(ChatLifecycle::Attention(Attention::Failed));
         }
     }
 
@@ -250,7 +254,7 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) {
         let mut events = events.peekable();
-        let had_questions = !self.questions.is_empty();
+        let had_questions = self.needs_input();
         while let Some(event) = events.next() {
             match event {
                 Event::Plan(plan) => {
@@ -341,8 +345,8 @@ impl ChatView {
                 Event::EndThought(key) => self.timeline.end_thought(&key),
                 // Only the adapter knows if cancellation preceded completion on the wire.
                 Event::FinalAnswer(key) => self.timeline.mark_final_answer(&key),
-                Event::TurnFinished => attention::notify(w, self.tool, Attention::Finished),
-                Event::TurnFailed => attention::notify(w, self.tool, Attention::Failed),
+                Event::TurnFinished => cx.emit(ChatLifecycle::Attention(Attention::Finished)),
+                Event::TurnFailed => cx.emit(ChatLifecycle::Attention(Attention::Failed)),
                 Event::ImageSupport(supported) => self.image_support = Some(supported),
                 Event::Commands(commands) => self.completion.set_commands(commands),
                 Event::ContextUsage { used, total } => self.context_meter.update(used, total),
@@ -360,7 +364,7 @@ impl ChatView {
                 }
                 Event::SendRejected | Event::SendCancelled => {
                     if matches!(event, Event::SendRejected) && self.awaiting_send && !self.cancelling {
-                        attention::notify(w, self.tool, Attention::Failed);
+                        cx.emit(ChatLifecycle::Attention(Attention::Failed));
                     }
                     self.awaiting_send = false;
                     if !self.busy { self.cancelling = false; }
@@ -420,7 +424,7 @@ impl ChatView {
                 }
                 Event::DismissAsk(id) => self.questions.retain(|q| q.id != id),
                 Event::Closed(reason) => {
-                    self.disconnected(w);
+                    self.disconnected(cx);
                     self.close(reason, cx);
                     return;
                 }
@@ -428,8 +432,8 @@ impl ChatView {
         }
         // Notify once when a batch leaves the user newly blocked, not when it
         // refreshes an existing question or withdraws one before display.
-        if !had_questions && !self.questions.is_empty() && !self.cancelling {
-            attention::notify(w, self.tool, Attention::Input);
+        if !had_questions && self.needs_input() && !self.cancelling {
+            cx.emit(ChatLifecycle::Attention(Attention::Input));
         }
     }
 

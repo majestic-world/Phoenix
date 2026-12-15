@@ -2,6 +2,9 @@
 
 ## 0.17
 
+### Agentes
+- O sino do cabeçalho reúne as sessões que pedem atenção, mesmo em outros projetos. Abas, projetos e worktrees também ganham um destaque âmbar. Clique em uma sessão da lista ou na notificação do Windows para voltar à origem.
+
 ### Arquivos
 - O visualizador ajusta imagens à largura da aba sem distorção e permite rolar até a parte inferior quando elas não cabem na altura disponível.
 - Na árvore de arquivos, **Ctrl+clique** seleciona itens separados e **Shift+clique** seleciona um intervalo. Com vários itens selecionados, a única ação disponível no menu é **Mover para a Lixeira**, que pede confirmação. A tecla **Delete** abre a mesma confirmação.

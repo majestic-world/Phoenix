@@ -1,5 +1,6 @@
 use crate::{
     InspectorMode, Phoenix, TOOLS,
+    attention::Source,
     explorer::Explorer,
     panes::DividerGhost,
     review::Review,
@@ -17,6 +18,7 @@ use gpui_kit::component::{
 };
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::sync::Arc;
 
 /// Official marks, in TOOLS order.
@@ -94,6 +96,46 @@ fn icon(path: &'static str, color: u32, dimension: f32) -> Svg {
         .text_color(rgb(color))
 }
 
+const ATTENTION_ICON: &str = "icons/bell.svg";
+
+fn attention_pill() -> Div {
+    let p = palette();
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .h(px(18.))
+        .px(px(5.))
+        .rounded(px(5.))
+        .border_1()
+        .border_color(rgb(p.warning_border))
+        .bg(rgb(p.warning_fill))
+        .text_size(px(11.))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(p.warning))
+        .child(icon(ATTENTION_ICON, p.warning, 11.))
+}
+
+pub(crate) fn attention_badge(label: impl Into<SharedString>) -> Div {
+    attention_pill().child(label.into())
+}
+
+pub(crate) fn attention_summary(count: usize) -> SharedString {
+    match count {
+        0 => "Nenhuma sessão solicita atenção.".into(),
+        1 => "1 sessão solicita atenção".into(),
+        n => format!("{n} sessões solicitam atenção").into(),
+    }
+}
+
+fn attention_source(source: Source) -> (&'static str, u64) {
+    match source {
+        Source::Chat(id) => ("Chat", id),
+        Source::Terminal(id) => ("Terminal", id),
+    }
+}
+
 pub(crate) const HEADER_BUTTON_HEIGHT: f32 = 28.;
 
 /// The frame every header tool button shares: a compact square that lights up on hover.
@@ -164,7 +206,7 @@ fn workspace_tab(
 ) -> impl IntoElement {
     let id = tab.id;
     let display_id = tab.as_terminal().map_or(id, |terminal| terminal.primary().id);
-    let (title, label, tip, glyph, terminal, exited) = match &tab.content {
+    let (title, label, mut tip, glyph, terminal, exited) = match &tab.content {
         Content::Browser(tab) => {
             let title = tab.0.as_ref().map_or_else(|_| "Navegador".into(), |browser| browser.title());
             let label = format!("Navegador: {title}");
@@ -219,6 +261,12 @@ fn workspace_tab(
             )
         }
     };
+    let mut pending = 0;
+    for (source, _, reason) in tab.attention(cx) {
+        let (kind, id) = attention_source(source);
+        let _ = write!(tip, "\n{kind} #{id}: {}", reason.label());
+        pending += 1;
+    }
     let tip: SharedString = tip.into();
     let unsaved = matches!(&tab.content, Content::File { view, .. } if view.read(cx).dirty());
     let tab_radius = px(4.);
@@ -272,7 +320,9 @@ fn workspace_tab(
                             .text_color(rgb(palette().faint))
                             .child(format!("#{display_id}")),
                     )
-                }),
+                })
+                .when(pending == 1, |d| d.child(attention_pill()))
+                .when(pending > 1, |d| d.child(attention_badge(pending.to_string()))),
         )
         .child(
             div()
@@ -335,6 +385,73 @@ fn workspace_tab(
 }
 
 impl Phoenix {
+
+    fn attention_menu(&self, open: Entity<bool>, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let count = self.attention_items(cx).count();
+        let summary = attention_summary(count);
+        let owner = cx.weak_entity();
+        Button::new("attention-menu")
+            .ghost()
+            .with_size(px(HEADER_BUTTON_HEIGHT))
+            .h(px(HEADER_BUTTON_HEIGHT))
+            .min_w(px(HEADER_BUTTON_HEIGHT))
+            .rounded(px(3.))
+            .accessibility_id("attention-menu")
+            .accessibility_label(format!("Notificações: {summary}"))
+            .tooltip(summary)
+            .cursor_pointer()
+            .when(count == 0, |button| button.child(icon(ATTENTION_ICON, palette().faint, 15.)))
+            .when(count != 0, |button| button.child(attention_badge(count.to_string())))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+                let mut menu = menu.accessibility_label("Notificações")
+                    .label("Notificações")
+                    .min_w(px(330.))
+                    .max_w(px(390.))
+                    .max_h(px(320.))
+                    .scrollable(true);
+                let Some(entity) = owner.upgrade() else { return menu };
+                let phoenix = entity.read(cx);
+                let mut pending = phoenix.attention_items(cx).peekable();
+                if pending.peek().is_none() {
+                    return menu.label(attention_summary(0));
+                }
+                menu = menu.separator();
+                for (folder, source, tool, reason) in pending {
+                    let (kind, id) = attention_source(source);
+                    let title: SharedString = format!("{tool} · {kind} #{id}").into();
+                    let project = phoenix.prefs.project_name(&phoenix.project_of(folder));
+                    let context: SharedString = format!("Projeto: {project}").into();
+                    let path: SharedString = folder.display().to_string().into();
+                    let reason = reason.label();
+                    let accessible = format!("{title}: {reason}. {context}. {path}");
+                    let owner = owner.clone();
+                    menu = menu.item(PopupMenuItem::element(move |_, _| {
+                        div().flex().flex_col().min_w_0().max_w(px(358.)).gap(px(2.)).py(px(5.))
+                            .child(div().flex().items_center().gap(px(8.))
+                                .child(div().flex_1().min_w_0().truncate()
+                                    .text_size(px(13.)).font_weight(FontWeight::MEDIUM).child(title.clone()))
+                                .child(attention_badge(reason)))
+                            .child(div().truncate().text_size(px(11.)).text_color(rgb(palette().muted))
+                                .child(context.clone()))
+                            .child(div().id("attention-path").truncate()
+                                .text_size(px(11.)).text_color(rgb(palette().faint))
+                                .child(path.clone()).tooltip({
+                                    let path = path.clone();
+                                    move |w, cx| Tooltip::new(path.clone()).build(w, cx)
+                                }))
+                    }).accessibility_label(accessible).on_click(move |_, w, cx| {
+                        let _ = owner.update(cx, |v, cx| v.open_attention(source, w, cx));
+                    }));
+                }
+                menu
+            })
+            .on_open_change(move |visible, _, cx| {
+                open.update(cx, |open, cx| {
+                    *open = *visible;
+                    cx.notify();
+                });
+            })
+    }
 
     fn new_tab_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let owner = cx.weak_entity();
@@ -617,6 +734,8 @@ impl Phoenix {
         let launchpad = self.launcher_open || self.tabs.is_empty();
         let session = self.session();
         let showing_terminal = !self.settings && !launchpad && session.is_some();
+        // The native browser child sits above GPUI popovers, not behind them.
+        let attention_open = w.use_keyed_state("attention-menu-open", cx, |_, _| false);
         let scroll_state = w.use_state(cx, |_, _| (ScrollHandle::new(), Cell::new(None)));
         let (scroll, revealed) = scroll_state.read(cx);
         let mut strip = div()
@@ -685,6 +804,7 @@ impl Phoenix {
                     .child(self.new_tab_menu(cx))
                     .child(self.run_button(cx))
                     .child(toolbar_divider())
+                    .child(self.attention_menu(attention_open.clone(), cx))
                     .child(tool_button("project-search", "Pesquisar no projeto (F3)", "icons/search.svg", false)
                         .aria_description("Atalho: F3")
                         .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))))
@@ -744,7 +864,8 @@ impl Phoenix {
             .overflow_hidden();
         let update_notice = self.render_update_notice(cx);
         let obscured = crate::modal::is_open(cx) || self.creator.is_some() || self.footer_popover.is_some()
-            || update_notice.is_some() || (nav && self.browser.is_some() && self.project_palette_open(cx));
+            || update_notice.is_some() || *attention_open.read(cx)
+            || (nav && self.browser.is_some() && self.project_palette_open(cx));
         if let Some(browser) = &self.browser {
             if self.settings || launchpad {
                 browser.hide();

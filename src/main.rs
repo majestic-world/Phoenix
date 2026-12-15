@@ -13,6 +13,7 @@ mod explorer;
 mod file_icons;
 mod files;
 mod frame_rate;
+mod inbox;
 mod input;
 mod installer;
 mod panes;
@@ -92,6 +93,7 @@ struct Phoenix {
     prefs: workspace::Profile,
     tabs: Vec<tabs::Tab>,
     parked: BTreeMap<PathBuf, tabs::ProjectTabs>,
+    attention_clicks: async_channel::Sender<attention::Source>,
     active: u64,
     next: u64,
     /// The preferences page replaces the center panel's content while open.
@@ -201,9 +203,13 @@ impl Phoenix {
             );
             match opened {
                 Ok(session) => {
+                    let id = self.next + 1;
                     let view = cx.new(|cx| chat_view::ChatView::new(name, session, w, cx));
-                    let closed = cx.subscribe_in(&view, w, move |v, source, event: &chat_view::ChatLifecycle, w, cx| {
+                    let lifecycle = cx.subscribe_in(&view, w, move |v, source, event: &chat_view::ChatLifecycle, w, cx| {
                         match event {
+                            chat_view::ChatLifecycle::Attention(reason) => {
+                                v.signal_attention(attention::Source::Chat(id), name, *reason, w, cx);
+                            }
                             chat_view::ChatLifecycle::Closed => cx.notify(),
                             chat_view::ChatLifecycle::RecoverDraft if v.active_chat() == Some(source) => {
                                 v.launch_mode(index, true, w, cx);
@@ -223,13 +229,22 @@ impl Phoenix {
                     let limits = cx.subscribe(&view, move |v, _, event: &chat_view::LiveLimits, cx| {
                         v.limits_live(event.0, &event.1, &cwd, cx);
                     });
-                    self.next += 1;
+                    let mut needed_input = false;
+                    cx.observe(&view, move |_, view, cx| {
+                        let pending = view.read(cx).needs_input();
+                        if std::mem::replace(&mut needed_input, pending) != pending {
+                            cx.notify();
+                        }
+                    }).detach();
+                    self.next = id;
                     self.tabs.push(tabs::Tab {
-                        id: self.next,
-                        content: tabs::Content::Chat { tool: name, view, _closed: closed, _access: access, _limits: limits },
+                        id,
+                        content: tabs::Content::Chat {
+                            tool: name, view, unread: None, _lifecycle: lifecycle, _access: access, _limits: limits,
+                        },
                     });
-                    self.activate_tab(self.next, w, cx);
-                    return Some(self.next);
+                    self.activate_tab(id, w, cx);
+                    return Some(id);
                 }
                 Err(error) => self.notice = format!("{name}: {error:#}"),
             }
@@ -280,10 +295,10 @@ impl Phoenix {
                         let just_exited = !announced_exit && exit.lock().unwrap().is_some();
                         announced_exit |= just_exited;
                         let rang = bell.swap(false, std::sync::atomic::Ordering::Relaxed);
-                        if alert && (just_exited || rang) && v.find_pane(id).is_some() {
-                            // Closing a tab or pane stops its process; that is not an unattended exit.
+                        if alert && (just_exited || rang) {
+                            // signal_attention ignores a closed pane; stopping it is not an unattended exit.
                             let event = if just_exited { attention::Attention::Exited } else { attention::Attention::Bell };
-                            attention::notify(window, name, event);
+                            v.signal_attention(attention::Source::Terminal(id), name, event, window, cx);
                         }
                         if just_exited {
                             // The tab title also changes on exit.
@@ -541,6 +556,7 @@ fn main() {
                         launcher_open: false,
                         tabs: Vec::new(),
                         parked: BTreeMap::new(),
+                        attention_clicks: inbox::activation_channel(window, cx),
                         active: 0,
                         next: 0,
                         settings: false,
