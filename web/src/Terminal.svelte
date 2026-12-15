@@ -26,20 +26,22 @@
     last = 0;
   let pending = $state(''),
     receipt = 0;
-  const keys: Record<string, string> = {
-    Escape: '\x1b',
-    Tab: '\t',
-    Enter: '\r',
-    Backspace: '\x7f',
-    ArrowUp: '\x1b[A',
-    ArrowDown: '\x1b[B',
-    ArrowRight: '\x1b[C',
-    ArrowLeft: '\x1b[D',
-    Delete: '\x1b[3~',
-    Home: '\x1b[H',
-    End: '\x1b[F',
-    'Ctrl+C': '\x03',
-  };
+  const keys = new Set([
+    'Escape',
+    'Tab',
+    'Enter',
+    'Backspace',
+    'ArrowUp',
+    'ArrowDown',
+    'ArrowRight',
+    'ArrowLeft',
+    'Delete',
+    'Insert',
+    'Home',
+    'End',
+    'PageUp',
+    'PageDown',
+  ]);
   function input(text: string, paste = false, enter = false) {
     if (new TextEncoder().encode(text).length > 65536) {
       error = 'Cole até 64 KiB por vez.';
@@ -54,14 +56,18 @@
     if (offset) scroll(0);
   }
   function press(key: string, c = ctrl, a = alt, shift = false) {
-    let value = shift && key === 'Tab' ? '\x1b[Z' : (keys[key] ?? key);
-    if ((c || a || shift) && /^(Arrow(Up|Down|Left|Right)|Home|End)$/.test(key)) {
-      const modifier = 1 + Number(shift) + 2 * Number(a) + 4 * Number(c);
-      value = '\x1b[1;' + modifier + value.slice(-1);
+    if (key === 'Ctrl+C') {
+      key = 'c';
+      c = true;
       a = false;
     }
-    if (c && key.length === 1) value = String.fromCharCode(key.toUpperCase().charCodeAt(0) & 31);
-    input((a ? '\x1b' : '') + value);
+    if (key.length === 1 && !c && !a) input(key);
+    else {
+      const physical = key === ' ' ? 'space' : key.replace(/^Arrow/, '').toLowerCase();
+      if (!online || !send('input', { key: physical, ctrl: c, alt: a, shift }))
+        error = 'Sem conexão. Entrada não enviada.';
+      if (offset) scroll(0);
+    }
     ctrl = alt = false;
   }
   function keyboard(e: KeyboardEvent) {
@@ -72,7 +78,7 @@
       (e.ctrlKey && e.key === 'c' && window.getSelection()?.toString())
     )
       return;
-    if (keys[e.key] || e.key.length === 1) {
+    if (keys.has(e.key) || /^F([1-9]|1[0-9]|2[0-4])$/.test(e.key) || e.key.length === 1) {
       e.preventDefault();
       press(e.key, e.ctrlKey || ctrl, e.altKey || alt, e.shiftKey);
     }

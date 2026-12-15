@@ -27,6 +27,7 @@ struct Run {
     text: String,
 }
 struct Frame {
+    palette: Palette,
     generation: u64,
     revision: u64,
     columns: usize,
@@ -49,7 +50,19 @@ pub(super) fn input(s: &Session, data: &Value) -> Result<Value> {
     ensure!(s.running(), "Processo encerrado.");
     let text = data["text"].as_str().unwrap_or_default();
     ensure!(text.len() <= 65536, "Cole até 64 KiB por vez.");
-    let mut bytes = if data["paste"] == true {
+    let mut bytes = if let Some(key) = data["key"].as_str() {
+        let key = gpui::Keystroke {
+            key: key.to_owned(),
+            modifiers: gpui::Modifiers {
+                control: data["ctrl"] == true,
+                alt: data["alt"] == true,
+                shift: data["shift"] == true,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        crate::keys::encode(&key, false).ok_or_else(|| anyhow::anyhow!("Tecla não reconhecida."))?
+    } else if data["paste"] == true {
         terminal_bytes(
             text,
             s.grid
@@ -88,6 +101,7 @@ impl Source {
         let requested = data["offset"].as_u64().unwrap_or(0) as usize;
         if last.as_ref().is_none_or(|f| {
             f.generation != self.generation
+                || f.palette != self.palette
                 || f.revision != revision
                 || f.offset != requested.min(f.history)
         }) {
@@ -161,6 +175,7 @@ impl Source {
         }
         Frame {
             generation: self.generation,
+            palette: self.palette.clone(),
             revision,
             columns: cols,
             offset,

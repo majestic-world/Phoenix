@@ -5,6 +5,25 @@ use gpui::{App, Context};
 use serde_json::{Value, json};
 use std::sync::{Arc, Weak};
 
+#[derive(Default, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+enum DeliveryState {
+    #[default]
+    #[serde(rename = "")]
+    Idle,
+    #[serde(rename = "Aceito")]
+    Accepted,
+    #[serde(rename = "Envio solicitado")]
+    Requested,
+    #[serde(rename = "Aguardando envio")]
+    Waiting,
+    #[serde(rename = "Envio recusado")]
+    Rejected,
+    #[serde(rename = "Envio sem confirmação")]
+    Unknown,
+    #[serde(rename = "Reserva cancelada")]
+    Cancelled,
+}
+
 struct Draft {
     text: String,
     device: String,
@@ -16,30 +35,30 @@ pub(super) struct Delivery {
     queued: Option<Draft>,
     pending: Option<Draft>,
     pub finished: bool,
-    status: &'static str,
+    status: DeliveryState,
     operation: String,
 }
 impl Delivery {
     pub fn clear_queue(&mut self) {
         if self.queued.take().is_some() {
-            self.status = "Reserva cancelada"
+            self.status = DeliveryState::Cancelled
         }
         self.finished = false;
     }
     pub fn closed(&mut self) {
         self.clear_queue();
         if self.pending.take().is_some() {
-            self.status = "Envio sem confirmação"
+            self.status = DeliveryState::Unknown
         }
     }
     pub fn accept(&mut self) -> Option<String> {
         let draft = self.pending.take()?;
-        self.status = "Aceito";
+        self.status = DeliveryState::Accepted;
         Some(draft.text)
     }
     pub fn rejected(&mut self) {
         if self.pending.take().is_some() {
-            self.status = "Envio recusado"
+            self.status = DeliveryState::Rejected
         }
     }
 }
@@ -83,9 +102,9 @@ impl ChatView {
         {
             self.awaiting_send = true;
             self.web.pending = Some(draft);
-            self.web.status = "Envio solicitado";
+            self.web.status = DeliveryState::Requested;
         } else {
-            self.web.status = "Envio recusado"
+            self.web.status = DeliveryState::Rejected
         }
         cx.notify();
     }
@@ -108,7 +127,7 @@ impl ChatView {
             "send":can_send.then_some(if self.busy{"queue"}else{"send"}),
             "interrupt":self.live&&!self.cancelling&&(self.busy||self.awaiting_send),
             "delivery":self.web.status,"operation":self.web.operation,
-            "accepted":self.web.status=="Aceito",
+            "accepted":self.web.status==DeliveryState::Accepted,
             "queued":self.web.queued.as_ref().map(|q|q.text.as_str())
         })
     }
@@ -178,7 +197,7 @@ impl ChatView {
                     hub: Arc::downgrade(hub),
                     initial: op != "queue",
                 });
-                self.web.status = "Aguardando envio";
+                self.web.status = DeliveryState::Waiting;
                 self.advance_web(cx);
             }
             _ => bail!("Ação desconhecida."),

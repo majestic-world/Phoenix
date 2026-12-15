@@ -384,7 +384,7 @@ impl Phoenix {
                 }
                 json!({"id":tab.to_string(),"error":error})
             } else if let Content::Terminal(t) = &created.content {
-                json!({"id":format!("{}:{}",tab,t.primary().session.generation)})
+                json!({"id":format!("{}:{}",tab,t.primary().session.generation),"prepared":req.data["text"].as_str()})
             } else {
                 unreachable!()
             }
@@ -396,6 +396,26 @@ impl Phoenix {
         let mut operations = hub.operations.lock().unwrap();
         if operations.len() >= 256 {
             operations.pop_front();
+        }
+        if result["prepared"].as_str().is_some_and(|s| !s.is_empty()) {
+            // Recover an unacknowledged terminal draft only during the reconnect window.
+            let service = Arc::downgrade(&hub);
+            let pending = key.clone();
+            let delay = cx.background_executor().timer(Duration::from_secs(90));
+            cx.background_spawn(async move {
+                delay.await;
+                if let Some(hub) = service.upgrade()
+                    && let Some((_, entry)) = hub
+                        .operations
+                        .lock()
+                        .unwrap()
+                        .iter_mut()
+                        .find(|(k, _)| k == &pending)
+                {
+                    entry["prepared"] = Value::Null;
+                }
+            })
+            .detach();
         }
         operations.push_back((key, result.clone()));
         Ok(result)

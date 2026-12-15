@@ -224,6 +224,9 @@ pub async fn guard(
     next: Next,
 ) -> Result<Response, Code> {
     let headers = req.headers();
+    if headers.contains_key("tailscale-funnel-request") {
+        return Err(Code::FORBIDDEN);
+    }
     let host = headers
         .get("host")
         .and_then(|v| v.to_str().ok())

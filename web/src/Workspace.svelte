@@ -13,6 +13,7 @@
     viewers = $state(0);
   function show(name: string) {
     screen = name;
+    navigation++;
     inspector = ['Arquivos', 'Git'].includes(name) ? name : '';
   }
   let terminal = $state<Terminal>();
@@ -41,6 +42,7 @@
   let drafts = $state<Record<string, string>>({});
   type Creation = { operation: string; projectId: string; text?: string; terminal: boolean };
   let uncertain = $state<Creation>();
+  let navigation = 0;
   const pendingKey = () => 'creation:' + access.instance;
   async function create(previous?: Creation) {
     if (sending || !online) return;
@@ -51,6 +53,7 @@
     )
       return;
     sending = true;
+    const current = navigation;
     const task = previous ?? {
       operation: crypto.randomUUID(),
       projectId: project,
@@ -61,9 +64,10 @@
     if (!previous) {
       const { operation, projectId, terminal } = task;
       sessionStorage.setItem(pendingKey(), JSON.stringify({ operation, projectId, terminal }));
+      sessionStorage.setItem('last', JSON.stringify([access.instance, projectId, target]));
     }
     try {
-      const result = await request<{ id: string; error?: string }>('command', {
+      const result = await request<{ id: string; error?: string; prepared?: string }>('command', {
         instance: access.instance,
         project: task.projectId,
         op: previous ? 'result' : 'create',
@@ -72,11 +76,17 @@
           : { tool, chat, text: task.text, operation: task.operation },
       });
       sessionStorage.removeItem(pendingKey());
-      if (task.text && (task.terminal || result.error)) drafts[result.id] = task.text;
+      const prepared = task.text ?? result.prepared;
+      if (prepared && (task.terminal || result.error) && drafts[result.id] === undefined)
+        drafts[result.id] = prepared;
       error = result.error || '';
       if (initial === task.text) initial = '';
       await catalog();
-      if (previous || project === task.projectId) {
+      if (
+        current === navigation &&
+        project === task.projectId &&
+        folders[project]?.sessions.some((s) => s.id === result.id)
+      ) {
         creating = false;
         choose(task.projectId, result.id);
       }
@@ -123,7 +133,8 @@
     error = $state('');
   let socket: WebSocket | undefined;
   let details = $derived(online && !creating && (!mobile || screen === 'Sessões'));
-  function choose(p: string, id = '') {
+  function choose(p: string, id = '', manual = true) {
+    if (manual) navigation++;
     project = p;
     target = id;
     screen = 'Sessões';
@@ -140,7 +151,7 @@
       if (!Object.keys(folders).length) show('Projetos');
       if (!folders[project]) {
         const [instance, p, id] = JSON.parse(sessionStorage.getItem('last') || '[]');
-        if (instance === access.instance && folders[p]) choose(p, id);
+        if (instance === access.instance && folders[p]) choose(p, id, false);
         else {
           project = Object.keys(folders)[0] || '';
           target = '';
