@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1
+
+### Phoenix Web
+- No celular, arraste o texto do terminal para baixo para ler as linhas anteriores. Arraste no sentido contrário ou toque em **Ao vivo** para voltar ao fim, sem mover a rolagem no computador.
+
 ## 0.18
 
 ### Terminal

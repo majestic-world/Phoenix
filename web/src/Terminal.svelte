@@ -205,6 +205,39 @@
     offset = Math.max(0, Math.min(history, n));
     schedule();
   }
+  let swipe: { id: number; x: number; y: number; vertical: boolean; remainder: number } | undefined;
+  function startSwipe(e: PointerEvent) {
+    if (e.pointerType !== 'touch') return;
+    swipe = e.isPrimary && history && gridHeight
+      ? { id: e.pointerId, x: e.clientX, y: e.clientY, vertical: false, remainder: 0 }
+      : undefined;
+  }
+  function moveSwipe(e: PointerEvent) {
+    if (swipe?.id !== e.pointerId || !rows.length || !gridHeight) return;
+    const dy = e.clientY - swipe.y;
+    if (!swipe.vertical) {
+      const dx = Math.abs(e.clientX - swipe.x);
+      if (Math.max(dx, Math.abs(dy)) < 8) return;
+      if (dx >= Math.abs(dy)) {
+        swipe = undefined;
+        return;
+      }
+      swipe.vertical = true;
+    }
+    swipe.y = e.clientY;
+    // An unfitted grid can overflow the viewport. Pan within it before
+    // spending the rest of the gesture on the server's scrollback.
+    const top = viewport.scrollTop;
+    if (gridHeight > viewportHeight) viewport.scrollTop = top - dy;
+    const distance = swipe.remainder + dy - (top - viewport.scrollTop);
+    const lineHeight = gridHeight / rows.length;
+    const lines = Math.trunc(distance / lineHeight);
+    swipe.remainder = distance % lineHeight;
+    if ((lines > 0 && offset < history) || (lines < 0 && offset > 0)) scroll(offset + lines);
+  }
+  function endSwipe(e: PointerEvent) {
+    if (swipe?.id === e.pointerId) swipe = undefined;
+  }
   function schedule() {
     dirty = true;
     if (timer || waiting || !online) return;
@@ -277,6 +310,7 @@
 <div
   class="terminal"
   class:phone={phone.current}
+  class:scrollback={history > 0}
   role="textbox"
   aria-label="Terminal"
   tabindex="0"
@@ -284,6 +318,10 @@
   bind:clientHeight={viewportHeight}
   onkeydown={keyboard}
   onpaste={paste}
+  onpointerdown={startSwipe}
+  onpointermove={moveSwipe}
+  onpointerup={endSwipe}
+  onpointercancel={endSwipe}
 >
   {#if columns && rows.length}
     <div class="grid" class:fit={fit || autoFit} class:mobile={autoFit} style:--cols={columns} bind:offsetHeight={gridHeight}>
@@ -441,6 +479,9 @@
     scrollbar-gutter: stable both-edges;
     container-type: inline-size;
     overscroll-behavior: contain;
+  }
+  .terminal.scrollback {
+    touch-action: pan-x pinch-zoom;
   }
   /* Match the desktop's 15 px JetBrains Mono cells and 20 px rows. */
   .grid,
