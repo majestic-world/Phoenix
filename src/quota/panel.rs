@@ -335,7 +335,7 @@ impl LimitsPanel {
             .children(rows.iter().enumerate().map(|(i, &provider)| Self::row(quotas, i, provider, scale, clock)));
         let max_height = (w.viewport_size().height - px(72.)).min(px(574.));
         div().w_full().max_h(max_height).flex().flex_col().overflow_hidden()
-            .bg(rgb(p.panel)).text_color(rgb(p.text)).text_size(px(12.))
+            .bg(rgb(p.panel)).text_color(rgb(p.text)).text_size(px(13.))
             .child(header).child(list)
             .child(div().flex_none().border_t_1().border_color(rgb(p.line)).px(px(20.)).py(px(9.))
                 .text_color(rgb(p.muted))
@@ -364,7 +364,7 @@ impl LimitsPanel {
         let title = div().flex().items_center().gap(px(9.))
             .child(div().size(px(28.)).flex_none().flex().items_center().justify_center()
                 .rounded(px(7.)).bg(rgb(p.raised)).child(logo))
-            .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(provider.name()))
+            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(provider.name()))
             .when_some(peak, |d, phase| {
                 let (text, ink, fill) = if phase.peak {
                     ("Pico", p.warning, p.warning_fill)
@@ -372,13 +372,13 @@ impl LimitsPanel {
                     ("Fora de pico", p.git_added, blend(p.panel, p.git_added, 12))
                 };
                 d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(fill))
-                    .text_size(px(11.)).text_color(rgb(ink)).child(text))
+                    .text_size(px(12.)).text_color(rgb(ink)).child(text))
             })
             .when_some(plan, |d, plan| d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(p.accent_soft))
-                .text_size(px(11.)).text_color(rgb(p.accent)).child(plan)))
-            .when(fallback, |d| d.child(div().text_size(px(11.)).text_color(rgb(p.muted)).child("Login do OMP")))
+                .text_size(px(12.)).text_color(rgb(p.accent)).child(plan)))
+            .when(fallback, |d| d.child(div().text_size(px(12.)).text_color(rgb(p.muted)).child("Login do OMP")))
             .child(div().flex_1())
-            .when_some(status, |d, status| d.child(div().text_size(px(11.)).text_color(rgb(p.muted)).child(status)));
+            .when_some(status, |d, status| d.child(div().text_size(px(12.)).text_color(rgb(p.muted)).child(status)));
         let note = |text: String, tint: u32| div().text_color(rgb(tint)).child(text);
         let body = match state {
             State::Disabled => div(),
