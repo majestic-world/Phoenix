@@ -547,7 +547,7 @@ fn main() {
                         v.sync_terminal_focus(w, cx);
                     })
                     .detach();
-                    let quotas = quota::Quotas::new([prefs.claude_limits, prefs.codex_limits]);
+                    let quotas = quota::Quotas::new([prefs.claude_limits, prefs.codex_limits, prefs.deepseek_limits]);
                     let owner = cx.entity();
                     let workspace_rail = cx.new(|cx| workspace::WorkspacePart::new(&owner, Phoenix::workspace_bar, cx));
                     let terminal_surface = cx.new(|cx| workspace::WorkspacePart::new(&owner, |v, w, cx| v.surface(w, cx), cx));

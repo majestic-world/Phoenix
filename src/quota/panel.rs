@@ -1,6 +1,6 @@
 //! The footer's limits button, its panel and the glue that runs the scheduled queries.
-use super::{Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, local_time, renewal, wait_label};
-use crate::{Phoenix, TOOLS, chrome::agent_logo, resources::FooterPanel, theme::*};
+use super::{Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, deepseek, local_time, renewal, wait_label};
+use crate::{Phoenix, TOOLS, chrome::{agent_logo, deepseek_logo}, resources::FooterPanel, theme::*};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
 use std::{
@@ -18,6 +18,7 @@ impl Provider {
         match self {
             Self::Claude => "Claude",
             Self::Codex => "Codex",
+            Self::DeepSeek => "DeepSeek",
         }
     }
 
@@ -26,6 +27,8 @@ impl Provider {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
+            // The balance uses the login Oh My Pi keeps.
+            Self::DeepSeek => "omp",
         }
     }
 
@@ -33,6 +36,7 @@ impl Provider {
         let variables: &[&str] = match self {
             Self::Claude => &["CLAUDE_CONFIG_DIR", "PI_CODING_AGENT_DIR"],
             Self::Codex => &["CODEX_HOME"],
+            Self::DeepSeek => &["PI_CODING_AGENT_DIR"],
         };
         variables.iter().filter_map(std::env::var_os)
             .any(|value| !value.is_empty() && Path::new(&value).is_relative())
@@ -131,6 +135,7 @@ impl Phoenix {
         match provider {
             Provider::Claude => self.prefs.claude_limits = on,
             Provider::Codex => self.prefs.codex_limits = on,
+            Provider::DeepSeek => self.prefs.deepseek_limits = on,
         }
         self.quotas.set_enabled(provider, on);
         self.persist();
@@ -200,6 +205,10 @@ impl Phoenix {
             let task = match query.provider {
                 Provider::Claude => cx.background_spawn(async move {
                     let outcome = claude::query(&cwd, &query.cancelled);
+                    (query, outcome)
+                }),
+                Provider::DeepSeek => cx.background_spawn(async move {
+                    let outcome = deepseek::query(&cwd, &query.cancelled);
                     (query, outcome)
                 }),
                 Provider::Codex => {
@@ -341,9 +350,13 @@ impl LimitsPanel {
         } else {
             None
         };
+        let logo = match provider {
+            Provider::DeepSeek => deepseek_logo(16., scale),
+            _ => agent_logo(TOOLS[provider.tool()].0, 16., scale),
+        };
         let title = div().flex().items_center().gap(px(9.))
             .child(div().size(px(28.)).flex_none().flex().items_center().justify_center()
-                .rounded(px(7.)).bg(rgb(p.raised)).child(agent_logo(TOOLS[provider.tool()].0, 16., scale)))
+                .rounded(px(7.)).bg(rgb(p.raised)).child(logo))
             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(provider.name()))
             .when_some(plan, |d, plan| d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(p.accent_soft))
                 .text_size(px(11.)).text_color(rgb(p.accent)).child(plan)))
@@ -361,7 +374,7 @@ impl LimitsPanel {
                 .children(reading.windows.iter().enumerate().map(|(j, window)| window_row(provider, j, window, clock)))
                 .when_some(reading.credits, |d, credits| {
                     let label = credits.label();
-                    d.child(div().id("codex-credits").role(Role::Group).aria_label(format!("Saldo: {label}"))
+                    d.child(div().id(SharedString::from(format!("limit-{}-credits", provider.name()))).role(Role::Group).aria_label(format!("Saldo: {label}"))
                         .flex().items_center().gap(px(10.))
                         .child(div().w(px(104.)).text_color(rgb(p.muted)).child("Saldo"))
                         .child(div().font_weight(FontWeight::MEDIUM).child(label)))

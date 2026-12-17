@@ -17,6 +17,7 @@ mod tests;
 
 pub(crate) mod claude;
 pub(crate) mod codex;
+pub(crate) mod deepseek;
 mod panel;
 pub(crate) use panel::LimitsPanel;
 
@@ -29,15 +30,17 @@ const STALE: Duration = Duration::from_secs(5 * 60);
 pub(crate) enum Provider {
     Claude,
     Codex,
+    DeepSeek,
 }
 
 impl Provider {
-    pub(crate) const ALL: [Self; 2] = [Self::Claude, Self::Codex];
+    pub(crate) const ALL: [Self; 3] = [Self::Claude, Self::Codex, Self::DeepSeek];
 
     fn index(self) -> usize {
         match self {
             Self::Claude => 0,
             Self::Codex => 1,
+            Self::DeepSeek => 2,
         }
     }
 
@@ -46,7 +49,7 @@ impl Provider {
         match self {
             // The usage endpoint throttles aggressively.
             Self::Claude => Duration::from_secs(5 * 60),
-            Self::Codex => Duration::from_secs(60),
+            Self::Codex | Self::DeepSeek => Duration::from_secs(60),
         }
     }
 }
@@ -189,9 +192,25 @@ pub(crate) fn local_time(at: SystemTime) -> Option<LocalTime> {
     Some(LocalTime { day: local.wDay, month: local.wMonth, hour: local.wHour, minute: local.wMinute })
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Currency {
+    Cny,
+    Usd,
+}
+
+impl Currency {
+    fn symbol(self) -> &'static str {
+        match self {
+            Self::Cny => "¥",
+            Self::Usd => "US$",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Credits {
     Balance(f64),
+    Money { amount: f64, currency: Currency },
     Available,
     Unlimited,
 }
@@ -210,8 +229,23 @@ impl Credits {
                 let unit = if amount == "1" { "crédito" } else { "créditos" };
                 format!("{amount} {unit}")
             }
+            Self::Money { amount, currency } => money(amount, currency),
         }
     }
+}
+
+fn money(amount: f64, currency: Currency) -> String {
+    let amount = if amount.is_finite() && amount > 0. { amount } else { 0. };
+    let fixed = format!("{amount:.2}");
+    let (whole, cents) = fixed.split_once('.').unwrap_or((&fixed, "00"));
+    let mut grouped = String::with_capacity(whole.len() + whole.len() / 3);
+    for (i, digit) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i).is_multiple_of(3) {
+            grouped.push('.');
+        }
+        grouped.push(digit);
+    }
+    format!("{} {grouped},{cents}", currency.symbol())
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -241,8 +275,12 @@ impl Reading {
     }
 
     fn footer_credits(&self) -> Option<Credits> {
-        let credits = self.credits.filter(|c| *c != Credits::Balance(0.))?;
-        self.windows.iter().any(|w| w.kind == WindowKind::FiveHour && w.used >= 100.).then_some(credits)
+        let credits = self.credits?;
+        if self.windows.is_empty() {
+            return (credits != Credits::Balance(0.)).then_some(credits);
+        }
+        (credits != Credits::Balance(0.)
+            && self.windows.iter().any(|w| w.kind == WindowKind::FiveHour && w.used >= 100.)).then_some(credits)
     }
 
     /// The window closest to its cap.
@@ -361,11 +399,11 @@ impl Drop for Slot {
 /// Which provider to query when, and what each one last reported. Pure: the caller
 /// runs the queries and passes the clock in.
 pub(crate) struct Quotas {
-    slots: [Slot; 2],
+    slots: [Slot; 3],
 }
 
 impl Quotas {
-    pub(crate) fn new(enabled: [bool; 2]) -> Self {
+    pub(crate) fn new(enabled: [bool; 3]) -> Self {
         Self { slots: enabled.map(Slot::new) }
     }
 

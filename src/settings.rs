@@ -446,6 +446,8 @@ impl Phoenix {
                 "Usa o login do Claude Code (ou o do Oh My Pi, se ele vencer) e consulta api.anthropic.com a cada 15 minutos com a janela ativa."),
             (Provider::Codex, self.prefs.codex_limits,
                 "Abre o Codex CLI por alguns segundos e pergunta os limites com o login do ChatGPT."),
+            (Provider::DeepSeek, self.prefs.deepseek_limits,
+                "Usa a chave que o Oh My Pi guarda e consulta api.deepseek.com para mostrar o saldo da conta."),
         ].into_iter().enumerate() {
             let label = format!("Consultar limites do {}", provider.name());
             rows = rows.child(div().flex().items_center().gap(px(12.)).px(px(12.)).py(px(10.))

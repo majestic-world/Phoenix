@@ -50,7 +50,7 @@ impl Login {
 
 /// `configured`, else `default` inside the user profile: `CLAUDE_CONFIG_DIR` or `.claude`
 /// for Claude Code, `PI_CODING_AGENT_DIR` or `.omp\agent` for Oh My Pi.
-fn config_dir(cwd: &Path, configured: Option<OsString>, profile: Option<OsString>, default: &str) -> Option<PathBuf> {
+pub(super) fn config_dir(cwd: &Path, configured: Option<OsString>, profile: Option<OsString>, default: &str) -> Option<PathBuf> {
     match configured.filter(|dir| !dir.is_empty()) {
         Some(dir) => Some(cwd.join(dir)),
         None => profile.filter(|dir| !dir.is_empty()).map(|dir| cwd.join(dir).join(default)),
@@ -250,7 +250,7 @@ fn interpret(status: u16, retry_after: Option<&str>, body: &[u8], now: SystemTim
 }
 
 /// A `Retry-After` value: delay seconds or an HTTP date (RFC 9110).
-fn wait(value: &str, now: SystemTime) -> Option<Duration> {
+pub(super) fn wait(value: &str, now: SystemTime) -> Option<Duration> {
     if !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit()) {
         return Some(Duration::from_secs(value.parse().ok()?));
     }

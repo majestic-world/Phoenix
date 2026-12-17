@@ -29,6 +29,8 @@ const TOOL_SVGS: [&str; TOOLS.len()] = [
     include_str!("../assets/icons/omp.svg"),
     include_str!("../assets/icons/opencode.svg"),
 ];
+/// A provider mark that is not a chat tool.
+const DEEPSEEK_SVG: &str = include_str!("../assets/icons/deepseek.svg");
 /// Launcher tiles, tinted toward each mark's brand color.
 const TOOL_TILES: [u32; TOOLS.len()] = [0x1b2536, 0x2b2c33, 0x30231e, 0x272a3d, 0x242424];
 
@@ -45,18 +47,18 @@ fn inspector_split_share(height: Pixels, pointer_y: Pixels) -> Option<f32> {
 }
 
 thread_local! {
-    static TOOL_LOGOS: RefCell<HashMap<(usize, u32, Option<u32>), Arc<Image>>> = RefCell::default();
+    static TOOL_LOGOS: RefCell<HashMap<(&'static str, u32, Option<u32>), Arc<Image>>> = RefCell::default();
 }
 
 /// GPUI rasterizes an SVG image at its intrinsic size and samples it without mipmaps, so each
 /// mark is rasterized at exactly the device pixels it covers instead of being scaled down.
-fn tool_logo(index: usize, dimension: f32, scale: f32, ink: Option<(&str, u32)>) -> Img {
+fn logo_svg(source: &'static str, dimension: f32, scale: f32, ink: Option<(&str, u32)>) -> Img {
     let device = (dimension * scale).round() as u32;
     let image = TOOL_LOGOS.with_borrow_mut(|cache| {
         cache
-            .entry((index, device, ink.map(|(_, color)| color)))
+            .entry((source, device, ink.map(|(_, color)| color)))
             .or_insert_with(|| {
-                let svg = TOOL_SVGS[index].replacen(
+                let svg = source.replacen(
                     "<svg ",
                     &format!("<svg width=\"{device}\" height=\"{device}\" "),
                     1,
@@ -73,6 +75,14 @@ fn tool_logo(index: usize, dimension: f32, scale: f32, ink: Option<(&str, u32)>)
         .size(px(dimension))
         .flex_none()
         .object_fit(ObjectFit::Contain)
+}
+
+fn tool_logo(index: usize, dimension: f32, scale: f32, ink: Option<(&str, u32)>) -> Img {
+    logo_svg(TOOL_SVGS[index], dimension, scale, ink)
+}
+
+pub(crate) fn deepseek_logo(dimension: f32, scale: f32) -> Img {
+    logo_svg(DEEPSEEK_SVG, dimension, scale, None)
 }
 
 pub(crate) fn agent_logo(tool: &str, dimension: f32, scale: f32) -> Img {

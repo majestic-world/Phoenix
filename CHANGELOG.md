@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19
+
+### Limites de uso
+- O painel **Limites de uso** agora também mostra o saldo do DeepSeek, consultado com o login que o Oh My Pi guarda, com a logo do DeepSeek. O saldo aparece no rodapé e no painel, e as consultas seguem o mesmo ciclo dos demais provedores; em **Preferências → Agentes → Limites de uso** dá para desligá-las.
+
 ## 0.18.2
 
 ### Phoenix Web

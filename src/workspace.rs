@@ -117,6 +117,8 @@ pub struct Preferences {
     pub claude_limits: bool,
     /// Query the Codex plan limits with the Codex CLI login.
     pub codex_limits: bool,
+    /// Query the DeepSeek balance with the Oh My Pi login.
+    pub deepseek_limits: bool,
 }
 
 impl Default for Preferences {
@@ -149,6 +151,7 @@ impl Default for Preferences {
             terminal_history: crate::session::DEFAULT_HISTORY,
             claude_limits: true,
             codex_limits: true,
+            deepseek_limits: true,
         }
     }
 }
@@ -300,6 +303,7 @@ impl Preferences {
             terminal_history,
             claude_limits,
             codex_limits,
+            deepseek_limits,
         } = self;
         list(folders, &base.folders, &mut latest.folders);
         field(current, &base.current, &mut latest.current);
@@ -344,6 +348,7 @@ impl Preferences {
         field(terminal_history, &base.terminal_history, &mut latest.terminal_history);
         field(claude_limits, &base.claude_limits, &mut latest.claude_limits);
         field(codex_limits, &base.codex_limits, &mut latest.codex_limits);
+        field(deepseek_limits, &base.deepseek_limits, &mut latest.deepseek_limits);
     }
 }
 
@@ -1860,6 +1865,7 @@ mod tests {
         mine.agent_chat = true;
         mine.file_icon_style = crate::file_icons::Style::Classic;
         mine.codex_limits = false;
+        mine.deepseek_limits = false;
         mine.rebase(&base, &mut latest);
 
         assert_eq!(latest.full_access_agents, ["claude", "omp"].map(String::from).into());
@@ -1873,6 +1879,7 @@ mod tests {
         assert!(latest.file_icon_style == crate::file_icons::Style::Classic);
         assert!(!latest.codex_limits, "turning a provider off reaches the shared profile");
         assert!(latest.claude_limits, "profiles from before the setting keep the limits on");
+        assert!(!latest.deepseek_limits, "turning DeepSeek off reaches the shared profile");
     }
 
     #[test]
