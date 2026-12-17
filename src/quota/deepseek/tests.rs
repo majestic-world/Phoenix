@@ -88,6 +88,37 @@ fn refusals_map_to_states_and_honour_the_requested_wait() {
 }
 
 #[test]
+fn peak_hours_follow_beijing_weekday_windows_regardless_of_utc_date() {
+    let phase = |seconds: u64| {
+        let phase = peak::Phase::at(at(seconds));
+        (phase.peak, phase.changes_at.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs())
+    };
+    for (utc, expected) in [
+        // Monday 2026-12-14, Beijing 08:59 -> Monday 09:00 (01:00 UTC).
+        (1797209940, (false, 1797210000)),
+        // Beijing 09:00–12:00 is 01:00–04:00 UTC.
+        (1797210000, (true, 1797220800)),
+        (1797220799, (true, 1797220800)),
+        // Beijing 12:00–14:00 is 04:00–06:00 UTC.
+        (1797220800, (false, 1797228000)),
+        // Beijing 14:00–18:00 is 06:00–10:00 UTC.
+        (1797228000, (true, 1797242400)),
+        // Beijing 18:00 -> next weekday window at Tuesday 09:00 (01:00 UTC).
+        (1797242400, (false, 1797296400)),
+        // Thursday 10:30 UTC is Thursday 18:30 in Beijing -> Friday 01:00 UTC.
+        (1796898600, (false, 1796950800)),
+        // Friday 18:00 Beijing -> Monday 09:00 Beijing.
+        (1797588000, (false, 1797814800)),
+        // Friday 23:00 UTC is Saturday 07:00 in Beijing -> Monday 09:00 Beijing.
+        (1797634800, (false, 1797814800)),
+        // Saturday 09:00 Beijing (01:00 UTC) -> Monday 09:00 Beijing.
+        (1797642000, (false, 1797814800)),
+    ] {
+        assert_eq!(phase(utc), expected, "{utc}");
+    }
+}
+
+#[test]
 fn the_oh_my_pi_deepseek_key_is_its_usable_api_key_row_newest_first() {
     let dir = tempfile::tempdir().unwrap();
     assert!(omp(dir.path()).is_none(), "no database");

@@ -161,6 +161,18 @@ fn wait_label(left: Duration) -> TimedLabel {
     TimedLabel { text, changes_in: Some(changes_in) }
 }
 
+/// Countdown to a future boundary; unlike `renewal`, it always wakes the panel at the
+/// boundary so the state after it is rendered.
+fn remaining(at: SystemTime, now: SystemTime) -> TimedLabel {
+    let left = at.duration_since(now).unwrap_or_default();
+    let until_change = left + Duration::from_millis(1);
+    let label = wait_label(left);
+    let changes_in = label.changes_in.unwrap_or(until_change)
+        .min(until_change)
+        .max(Duration::from_millis(1));
+    TimedLabel { text: format!("em {}", label.text), changes_in: Some(changes_in) }
+}
+
 /// A wall-clock moment in the user's time zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct LocalTime {

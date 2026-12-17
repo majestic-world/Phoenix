@@ -15,6 +15,8 @@ use std::{
 use rusqlite::{Connection, OpenFlags};
 use ureq::{Agent, tls::{RootCerts, TlsConfig, TlsProvider}};
 
+pub(crate) mod peak;
+
 #[cfg(test)]
 mod tests;
 

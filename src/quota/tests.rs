@@ -385,6 +385,24 @@ fn renewal_reads_in_portuguese_with_singular_and_plural() {
 }
 
 #[test]
+fn peak_countdown_wakes_at_the_next_tick_and_at_the_transition() {
+    let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+    for (left, text) in [
+        (0, "em 1 s"),
+        (45, "em 45 s"),
+        (60, "em 1 min"),
+        (100 * 60, "em 1 h 40 min"),
+    ] {
+        let label = remaining(now + Duration::from_secs(left), now);
+        assert_eq!(label.text, text, "{left} s");
+        assert!(label.changes_in.is_some_and(|delay| !delay.is_zero()), "{left} s");
+    }
+    assert_eq!(remaining(now, now).changes_in, Some(Duration::from_millis(1)), "the boundary itself still wakes the panel");
+    assert_eq!(remaining(now + MIN, now).changes_in, Some(Duration::from_millis(1)), "an exact minute ticks once it drops");
+    assert_eq!(remaining(now - MIN, now).changes_in, Some(Duration::from_millis(1)), "a past boundary wakes at once");
+}
+
+#[test]
 fn age_and_percent_read_naturally_and_stay_in_range() {
     assert_eq!(age(Duration::from_secs(20)).text, "Atualizado agora");
     assert_eq!(age(MIN).text, "Atualizado há 1 min");

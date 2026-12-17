@@ -1,5 +1,5 @@
 //! The footer's limits button, its panel and the glue that runs the scheduled queries.
-use super::{Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, deepseek, local_time, renewal, wait_label};
+use super::{Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, deepseek, local_time, remaining, renewal, wait_label};
 use crate::{Phoenix, TOOLS, chrome::{agent_logo, deepseek_logo}, resources::FooterPanel, theme::*};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
@@ -12,6 +12,8 @@ use std::{
 
 /// How often the schedule is looked at; queries themselves are far apart.
 const TICK: Duration = Duration::from_secs(30);
+
+const PEAK_TIP: &str = "Horário de pico do DeepSeek: segunda a sexta, das 09:00 às 12:00 e das 14:00 às 18:00 no horário de Pequim (UTC+8), a referência de preço da DeepSeek. Os horários acima estão no seu relógio local. Fora de pico o preço é metade. Feriados chineses não são considerados.";
 
 impl Provider {
     pub(crate) fn name(self) -> &'static str {
@@ -89,6 +91,10 @@ impl PanelClock {
 
     fn renewal(&mut self, at: SystemTime) -> String {
         self.show(renewal(at, self.wall))
+    }
+
+    fn remaining(&mut self, at: SystemTime) -> String {
+        self.show(remaining(at, self.wall))
     }
 
     fn wait(&mut self, left: Duration) -> String {
@@ -343,6 +349,7 @@ impl LimitsPanel {
             State::Ready { reading, claude_fallback, .. } => (reading.plan.clone(), *claude_fallback),
             _ => (None, false),
         };
+        let peak = (provider == Provider::DeepSeek).then(|| deepseek::peak::Phase::at(clock.wall));
         let status = if quotas.fetching(provider) {
             Some("Atualizando…".to_owned())
         } else if let State::Ready { at, .. } = state {
@@ -358,6 +365,15 @@ impl LimitsPanel {
             .child(div().size(px(28.)).flex_none().flex().items_center().justify_center()
                 .rounded(px(7.)).bg(rgb(p.raised)).child(logo))
             .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(provider.name()))
+            .when_some(peak, |d, phase| {
+                let (text, ink, fill) = if phase.peak {
+                    ("Pico", p.warning, p.warning_fill)
+                } else {
+                    ("Fora de pico", p.git_added, blend(p.panel, p.git_added, 12))
+                };
+                d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(fill))
+                    .text_size(px(11.)).text_color(rgb(ink)).child(text))
+            })
             .when_some(plan, |d, plan| d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(p.accent_soft))
                 .text_size(px(11.)).text_color(rgb(p.accent)).child(plan)))
             .when(fallback, |d| d.child(div().text_size(px(11.)).text_color(rgb(p.muted)).child("Login do OMP")))
@@ -389,9 +405,21 @@ impl LimitsPanel {
         let retry = quotas.retry_wait(provider, clock.now).map(|wait| {
             note(format!("A pausa pedida pelo provedor termina em {}.", clock.wait(wait)), p.muted)
         });
+        let peak_line = peak.map(|phase| {
+            let countdown = clock.remaining(phase.changes_at);
+            let (lead, state) = if phase.peak { ("Pico termina", "Horário de pico") } else { ("Próximo pico", "Fora de pico") };
+            let when = local_time(phase.changes_at).map(|at| format!(" em {}", super::clock(at))).unwrap_or_default();
+            let text = format!("{lead}{when}");
+            let description = format!("{state}: {text} ({countdown})");
+            div().id("limit-deepseek-peak").role(Role::Group).aria_label(description)
+                .flex().items_center().gap(px(10.)).text_color(rgb(p.muted))
+                .child(div().flex_1().min_w_0().truncate().child(text))
+                .child(div().flex_none().child(countdown))
+                .tooltip(|w, cx| Tooltip::new(PEAK_TIP).build(w, cx))
+        });
         div().flex().flex_col().gap(px(10.)).px(px(20.)).py(px(14.))
             .when(index > 0, |d| d.border_t_1().border_color(rgb(p.line)))
-            .child(title).child(body).children(retry)
+            .child(title).child(body).children(peak_line).children(retry)
     }
 }
 
