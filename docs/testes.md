@@ -20,6 +20,14 @@ O cenário define `PHOENIX_WEB_LOCAL_ONLY=1` no processo descartável para imped
 
 Para validar uma CLI real, use a janela do Phoenix: abra um menu, digite acentos, cole várias linhas, redimensione e confira `Shift+Tab`. Consultar a versão da CLI não testa a entrada interativa no ConPTY. Não é preciso enviar um pedido ao modelo.
 
+No Windows 10 e no Windows 11, valide com o instalador de distribuição: em uma aba PowerShell, digite `echo OKx`, apague o `x` com Backspace e pressione Enter; a saída deve ser `OK`. Confira as setas e abra o Oh My Pi para testar `Shift+Tab` sem enviar um pedido ao modelo. O teste de integração abaixo prepara a mesma versão do console do instalador e verifica as teclas lidas pelo PowerShell; no Windows 11, também passa pelo console do sistema:
+
+```powershell
+node scripts/conpty.mjs target/test-conpty
+$env:PHOENIX_TEST_CONPTY_DIR = (Resolve-Path target/test-conpty).Path
+cargo test --locked conpty_keyboard_records_reach_powershell_with_modifiers -- --ignored
+```
+
 Para conferir o isolamento, altere o mesmo caminho em duas worktrees descartáveis. Prepare uma versão em uma delas, edite o arquivo de novo e faça o commit pela janela. Confira com `git show HEAD:<caminho>` e `git status` em ambas: só a versão preparada deve entrar no commit, a edição posterior deve permanecer no disco e a outra worktree deve manter seu índice e `HEAD`. Repita a troca de contexto enquanto um diff grande carrega: a resposta atrasada não deve aparecer na outra pasta.
 
 ## Limites de uso

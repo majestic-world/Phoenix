@@ -67,7 +67,7 @@ Requisitos: Make, Rustup, MSVC x64, Windows SDK e Node.js 22.12+ com npm. A prim
 make build
 ```
 
-Executável: `target\release\phoenix.exe`.
+Executável: `target\release\phoenix.exe`. No Windows 10, mantenha a pasta `conpty` ao lado do executável; o instalador e os alvos `make build`, `make dev` e `make run` preparam esse componente automaticamente.
 
 Com Node.js e Inno Setup 6, `make dist` gera o instalador local. Para conferir a release sem publicar, use `make deploy-preview` com PowerShell 7.4 ou superior. Veja [como publicar com `make deploy`](docs/atualizacoes.md#publicar-no-github).
 

@@ -2,6 +2,9 @@
 
 ## 0.19
 
+### Terminal
+- No Windows 10, Enter, Backspace, setas e atalhos voltaram a funcionar no terminal integrado, inclusive no PowerShell e no Oh My Pi. No Windows 11, o Phoenix continua usando o console do sistema.
+
 ### Limites de uso
 - O painel **Limites de uso** agora também mostra o saldo do DeepSeek, consultado com o login que o Oh My Pi guarda, com a logo do DeepSeek. O saldo aparece no rodapé e no painel, e as consultas seguem o mesmo ciclo dos demais provedores; em **Preferências → Agentes → Limites de uso** dá para desligá-las.
 

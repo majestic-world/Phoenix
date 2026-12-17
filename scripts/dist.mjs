@@ -163,10 +163,14 @@ let version = "";
 	task.succeed(notes.join(" · "));
 }
 
-// 3. Installer.
+// 3. Installer. The pinned runtime is needed when the installer targets Windows 10.
 {
 	const task = step("Gerando instalador");
 	const log = [];
+	const runtime = await run(process.execPath, ["scripts/conpty.mjs", "target/release/conpty"], {
+		onLine: (line) => line.trim() && log.push(line),
+	}).catch((error) => abort(task, error.message, log));
+	if (runtime !== 0) abort(task, "não foi possível preparar o console do Windows 10", log);
 	const code = await run(iscc, ["/Q", `/DMyAppVersion=${version}`, `/F${basename}`, "setup.iss"], {
 		onLine: (line) => line.trim() && log.push(line),
 	}).catch((error) => abort(task, `ISCC não encontrado em ${iscc} (defina ISCC=<caminho>): ${error.message}`, log));
