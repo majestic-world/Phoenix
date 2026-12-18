@@ -2,6 +2,9 @@
 
 ## 0.20
 
+### Git
+- Imagens altas no diff agora podem ser roladas até o fim sem perder a proporção. Na comparação lado a lado, **Antes** e **Depois** rolam separadamente.
+
 ### Limites de uso
 - O painel **Limites de uso** agora mostra se o DeepSeek está em horário de pico ou fora de pico, quando isso muda no seu horário local e quanto falta. O horário de pico é calculado pelo fuso de Pequim, de segunda a sexta, das 09:00 às 12:00 e das 14:00 às 18:00; fora dele o preço é metade. Feriados chineses não são considerados.
 

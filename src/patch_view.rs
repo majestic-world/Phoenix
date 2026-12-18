@@ -1,6 +1,6 @@
 mod images;
 
-use self::images::Images;
+use self::images::{ImageVersions, Images};
 use crate::{
     repository::{self, Change, Patch, Side},
     theme::palette,
@@ -280,7 +280,7 @@ impl PatchView {
             repository::patch(&root, &change, cached.as_deref().map(Vec::as_slice)).map(|patch| {
                 patch.map(|patch| {
                     let (overview, images) = if patch.files.iter().any(DiffFile::is_binary) {
-                        (Overview::default(), Images::load(&root, &change))
+                        (Overview::default(), ImageVersions::load(&root, &change))
                     } else {
                         (overview(&patch.bytes, &patch.files, split), None)
                     };

@@ -9,7 +9,7 @@ mod makefile;
 mod markdown_images;
 pub(crate) mod raster;
 mod svg;
-pub(crate) use layout::picture;
+pub(crate) use layout::scrollable_picture;
 use self::layout::{Layout, PreviewKind, SvgPreview};
 use self::format::Format;
 use crate::{
@@ -721,7 +721,7 @@ impl Document {
 
     fn preview(&self, body: &DocumentBody) -> AnyElement {
         match body {
-            DocumentBody::Image(image) => self.raster_view(image),
+            DocumentBody::Image(image) => scrollable_picture(image, self.display.clone(), &self.scroll),
             DocumentBody::Notice(note) => div()
                 .p_3()
                 .text_size(px(13.))

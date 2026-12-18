@@ -1,8 +1,8 @@
 use super::BINARY;
 use crate::{
     document::{
-        picture,
         raster::{self, Preview},
+        scrollable_picture,
     },
     repository::{self, Change, Side},
     theme::palette,
@@ -10,12 +10,18 @@ use crate::{
 use gpui::{prelude::*, *};
 use std::path::Path;
 
-pub(super) struct Images {
+pub(super) struct ImageVersions {
     before: Option<Preview>,
     after: Option<Preview>,
 }
 
-impl Images {
+pub(super) struct Images {
+    versions: ImageVersions,
+    before_scroll: ScrollHandle,
+    after_scroll: ScrollHandle,
+}
+
+impl ImageVersions {
     pub(super) fn load(root: &Path, change: &Change) -> Option<Self> {
         // An empty revision names the index (:path); only the worktree comes from disk.
         let (old, new) = match &change.side {
@@ -46,9 +52,10 @@ impl Images {
         })
     }
 
-    pub(super) fn install(self, cx: &mut Context<Self>) -> Self {
+    pub(super) fn install(self, cx: &mut Context<Images>) -> Images {
         cx.on_release(|images, cx| {
-            for preview in [images.before.take(), images.after.take()]
+            let versions = &mut images.versions;
+            for preview in [versions.before.take(), versions.after.take()]
                 .into_iter()
                 .flatten()
             {
@@ -58,7 +65,11 @@ impl Images {
             }
         })
         .detach();
-        self
+        Images {
+            versions: self,
+            before_scroll: ScrollHandle::new(),
+            after_scroll: ScrollHandle::new(),
+        }
     }
 }
 
@@ -81,15 +92,18 @@ fn load_version(root: &Path, revision: Option<&str>, path: &str) -> Option<Previ
 
 impl Render for Images {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let column = |title: &'static str, preview: &Preview| {
+        let column = |title: &'static str, preview: &Preview, scroll: &ScrollHandle| {
             div()
                 .id(title)
+                .flex()
+                .flex_col()
                 .flex_1()
                 .min_w_0()
+                .min_h_0()
                 .h_full()
                 .overflow_hidden()
                 .child(match preview {
-                    Ok(image) => picture(image, title.into(), ObjectFit::ScaleDown),
+                    Ok(image) => scrollable_picture(image, title.into(), scroll),
                     Err(message) => div()
                         .id("image-status")
                         .role(Role::Status)
@@ -107,20 +121,23 @@ impl Render for Images {
             .min_h_0()
             .min_w_0()
             .overflow_hidden()
-            .when_some(self.before.as_ref(), |row, preview| {
-                row.child(column("Antes", preview).when(self.after.is_some(), |col| {
-                    col.border_r_1().border_color(rgb(palette().line))
-                }))
+            .when_some(self.versions.before.as_ref(), |row, preview| {
+                row.child(
+                    column("Antes", preview, &self.before_scroll)
+                        .when(self.versions.after.is_some(), |col| {
+                            col.border_r_1().border_color(rgb(palette().line))
+                        }),
+                )
             })
-            .when_some(self.after.as_ref(), |row, preview| {
-                row.child(column("Depois", preview))
+            .when_some(self.versions.after.as_ref(), |row, preview| {
+                row.child(column("Depois", preview, &self.after_scroll))
             })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Images;
+    use super::ImageVersions;
     use crate::repository::{self, Side, Snapshot, patch, run};
     use image::{Rgb, RgbImage};
     use std::fs;
@@ -137,7 +154,7 @@ mod tests {
             let change = snapshot.files.iter().find(|c| c.side == side).unwrap();
             let patch = patch(root, change, None)?.unwrap();
             assert!(patch.files.iter().any(|file| file.is_binary()));
-            let images = Images::load(root, change).unwrap();
+            let images = ImageVersions::load(root, change).unwrap();
             let actual = [images.before, images.after]
                 .map(|v| v.map(|image| image.unwrap().size(0).width.0));
             assert_eq!(actual, expected);
@@ -158,7 +175,7 @@ mod tests {
             .iter()
             .find(|c| c.path == "data.bin")
             .unwrap();
-        assert!(Images::load(root, binary).is_none());
+        assert!(ImageVersions::load(root, binary).is_none());
         Ok(())
     }
 }
