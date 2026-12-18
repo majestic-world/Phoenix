@@ -47,6 +47,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::color_picker::ColorPickerState;
 use session::{Session, Size};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     path::PathBuf,
     time::Duration,
@@ -473,10 +474,35 @@ impl Render for Phoenix {
             }))
     }
 }
+struct PhoenixAssets;
+
+impl AssetSource for PhoenixAssets {
+    fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        let icon: &[u8] = match path {
+            "explorer/new-file.svg" => include_bytes!("../assets/explorer/new-file.svg"),
+            "explorer/new-folder.svg" => include_bytes!("../assets/explorer/new-folder.svg"),
+            "explorer/refresh.svg" => include_bytes!("../assets/explorer/refresh.svg"),
+            _ => return gpui_kit::assets::AllAssets.load(path),
+        };
+        Ok(Some(Cow::Borrowed(icon)))
+    }
+
+    fn list(&self, path: &str) -> Result<Vec<SharedString>> {
+        let mut paths = gpui_kit::assets::AllAssets.list(path)?;
+        paths.extend(
+            ["explorer/new-file.svg", "explorer/new-folder.svg", "explorer/refresh.svg"]
+                .into_iter()
+                .filter(|name| name.starts_with(path))
+                .map(SharedString::from),
+        );
+        Ok(paths)
+    }
+}
+
 fn main() {
     session::initialize_environment();
     gpui_platform::application()
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(PhoenixAssets)
         .run(|cx| {
             gpui_kit::init(cx);
             document::init_make_syntax();

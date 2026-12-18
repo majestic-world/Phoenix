@@ -2,6 +2,9 @@
 
 ## 0.20
 
+### Arquivos
+- A árvore de arquivos tem ícones maiores para criar arquivos, criar pastas e atualizar a lista, com a mesma cor dos controles de **Projetos**.
+
 ### Git
 - Imagens altas no diff agora podem ser roladas até o fim sem perder a proporção. Na comparação lado a lado, **Antes** e **Depois** rolam separadamente.
 - A lista de arquivos do Git deixa espaço à direita para as adições, remoções e status não ficarem colados à barra de rolagem.

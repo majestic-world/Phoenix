@@ -923,6 +923,9 @@ impl Explorer {
 
 impl Render for Explorer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let creation_disabled = self.selection.is_multiple();
+        let muted = rgb(palette().muted);
+        let creation_color = if creation_disabled { rgb(palette().faint) } else { muted };
         let header = div()
             .flex_none()
             .flex()
@@ -952,8 +955,8 @@ impl Render for Explorer {
                 Button::new("explorer-new-file")
                     .ghost()
                     .small()
-                    .disabled(self.selection.is_multiple())
-                    .icon(Icon::empty().path("icons/file-plus.svg"))
+                    .disabled(creation_disabled)
+                    .icon(Icon::empty().path("explorer/new-file.svg").text_color(creation_color))
                     .tooltip("Novo arquivo")
                     .cursor_pointer()
                     .on_click(cx.listener(|view, _, window, cx| {
@@ -964,8 +967,8 @@ impl Render for Explorer {
                 Button::new("explorer-new-folder")
                     .ghost()
                     .small()
-                    .disabled(self.selection.is_multiple())
-                    .icon(Icon::empty().path("icons/folder-plus.svg"))
+                    .disabled(creation_disabled)
+                    .icon(Icon::empty().path("explorer/new-folder.svg").text_color(creation_color))
                     .tooltip("Nova pasta")
                     .cursor_pointer()
                     .on_click(cx.listener(|view, _, window, cx| {
@@ -976,7 +979,7 @@ impl Render for Explorer {
                 Button::new("explorer-refresh")
                     .ghost()
                     .small()
-                    .icon(IconName::RefreshCw)
+                    .icon(Icon::empty().path("explorer/refresh.svg").text_color(muted))
                     .tooltip("Atualizar árvore")
                     .cursor_pointer()
                     .on_click(cx.listener(|view, _, _, cx| {
