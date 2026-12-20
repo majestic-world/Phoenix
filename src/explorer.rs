@@ -526,8 +526,14 @@ impl Explorer {
         });
         input.update(cx, |state, cx| {
             state.focus(window, cx);
-            if current.is_some() {
-                state.select_all(window, cx);
+            if let Some(entry) = target {
+                let name: &str = &entry.name;
+                let selected = if entry.kind == Kind::File {
+                    Path::new(name).file_stem().and_then(OsStr::to_str).unwrap_or(name)
+                } else {
+                    name
+                };
+                state.set_selected_range(0..selected.len(), cx);
             }
         });
         self.error = None;

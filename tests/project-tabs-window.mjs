@@ -245,7 +245,7 @@ export async function verifyDocumentPreviews(computer, executable) {
       await get('Salvar', 'button');
       await win.click(...await center(await fileRow(plain)), { button: 'right' });
       await (await get('Renomear')).click();
-      await win.type(file); await win.press('enter');
+      await win.press('ctrl+a'); await win.type(file); await win.press('enter');
       await get(`Arquivo: ${file}`, 'button');
       await layout(true, true);
       const left = await (await get('Conteúdo do arquivo')).bounds();
