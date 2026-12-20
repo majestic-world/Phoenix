@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21
+
+### Arquivos
+- O Phoenix guarda novos rascunhos de recuperação na pasta temporária do Windows, sem criar `.phoenix-staging` nos projetos. Se um salvamento for interrompido, reabra o arquivo para ver o rascunho e salvar uma cópia sem substituir o original.
+
 ## 0.20
 
 ### Arquivos

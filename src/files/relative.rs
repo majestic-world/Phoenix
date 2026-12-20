@@ -2,12 +2,12 @@
 use std::{ffi::OsStr, fs::File, io, mem::{offset_of, size_of_val}, os::windows::{ffi::OsStrExt, io::{AsRawHandle, FromRawHandle}}, path::Path};
 use windows::{
     Wdk::{Foundation::OBJECT_ATTRIBUTES, Storage::FileSystem::{FILE_CREATE, FILE_DELETE_ON_CLOSE, FILE_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_REPARSE_POINT, FILE_RENAME_INFORMATION, FILE_SYNCHRONOUS_IO_NONALERT, FileRenameInformation, NtCreateFile, NtSetInformationFile}},
-    Win32::{Foundation::{HANDLE, NTSTATUS, OBJ_CASE_INSENSITIVE, OBJ_DONT_REPARSE, RtlNtStatusToDosError, UNICODE_STRING}, Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_NORMAL, FILE_DISPOSITION_INFO, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FileDispositionInfo, GetFileInformationByHandle, SYNCHRONIZE, SetFileInformationByHandle, WRITE_DAC}, System::IO::IO_STATUS_BLOCK},
+    Win32::{Foundation::{HANDLE, NTSTATUS, OBJ_CASE_INSENSITIVE, OBJ_DONT_REPARSE, RtlNtStatusToDosError, UNICODE_STRING}, Security::PSECURITY_DESCRIPTOR, Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, DELETE, FILE_ATTRIBUTE_NORMAL, FILE_DISPOSITION_FLAG_ON_CLOSE, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_GENERIC_READ, FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_MODE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_TRAVERSE, FileDispositionInfo, FileDispositionInfoEx, GetFileInformationByHandle, SYNCHRONIZE, SetFileInformationByHandle, WRITE_DAC}, System::IO::IO_STATUS_BLOCK},
     core::PWSTR,
 };
 
 #[derive(Clone, Copy)]
-pub(crate) enum Mode { Directory, Read, LockedRead, Replace, Rename, Create, Stage, PrivateStage, NewDirectory, StageDirectory, Anchor, TemporaryDirectory }
+pub(crate) enum Mode { Directory, Read, LockedRead, Replace, Rename, Create, Stage, NewDirectory, StageDirectory, Anchor, TemporaryDirectory, TemporaryFile { copy_acl: bool } }
 
 fn component(name: &OsStr) -> io::Result<Vec<u16>> {
     if Path::new(name).file_name() != Some(name) || name.to_string_lossy().contains([':', '\0']) {
@@ -39,13 +39,24 @@ pub(crate) fn delete_on_close(file: &File) -> io::Result<()> {
     Ok(())
 }
 
+pub(super) fn keep_on_close(file: &File) -> io::Result<()> {
+    let info = FILE_DISPOSITION_INFO_EX { Flags: FILE_DISPOSITION_FLAG_ON_CLOSE };
+    unsafe { SetFileInformationByHandle(HANDLE(file.as_raw_handle()), FileDispositionInfoEx, (&raw const info).cast(), size_of_val(&info) as u32) }?;
+    Ok(())
+}
+
 pub(crate) fn open(parent: &File, name: &OsStr, mode: Mode) -> io::Result<File> {
+    open_with_security(parent, name, mode, PSECURITY_DESCRIPTOR::default())
+}
+
+pub(super) fn open_with_security(parent: &File, name: &OsStr, mode: Mode, security: PSECURITY_DESCRIPTOR) -> io::Result<File> {
     let mut wide = component(name)?;
     let len: u16 = size_of_val(&wide[..]).try_into().map_err(|_| io::ErrorKind::InvalidInput)?;
     let name = UNICODE_STRING { Length: len, MaximumLength: len, Buffer: PWSTR(wide.as_mut_ptr()) };
     let attributes = OBJECT_ATTRIBUTES {
         Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
         ObjectName: &name, RootDirectory: HANDLE(parent.as_raw_handle()), Attributes: OBJ_CASE_INSENSITIVE | OBJ_DONT_REPARSE,
+        SecurityDescriptor: security.0.cast(),
         ..Default::default()
     };
     let common = FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_REPARSE_POINT;
@@ -58,11 +69,14 @@ pub(crate) fn open(parent: &File, name: &OsStr, mode: Mode) -> io::Result<File> 
         Mode::Rename => (DELETE | FILE_READ_ATTRIBUTES, rw, FILE_OPEN, common),
         Mode::Create => (FILE_GENERIC_WRITE, rw, FILE_CREATE, common),
         Mode::Stage => (FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ, FILE_CREATE, common),
-        Mode::PrivateStage => (FILE_GENERIC_WRITE | DELETE | WRITE_DAC, FILE_SHARE_MODE(0), FILE_CREATE, common),
         Mode::NewDirectory => (FILE_TRAVERSE | FILE_READ_ATTRIBUTES, rw, FILE_CREATE, FILE_SYNCHRONOUS_IO_NONALERT | FILE_DIRECTORY_FILE),
         Mode::StageDirectory => (FILE_TRAVERSE | FILE_READ_ATTRIBUTES | DELETE, rw, FILE_CREATE, common | FILE_DIRECTORY_FILE),
         Mode::Anchor => (FILE_GENERIC_READ, rw, FILE_OPEN, common),
         Mode::TemporaryDirectory => (FILE_TRAVERSE | FILE_READ_ATTRIBUTES | DELETE, FILE_SHARE_READ, FILE_CREATE, FILE_SYNCHRONOUS_IO_NONALERT | FILE_DIRECTORY_FILE | FILE_DELETE_ON_CLOSE),
+        Mode::TemporaryFile { copy_acl } => (
+            FILE_GENERIC_WRITE | DELETE | if copy_acl { WRITE_DAC } else { Default::default() },
+            FILE_SHARE_MODE(0), FILE_CREATE, common | FILE_DELETE_ON_CLOSE,
+        ),
     };
     let mut handle = HANDLE::default();
     let mut result = IO_STATUS_BLOCK::default();

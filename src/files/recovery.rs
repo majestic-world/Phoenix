@@ -3,9 +3,10 @@ use std::{ffi::OsString, fs::File, io::{self, Read}, path::{Component, Path, Pat
 #[cfg(windows)]
 use std::os::windows::{ffi::{OsStrExt, OsStringExt}, fs::FileExt};
 #[cfg(windows)]
-use super::{for_each_child, listing::find_child, relative::{self, Mode, basename}, staging::{self, Staging}};
+use super::{for_each_child, listing::find_child, relative::{self, Mode, basename}, staging::{Staging, TempRoot}};
 
 pub(super) const PREFIX: &str = ".phoenix-save-";
+pub(super) const LEGACY_NAME: &str = ".phoenix-staging";
 const MAX_NAME_BYTES: u64 = 510; // NTFS component limit, in UTF-16 bytes.
 
 #[derive(Clone)]
@@ -53,7 +54,7 @@ pub(super) fn encode_target(path: &Path) -> io::Result<Vec<u8>> {
 }
 
 fn marker_for(path: &Path) -> Option<PathBuf> {
-    if !path.parent()?.file_name()?.eq_ignore_ascii_case(".phoenix-staging") { return None; }
+    path.parent()?;
     let stem = path.file_stem()?.to_str()?.strip_prefix(PREFIX)?;
     if stem.is_empty() || !stem.bytes().all(|b| b.is_ascii_alphanumeric()) { return None; }
     match path.extension()?.to_str()? {
@@ -72,7 +73,7 @@ fn open_regular(dir: &File, path: &Path, mode: Mode) -> io::Result<File> {
 /// Keep the marker open and deny changes until the restoration finishes. It may name
 /// only one ordinary sibling, not an absolute path, alternate stream, device or parent.
 #[cfg(windows)]
-fn read_target(area: &Staging, marker: &Path, mode: Mode) -> io::Result<(File, PathBuf)> {
+fn read_target(area: &Staging, folder: &Path, marker: &Path, mode: Mode) -> io::Result<(File, PathBuf)> {
     let mut file = open_regular(&area.dir, marker, mode)?;
     let mut bytes = Vec::new();
     (&mut file).take(MAX_NAME_BYTES + 1).read_to_end(&mut bytes)?;
@@ -83,7 +84,7 @@ fn read_target(area: &Staging, marker: &Path, mode: Mode) -> io::Result<(File, P
     if invalid_name(&name.to_string_lossy()).is_some() || !matches!(parts.next(), Some(Component::Normal(_))) || parts.next().is_some() {
         return Err(io::ErrorKind::InvalidData.into());
     }
-    Ok((file, area.path.parent().ok_or(io::ErrorKind::InvalidInput)?.join(name)))
+    Ok((file, folder.join(name)))
 }
 
 #[cfg(windows)]
@@ -98,84 +99,116 @@ fn versions(area: &Staging, marker: &Path, target: PathBuf) -> Vec<Recovery> {
 /// Discovery never changes disk. Ambiguous interrupted saves remain separate choices.
 #[cfg(windows)]
 pub(crate) fn recoveries(root: &Path, path: &Path, missing_target: bool) -> io::Result<Vec<Recovery>> {
-    let artifact = marker_for(path);
-    let Some(parent) = path.parent() else { return Err(io::ErrorKind::InvalidInput.into()); };
-    let folder = if artifact.is_some() { parent.parent().ok_or(io::ErrorKind::InvalidInput)? } else { parent };
-    let pins = guard_folders(root, folder)?;
-    let area = match Staging::open(pins.last().expect("pinned root"), folder, false) {
-        Ok(area) => area,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e),
-    };
-    if let Some(marker) = artifact {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    if is_artifact(path) {
+        let folder = folder.parent().ok_or(io::ErrorKind::InvalidInput)?;
+        let pins = guard_folders(root, folder)?;
+        let Some(area) = optional(Staging::legacy(pins.last().expect("pinned root"), folder))? else { return Ok(Vec::new()); };
+        let marker = marker_for(path).expect("recognized artifact");
         for candidate in [&marker, &marker.with_extension("restored")] {
-            if let Ok((_guard, target)) = read_target(&area, candidate, Mode::LockedRead) {
+            if let Ok((_guard, target)) = read_target(&area, folder, candidate, Mode::LockedRead) {
                 return Ok(versions(&area, candidate, target));
             }
         }
         return Ok(Vec::new());
     }
+
+    let pins = guard_folders(root, folder)?;
+    let parent = pins.last().expect("pinned root");
     let mut found = Vec::new();
-    if missing_target {
-        for_each_child(&area.dir, |name, entry_kind| {
-            if entry_kind != Kind::File { return Ok(()); }
-            let marker = area.path.join(name);
-            if marker.extension().is_some_and(|ext| ext == "target") && marker_for(&marker).is_some()
-                && let Ok((_guard, target)) = read_target(&area, &marker, Mode::LockedRead) && target == path {
-                found.extend(versions(&area, &marker, target));
-            }
-            Ok(())
-        })?;
-        found.sort_by(|a, b| a.source.cmp(&b.source));
+    if let Some(area) = optional(Staging::temporary(parent, false))? {
+        find_versions(&area, path, &mut found)?;
     }
+    if missing_target && let Ok(area) = Staging::legacy(parent, folder) {
+        find_versions(&area, path, &mut found)?;
+    }
+    found.sort_by(|a, b| a.source.cmp(&b.source));
     Ok(found)
+}
+
+#[cfg(windows)]
+fn optional<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(windows)]
+fn find_versions(area: &Staging, path: &Path, found: &mut Vec<Recovery>) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    for_each_child(&area.dir, |name, entry_kind| {
+        if entry_kind != Kind::File { return Ok(()); }
+        let marker = area.path.join(name);
+        if marker.extension().is_some_and(|ext| ext == "target") && marker_for(&marker).is_some()
+            && let Ok((_guard, target)) = read_target(area, folder, &marker, Mode::LockedRead)
+            && target == path
+        {
+            found.extend(versions(area, &marker, target));
+        }
+        Ok(())
+    })
 }
 
 #[cfg(not(windows))]
 pub(crate) fn recoveries(_: &Path, _: &Path, _: bool) -> io::Result<Vec<Recovery>> { Ok(Vec::new()) }
 
-pub(crate) fn is_artifact(path: &Path) -> bool { marker_for(path).is_some() }
+pub(crate) fn is_artifact(path: &Path) -> bool {
+    path.parent().and_then(Path::file_name).is_some_and(|name| name.eq_ignore_ascii_case(LEGACY_NAME))
+        && marker_for(path).is_some()
+}
 
 /// Detection is deliberately more conservative than restoration. A changed or
 /// unreadable exclusion rule does not mean the ignored drafts can be destroyed.
 #[cfg(windows)]
 pub(crate) fn pending_recovery(root: &Path) -> io::Result<Option<PathBuf>> {
+    let temp = optional(TempRoot::open(false))?;
     let mut stack = vec![root.to_owned()];
     while let Some(folder) = stack.pop() {
         let pins = guard_folders(root, &folder)?;
         let parent = pins.last().expect("pinned root");
+        if let Some(temp) = &temp && let Some(area) = optional(temp.folder(parent, false))?
+            && let Some(marker) = pending_in(&area.dir, &area.path, false)?
+        {
+            return Ok(Some(marker));
+        }
         let pending = find_child(parent, |name, entry_kind| {
             if entry_kind != Kind::Folder || name.eq_ignore_ascii_case(".git") { return Ok(None); }
             let child = folder.join(name);
-            let record = if name.eq_ignore_ascii_case(staging::NAME) {
+            if name.eq_ignore_ascii_case(LEGACY_NAME) {
                 let dir = relative::open(parent, name, Mode::Directory)?;
-                find_child(&dir, |name, kind| {
-                    if kind != Kind::File { return Ok(None); }
-                    let marker = child.join(name);
-                    // A no-replace publication can leave only the private data file.
-                    if marker.extension().is_some_and(|e| e == "pending")
-                        && marker_for(&marker.with_extension("target")).is_some() {
-                        return Ok(Some(marker));
-                    }
-                    if marker.extension().is_none_or(|e| e != "target") || marker_for(&marker).is_none() { return Ok(None); }
-                    // Do not interpret the target or trust its contents here. A
-                    // recognizable marker plus an existing version is reason to stop.
-                    for ext in ["draft", "original", "writing"] {
-                        match open_regular(&dir, &marker.with_extension(ext), Mode::Read) {
-                            Ok(_) => return Ok(Some(marker)),
-                            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidInput) => {}
-                            Err(e) => return Err(e),
-                        }
-                    }
-                    Ok(None)
-                })?
-            } else { None };
+                return pending_in(&dir, &child, true);
+            }
             stack.push(child);
-            Ok(record)
+            Ok(None)
         })?;
         if pending.is_some() { return Ok(pending); }
     }
     Ok(None)
+}
+
+#[cfg(windows)]
+fn pending_in(dir: &File, folder: &Path, legacy: bool) -> io::Result<Option<PathBuf>> {
+    find_child(dir, |name, kind| {
+        if kind != Kind::File { return Ok(None); }
+        let marker = folder.join(name);
+        if legacy && marker.extension().is_some_and(|e| e == "pending")
+            && marker_for(&marker.with_extension("target")).is_some() {
+            return Ok(Some(marker));
+        }
+        if marker.extension().is_none_or(|e| e != "target") || marker_for(&marker).is_none() { return Ok(None); }
+        // A recognizable record with a surviving version is reason to stop even
+        // if the record itself is unreadable.
+        for ext in ["draft", "original", "writing"] {
+            match open_regular(dir, &marker.with_extension(ext), Mode::Read) {
+                Ok(_) => return Ok(Some(marker)),
+                Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidInput) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(None)
+    })
 }
 
 #[cfg(not(windows))]
@@ -183,31 +216,41 @@ pub(crate) fn pending_recovery(_: &Path) -> io::Result<Option<PathBuf>> { Err(io
 
 #[cfg(windows)]
 pub(crate) fn restore(root: &Path, choice: &Recovery) -> io::Result<Option<String>> {
+    publish_recovery(root, choice, None)
+}
+
+#[cfg(windows)]
+fn publish_recovery(root: &Path, choice: &Recovery, export: Option<&Path>) -> io::Result<Option<String>> {
     let _gate = super::PUBLICATION_GATE.read().unwrap_or_else(|e| e.into_inner());
     let pins = pinned_parent(root, &choice.target)?;
     let parent = pins.last().expect("pinned root");
     let folder = choice.target.parent().ok_or(io::ErrorKind::InvalidInput)?;
-    let area = Staging::open(parent, folder, false)?;
+    let legacy = is_artifact(&choice.source);
+    let area = if legacy { Staging::legacy(parent, folder)? } else { Staging::temporary(parent, false)? };
     let marker = marker_for(&choice.source).ok_or(io::ErrorKind::InvalidInput)?;
     if marker == choice.source || marker.parent() != Some(area.path.as_path()) { return Err(io::ErrorKind::InvalidInput.into()); }
-    let (record, target, pending) = match read_target(&area, &marker, Mode::Replace) {
+    let (record, target, pending) = match read_target(&area, folder, &marker, Mode::Replace) {
         Ok((file, target)) => (file, target, true),
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
-            let (file, target) = read_target(&area, &marker.with_extension("restored"), Mode::LockedRead)?;
+            let (file, target) = read_target(&area, folder, &marker.with_extension("restored"), Mode::LockedRead)?;
             (file, target, false)
         }
         Err(e) => return Err(e),
     };
     if target != choice.target { return Err(io::Error::other("O destino de recuperação mudou.")); }
-    if choice.source.extension().is_some_and(|ext| ext == "original") {
+    if let Some(destination) = export {
+        let root = destination.ancestors().last().ok_or(io::ErrorKind::InvalidInput)?;
+        let pins = pinned_parent(root, destination)?;
+        super::save::publish_new(pins.last().expect("pinned root"), destination, choice.reader(), None)?;
+    } else if legacy && choice.source.extension().is_some_and(|ext| ext == "original") {
         // Restore the exact previewed object: its DACL, streams and attributes
         // travel with its name. Never replace a concurrently recreated target.
         relative::rename(&choice.snapshot, parent, basename(&target)?)?;
     } else {
-        super::save::publish_new(&area, parent, &target, choice.reader(), Some(&choice.snapshot))?;
+        super::save::publish_new(parent, &target, choice.reader(), legacy.then_some(choice.snapshot.as_ref()))?;
     }
     if pending && let Err(e) = relative::rename(&record, &area.dir, basename(&marker.with_extension("restored"))?) {
-        return Ok(Some(format!("Versão restaurada em {}. Descarte o registro pendente em {}: {e}", target.display(), marker.display())));
+        return Ok(Some(format!("Versão salva em {}. Descarte o registro pendente em {}: {e}", export.unwrap_or(&target).display(), marker.display())));
     }
     Ok(None)
 }
@@ -215,18 +258,34 @@ pub(crate) fn restore(root: &Path, choice: &Recovery) -> io::Result<Option<Strin
 #[cfg(not(windows))]
 pub(crate) fn restore(_: &Path, _: &Recovery) -> io::Result<Option<String>> { Err(io::ErrorKind::Unsupported.into()) }
 
+#[cfg(windows)]
+pub(crate) fn export_recovery(root: &Path, destination: &Path, choice: &Recovery) -> io::Result<Option<String>> {
+    let name = destination.file_name().and_then(|name| name.to_str()).ok_or(io::ErrorKind::InvalidInput)?;
+    if !destination.is_absolute() || invalid_name(name).is_some() { return Err(io::ErrorKind::InvalidInput.into()); }
+    publish_recovery(root, choice, Some(destination))
+}
+
+#[cfg(not(windows))]
+pub(crate) fn export_recovery(_: &Path, _: &Path, _: &Recovery) -> io::Result<Option<String>> { Err(io::ErrorKind::Unsupported.into()) }
+
 #[cfg(all(windows, test))]
 mod tests {
     use super::*;
     use std::fs;
 
+    fn legacy_folder(folder: &Path) -> PathBuf {
+        let stage = folder.join(LEGACY_NAME);
+        fs::create_dir(&stage).unwrap();
+        fs::write(stage.join(".gitignore"), b"# Phoenix IDE private save area v1\n*\n").unwrap();
+        stage
+    }
+
     #[test]
     fn restoration_rejects_retargeted_and_non_sibling_records() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let pins = guard_folders(root, root).unwrap();
-        let area = Staging::open(pins.last().unwrap(), root, true).unwrap();
-        let marker = area.path.join(".phoenix-save-Ab1234.target");
+        let stage = legacy_folder(root);
+        let marker = stage.join(".phoenix-save-Ab1234.target");
         let source = marker.with_extension("original");
         fs::write(&source, b"original").unwrap();
         fs::write(&marker, encode_target(&root.join("first.txt")).unwrap()).unwrap();
@@ -252,24 +311,52 @@ mod tests {
         let folder = root.join("ignored");
         fs::create_dir(&folder).unwrap();
         let pins = guard_folders(root, &folder).unwrap();
-        let area = Staging::open(pins.last().unwrap(), &folder, true).unwrap();
-        let marker = area.path.join(".phoenix-save-Legacy.target");
+        let area = Staging::temporary(pins.last().unwrap(), true).unwrap();
+        let marker = area.path.join(".phoenix-save-Current.target");
         fs::write(&marker, encode_target(&folder.join(".settings")).unwrap()).unwrap();
         assert!(pending_recovery(root).unwrap().is_none());
         fs::write(marker.with_extension("draft"), b"recover me").unwrap();
         assert_eq!(pending_recovery(root).unwrap().as_deref(), Some(marker.as_path()));
         fs::remove_file(&marker).unwrap(); // Explicitly discard this record, not another folder's data.
         assert!(pending_recovery(root).unwrap().is_none());
-        let interrupted_copy = area.path.join(".phoenix-save-Copy.pending");
+        let interrupted_copy = legacy_folder(&folder).join(".phoenix-save-Copy.pending");
         fs::write(&interrupted_copy, b"new document").unwrap();
         assert_eq!(pending_recovery(root).unwrap(), Some(interrupted_copy));
+        drop(area.dir);
+        fs::remove_dir_all(area.path).unwrap();
+    }
+
+    #[test]
+    fn exporting_a_temporary_recovery_preserves_the_original_and_resolves_the_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let target = root.join("notes");
+        let copy = root.join("recovered");
+        fs::write(&target, b"original").unwrap();
+        let pins = guard_folders(root, root).unwrap();
+        let area = Staging::temporary(pins.last().unwrap(), true).unwrap();
+        let marker = area.path.join(".phoenix-save-Export.target");
+        fs::write(&marker, encode_target(&target).unwrap()).unwrap();
+        fs::write(marker.with_extension("draft"), b"recover me").unwrap();
+
+        let choice = recoveries(root, &target, false).unwrap().pop().unwrap();
+        assert_eq!(export_recovery(root, &target, &choice).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(pending_recovery(root).unwrap().as_deref(), Some(marker.as_path()));
+        assert_eq!(export_recovery(root, &copy, &choice).unwrap(), None);
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        assert_eq!(fs::read(&copy).unwrap(), b"recover me");
+        assert!(recoveries(root, &target, false).unwrap().is_empty());
+        assert!(pending_recovery(root).unwrap().is_none());
+        drop(choice);
+        drop(area.dir);
+        fs::remove_dir_all(area.path).unwrap();
     }
 
     #[test]
     fn changed_exclusion_does_not_authorize_losing_hidden_drafts_or_restoring_them() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        let stage = root.join(staging::NAME);
+        let stage = root.join(LEGACY_NAME);
         fs::create_dir(&stage).unwrap();
         fs::write(stage.join(".gitignore"), b"# Phoenix IDE private save area v1\r\n*\r\n").unwrap();
         let marker = stage.join(".phoenix-save-Prior.target");

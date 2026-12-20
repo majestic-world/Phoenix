@@ -13,7 +13,7 @@ pub(crate) use layout::scrollable_picture;
 use self::layout::{Layout, PreviewKind, SvgPreview};
 use self::format::Format;
 use crate::{
-    files::{DiskConflict, EDIT_BYTES, Kind, Recovery, WriteOutcome, invalid_name, is_artifact, kind, open_document, reason, recoveries, restore, write_text},
+    files::{DiskConflict, EDIT_BYTES, Kind, Recovery, WriteOutcome, export_recovery, invalid_name, is_artifact, kind, open_document, reason, recoveries, restore, write_text},
     theme::palette,
     workspace::{action, primary_action},
 };
@@ -23,6 +23,7 @@ use gpui_kit::component::{
     highlighter::{HighlightTheme, Language, LanguageRegistry, SyntaxHighlighter},
     input::{EditorState, InputEvent, TabSize},
     scroll::{ScrollableElement, ScrollbarAxis},
+    tooltip::Tooltip,
 };
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use rfd::AsyncFileDialog;
@@ -45,6 +46,7 @@ const PREVIEW_BYTES: usize = 16 * 1024;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Reading {
     Open,
+    OpenOriginal,
     /// The user discards the draft.
     Discard,
     /// Another program changed the file while the document had no draft.
@@ -211,10 +213,10 @@ fn preview_bytes(mut bytes: Vec<u8>, path: &Path, theme: &HighlightTheme) -> io:
 enum Loaded {
     Edit(String, Format),
     Read(DocumentBody),
-    Recover(DocumentBody, Vec<Recovery>),
+    Recover(DocumentBody, Vec<Recovery>, bool),
 }
 
-fn load(root: &Path, path: &Path, theme: &HighlightTheme) -> io::Result<Loaded> {
+fn load(root: &Path, path: &Path, theme: &HighlightTheme, check_interrupted: bool) -> io::Result<Loaded> {
     if is_artifact(path) {
         let choices = recoveries(root, path, false)?;
         if !choices.is_empty() {
@@ -223,7 +225,7 @@ fn load(root: &Path, path: &Path, theme: &HighlightTheme) -> io::Result<Loaded> 
             } else {
                 DocumentBody::Notice("Gravação interrompida. Confira uma versão antes de restaurar.")
             };
-            return Ok(Loaded::Recover(body, choices));
+            return Ok(Loaded::Recover(body, choices, false));
         }
     }
     let mut file = match open_file(root, path) {
@@ -232,10 +234,13 @@ fn load(root: &Path, path: &Path, theme: &HighlightTheme) -> io::Result<Loaded> 
         Err(e) if e.kind() == io::ErrorKind::NotFound => {
             let choices = recoveries(root, path, true)?;
             if choices.is_empty() { return Err(e); }
-            return Ok(Loaded::Recover(DocumentBody::Notice("O arquivo está ausente. Uma gravação interrompida deixou versões recuperáveis."), choices));
+            return Ok(Loaded::Recover(DocumentBody::Notice("O arquivo está ausente. Uma gravação interrompida deixou versões recuperáveis."), choices, false));
         }
         Err(e) => return Err(e),
     };
+    if check_interrupted && let Ok(choices) = recoveries(root, path, false) && !choices.is_empty() {
+        return Ok(Loaded::Recover(DocumentBody::Notice("Uma gravação interrompida deixou um rascunho. O arquivo ainda existe no disco."), choices, true));
+    }
     let size = file.metadata()?.len();
     if let Some(decoded) = raster::load(&mut file, size, path)? {
         return Ok(Loaded::Read(match decoded {
@@ -311,6 +316,7 @@ pub struct Document {
     conflict: Option<DiskConflict>,
     recoveries: Vec<Recovery>,
     previewed_recovery: Option<usize>,
+    recovery_has_original: bool,
     error: Option<SharedString>,
     scroll: ScrollHandle,
     focus: FocusHandle,
@@ -366,6 +372,7 @@ impl Document {
             conflict: None,
             recoveries: Vec::new(),
             previewed_recovery: None,
+            recovery_has_original: false,
             error: None,
             scroll: ScrollHandle::new(),
         };
@@ -392,7 +399,7 @@ impl Document {
         let theme = cx.theme().highlight_theme.clone();
         let task = cx.background_spawn({
             let (root, path) = (self.root.clone(), path.clone());
-            async move { (root.canonicalize().ok(), load(&root, &path, &theme)) }
+            async move { (root.canonicalize().ok(), load(&root, &path, &theme, reading == Reading::Open)) }
         });
         self.saving = true;
         cx.notify();
@@ -422,6 +429,7 @@ impl Document {
                 }
                 document.recoveries.clear();
                 document.previewed_recovery = None;
+                document.recovery_has_original = false;
                 let body = match loaded {
                     Ok(Loaded::Edit(text, format)) => {
                         let language = language(&document.path);
@@ -449,14 +457,15 @@ impl Document {
                         });
                         Body::Edit { state, format, preview_text: OnceCell::new(), _changes }
                     }
-                    Ok(Loaded::Recover(_, _)) if discard && document.dirty() => {
+                    Ok(Loaded::Recover(..)) if discard && document.dirty() => {
                         document.error = Some("Arquivo ausente; o rascunho não foi descartado. Abra o registro de recuperação no Explorador.".into());
                         cx.notify();
                         return;
                     }
-                    Ok(Loaded::Recover(body, choices)) => {
+                    Ok(Loaded::Recover(body, choices, has_original)) => {
                         document.previewed_recovery = choices.iter().position(|choice| choice.source == document.path);
                         document.recoveries = choices;
+                        document.recovery_has_original = has_original;
                         Body::Read(body)
                     }
                     Ok(Loaded::Read(mut body)) => {
@@ -688,6 +697,40 @@ impl Document {
         }).detach();
     }
 
+    fn save_recovery_as(&mut self, choice: Recovery, window: &mut Window, cx: &mut Context<Self>) {
+        if self.saving { return; }
+        let picker = AsyncFileDialog::new().set_parent(window).set_title("Salvar versão recuperada")
+            .set_directory(&self.root).set_file_name(choice.target.file_name().unwrap_or_default().to_string_lossy());
+        self.saving = true;
+        cx.notify();
+        let root = self.root.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            let result = if let Some(file) = picker.save_file().await {
+                let destination = file.path().to_owned();
+                Some(cx.background_executor().spawn(async move {
+                    export_recovery(&root, &destination, &choice).map(|warning| warning.unwrap_or_else(|| {
+                        format!("Versão recuperada salva em {}. O original não foi alterado.", destination.display())
+                    }))
+                }).await)
+            } else {
+                None
+            };
+            let _ = this.update_in(cx, |document, window, cx| {
+                document.saving = false;
+                match result {
+                    Some(Ok(message)) => document.read_disk(Reading::OpenOriginal, Some(message.into()), window, cx),
+                    Some(Err(e)) => document.error = Some(if e.kind() == io::ErrorKind::AlreadyExists {
+                        "O destino já existe. Nenhum arquivo foi substituído.".into()
+                    } else {
+                        format!("Não foi possível salvar a versão recuperada: {e}").into()
+                    }),
+                    None => {}
+                }
+                cx.notify();
+            });
+        }).detach();
+    }
+
     fn restore_copy(&mut self, choice: Recovery, window: &mut Window, cx: &mut Context<Self>) {
         if self.saving { return; }
         let root = self.root.clone();
@@ -814,6 +857,10 @@ impl Render for Document {
             .child(crate::chrome::document_title(self.display.clone(), self.dirty()).flex_1())
             .when_some(status, |d, status| d.child(div().flex_none().child(status)))
             .when(kind.is_some(), |d| d.child(self.mode_controls(cx)))
+            .when(self.recovery_has_original && !self.saving, |d| {
+                d.child(action("open-recovery-original", "Abrir arquivo no disco",
+                    cx.listener(|document, _, window, cx| document.read_disk(Reading::OpenOriginal, None, window, cx))))
+            })
             .when(editable && self.dirty() && self.error.is_some() && !self.saving, |d| {
                 d.child(action("save-copy", "Salvar uma cópia", cx.listener(|document, _, window, cx| {
                     document.save_copy(window, cx);
@@ -879,16 +926,25 @@ impl Render for Document {
             }))
             .children(self.recoveries.iter().enumerate().map(|(i, item)| {
                 let choice = item.clone();
+                let source = item.source.file_name().unwrap_or_default().to_string_lossy();
+                let target = Self::display(&self.root, &item.target);
+                let location = Self::display(&self.root, &item.source);
                 div().flex().items_center().gap_2().px_3().py_1().text_size(px(12.))
-                    .child(format!("{}: {} → {}", item.label(), Self::display(&self.root, &item.source), Self::display(&self.root, &item.target)))
+                    .child(div().id(("recovery-location", i)).flex_1().min_w_0().truncate()
+                        .child(format!("{}: {source} → {target}", item.label()))
+                        .tooltip(move |w, cx| Tooltip::new(location.clone()).build(w, cx)))
                     .when(!self.saving, |row| {
-                        if self.previewed_recovery == Some(i) {
-                            row.child(action(format!("restore-{i}"), "Restaurar sem substituir",
-                                cx.listener(move |document, _, window, cx| document.restore_copy(choice.clone(), window, cx))))
+                        let button = if self.previewed_recovery == Some(i) && self.recovery_has_original {
+                            action(format!("export-recovery-{i}"), "Salvar versão como…",
+                                cx.listener(move |document, _, window, cx| document.save_recovery_as(choice.clone(), window, cx)))
+                        } else if self.previewed_recovery == Some(i) {
+                            action(format!("restore-{i}"), "Restaurar sem substituir",
+                                cx.listener(move |document, _, window, cx| document.restore_copy(choice.clone(), window, cx)))
                         } else {
-                            row.child(action(format!("preview-{i}"), "Ver versão",
-                                cx.listener(move |document, _, window, cx| document.inspect_recovery(i, window, cx))))
-                        }
+                            action(format!("preview-{i}"), "Ver versão",
+                                cx.listener(move |document, _, window, cx| document.inspect_recovery(i, window, cx)))
+                        };
+                        row.child(button.flex_none())
                     })
             }))
             .child(content)
@@ -974,7 +1030,7 @@ mod tests {
         let path = dir.path().join("index.php");
         fs::write(&path, "\u{feff}<?php\r\necho 1;\nend\r\nbye\r").unwrap();
         let Loaded::Edit(text, format) =
-            load(dir.path(), &path, &HighlightTheme::default_dark()).unwrap()
+            load(dir.path(), &path, &HighlightTheme::default_dark(), true).unwrap()
         else {
             panic!("a small UTF-8 file must open for editing");
         };
@@ -993,7 +1049,7 @@ mod tests {
         fs::create_dir(&root).unwrap();
         let original = root.join("notes");
         fs::write(&original, "\u{feff}notes\r\n").unwrap();
-        let Loaded::Edit(_, format) = load(&root, &original, &HighlightTheme::default_dark()).unwrap()
+        let Loaded::Edit(_, format) = load(&root, &original, &HighlightTheme::default_dark(), true).unwrap()
             else { panic!("expected editor"); };
         fs::remove_dir_all(&root).unwrap();
         let destination = dir.path().join("recovered");

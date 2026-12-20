@@ -57,23 +57,18 @@ fn fresh(parent: &File, path: &Path) -> io::Result<DraftFile> {
 
 /// No file is displaced. Publish a complete copy with the kernel's no-replace rename.
 #[cfg(windows)]
-pub(super) fn publish_new(area: &Staging, parent: &File, path: &Path, mut contents: impl Read, source_acl: Option<&File>) -> io::Result<()> {
-    let mut stage = tempfile::Builder::new().prefix(recovery::PREFIX).suffix(".pending")
-        .disable_cleanup(true).make_in(&area.path, |name| {
-            if let Some(source) = source_acl {
-                let file = relative::open(&area.dir, basename(name)?, Mode::PrivateStage)?;
-                let draft = DraftFile { file, published: false };
-                copy_dacl(source, &draft.file)?;
-                Ok(draft)
-            } else {
-                fresh(&area.dir, name)
-            }
-        })?;
-    io::copy(&mut contents, &mut stage.as_file_mut().file)?;
-    stage.as_file().file.sync_all()?;
-    relative::rename(&stage.as_file().file, parent, basename(path)?)?;
-    stage.as_file_mut().published = true;
-    Ok(())
+pub(super) fn publish_new(parent: &File, path: &Path, mut contents: impl Read, source_acl: Option<&File>) -> io::Result<()> {
+    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    // Only the final rename needs a same-volume file. Keep this transient handle
+    // exclusive and delete-on-close, so no partial copy survives or can be staged.
+    let mut file = tempfile::Builder::new().prefix(".phoenix-publish-").disable_cleanup(true)
+        .make_in(folder, |name| relative::open(parent, basename(name)?, Mode::TemporaryFile { copy_acl: source_acl.is_some() }))?
+        .into_file();
+    if let Some(source) = source_acl { copy_dacl(source, &file)?; }
+    io::copy(&mut contents, &mut file)?;
+    file.sync_all()?;
+    relative::rename(&file, parent, basename(path)?)?;
+    relative::keep_on_close(&file)
 }
 
 /// Rollback (including an ordinary I/O error) cleans these handles. Process death
@@ -86,15 +81,13 @@ struct PendingDraft {
 
 #[cfg(windows)]
 impl PendingDraft {
-    fn prepare(area: &Staging, path: &Path, source: &File, text: &str) -> io::Result<Self> {
+    fn prepare(area: &Staging, path: &Path, text: &str) -> io::Result<Self> {
         let mut marker = tempfile::Builder::new().prefix(recovery::PREFIX).suffix(".naming")
             .disable_cleanup(true).make_in(&area.path, |name| fresh(&area.dir, name))?;
         marker.as_file_mut().file.write_all(&recovery::encode_target(path)?)?;
         marker.as_file().file.sync_all()?;
         relative::rename(&marker.as_file().file, &area.dir, basename(&marker.path().with_extension("target"))?)?;
-        let file = relative::open(&area.dir, basename(&marker.path().with_extension("writing"))?, Mode::PrivateStage)?;
-        let mut draft = DraftFile { file, published: false };
-        copy_dacl(source, &draft.file)?;
+        let mut draft = fresh(&area.dir, &marker.path().with_extension("writing"))?;
         draft.file.write_all(text.as_bytes())?;
         draft.file.sync_all()?;
         relative::rename(&draft.file, &area.dir, basename(&marker.path().with_extension("draft"))?)?;
@@ -113,7 +106,7 @@ impl PendingDraft {
 }
 
 #[cfg(windows)]
-fn dacl(file: &File) -> io::Result<Vec<usize>> {
+pub(super) fn dacl(file: &File) -> io::Result<Vec<usize>> {
     let mut needed = 0;
     let handle = HANDLE(file.as_raw_handle());
     let sizing = unsafe { GetKernelObjectSecurity(handle, DACL_SECURITY_INFORMATION.0, None, 0, &mut needed) };
@@ -228,7 +221,6 @@ pub(crate) fn write_text(root: &Path, path: &Path, expected: Option<&[u8]>, text
             return Ok(WriteOutcome::Conflict(DiskConflict::Unavailable)),
         result => result?,
     };
-    let folder = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let parent = _guards.last().expect("pinned root");
     // Deny delete from the relative observation through commit. The initial read
     // pin allows write sharing; the transacted writer excludes competing writes
@@ -236,8 +228,7 @@ pub(crate) fn write_text(root: &Path, path: &Path, expected: Option<&[u8]>, text
     let mut pin = match relative::open(parent, basename(path)?, if expected.is_none() { Mode::LockedRead } else { Mode::Anchor }) {
         Ok(pin) => pin,
         Err(e) if e.kind() == io::ErrorKind::NotFound && expected.is_none() => {
-            let area = Staging::open(parent, folder, true)?;
-            publish_new(&area, parent, path, text.as_bytes(), None)?;
+            publish_new(parent, path, text.as_bytes(), None)?;
             return Ok(WriteOutcome::Saved(None));
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(WriteOutcome::Conflict(DiskConflict::Missing)),
@@ -253,8 +244,8 @@ pub(crate) fn write_text(root: &Path, path: &Path, expected: Option<&[u8]>, text
         let mut tx = Transaction::open(&pin)?;
         if let Some(conflict) = observed(&mut tx.file, expected)? { return Ok(WriteOutcome::Conflict(conflict)); }
         if !tx.can_journal { return Ok(WriteOutcome::SaveCopyRequired); }
-        let area = Staging::open(parent, folder, true)?;
-        let record = PendingDraft::prepare(&area, path, &pin, text)?;
+        let area = Staging::temporary(parent, true)?;
+        let record = PendingDraft::prepare(&area, path, text)?;
         tx.replace(text.as_bytes())?;
         tx.commit()?;
         Ok(record.committed())
@@ -294,8 +285,8 @@ mod tests {
         let parent = pins.last().unwrap();
         let original = relative::open(parent, basename(&path).unwrap(), Mode::Anchor).unwrap();
         let mut tx = Transaction::open(&original).unwrap();
-        let area = Staging::open(parent, root, true).unwrap();
-        let _pending = PendingDraft::prepare(&area, &path, &original, "draft").unwrap();
+        let area = Staging::temporary(parent, true).unwrap();
+        let _pending = PendingDraft::prepare(&area, &path, "draft").unwrap();
         tx.replace(b"draft").unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"original");
         assert!(fs::write(&path, "concurrent modification").is_err());
@@ -322,7 +313,9 @@ mod tests {
         assert_eq!(git(root, &["ls-files", "-z"]), b"tracked.txt\0");
         assert_eq!(git(root, &["show", ":tracked.txt"]), b"original");
         let record = recovery::pending_recovery(root).unwrap().unwrap();
-        let choices = recovery::recoveries(root, &record, false).unwrap();
+        assert!(record.starts_with(env::temp_dir()) && !record.starts_with(root));
+        assert!(!root.join(recovery::LEGACY_NAME).exists());
+        let choices = recovery::recoveries(root, &path, false).unwrap();
         let draft = choices.iter().find(|item| item.label() == "Rascunho").unwrap();
         assert_eq!(draft.preview(100).unwrap(), b"draft");
         fs::write(&path, "concurrent creation").unwrap();
@@ -333,6 +326,8 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), b"draft");
         assert!(recovery::pending_recovery(root).unwrap().is_none());
         assert_eq!(fs::read(&draft.source).unwrap(), b"draft");
+        drop(choices);
+        fs::remove_dir_all(record.parent().unwrap()).unwrap();
     }
 
     #[test]
@@ -358,7 +353,11 @@ mod tests {
         assert_ne!(fs::metadata(&target).unwrap().file_attributes() & FILE_ATTRIBUTE_HIDDEN.0, 0);
         assert!(recovery::pending_recovery(root).unwrap().is_none());
 
-        let marker = root.join(super::super::staging::NAME).join(".phoenix-save-Legacy.target");
+        let stage = root.join(recovery::LEGACY_NAME);
+        assert!(!stage.exists());
+        fs::create_dir(&stage).unwrap();
+        fs::write(stage.join(".gitignore"), b"# Phoenix IDE private save area v1\n*\n").unwrap();
+        let marker = stage.join(".phoenix-save-Legacy.target");
         let source = marker.with_extension("original");
         fs::rename(&target, &source).unwrap();
         fs::write(&marker, recovery::encode_target(&target).unwrap()).unwrap();
@@ -389,10 +388,10 @@ mod tests {
         let target = root.join("copy");
         let pins = pinned_parent(root, &target).unwrap();
         let parent = pins.last().unwrap();
-        let area = Staging::open(parent, root, true).unwrap();
-        let result = publish_new(&area, parent, &target, Concurrent(&target, false), None);
+        let result = publish_new(parent, &target, Concurrent(&target, false), None);
         assert_eq!(result.unwrap_err().kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read(&target).unwrap(), b"another writer");
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
     }
 
     #[test]
@@ -409,6 +408,8 @@ mod tests {
         let copy = root.join("copy");
         assert!(matches!(write_text(root, &copy, None, "draft").unwrap(), WriteOutcome::Saved(_)));
         assert_eq!(fs::read(copy).unwrap(), b"draft");
+        assert!(!root.join(recovery::LEGACY_NAME).exists());
+        assert_eq!(fs::read_dir(root).unwrap().count(), 3);
         assert!(recovery::pending_recovery(root).unwrap().is_none());
     }
 
@@ -423,8 +424,8 @@ mod tests {
             let parent = pins.last().unwrap();
             let pin = relative::open(parent, basename(&path).unwrap(), Mode::Anchor).unwrap();
             let mut tx = Transaction::open(&pin).unwrap();
-            let area = Staging::open(parent, root, true).unwrap();
-            let _pending = PendingDraft::prepare(&area, &path, &pin, "draft").unwrap();
+            let area = Staging::temporary(parent, true).unwrap();
+            let _pending = PendingDraft::prepare(&area, &path, "draft").unwrap();
             tx.replace(b"draft").unwrap();
             // Return without committing, as on an ordinary write or flush error.
         }

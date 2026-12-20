@@ -12,7 +12,7 @@ pub(crate) use listing::for_each_child;
 #[cfg(windows)]
 mod recycle_bin;
 mod recovery;
-pub(crate) use recovery::{Recovery, is_artifact, pending_recovery, recoveries, restore};
+pub(crate) use recovery::{Recovery, export_recovery, is_artifact, pending_recovery, recoveries, restore};
 mod save;
 pub(crate) use save::{DiskConflict, EDIT_BYTES, WriteOutcome, write_text};
 #[cfg(windows)]
@@ -207,8 +207,7 @@ pub(crate) fn paste_file(root: &Path, folder: &Path, source: &Path) -> io::Resul
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         Err(e) => return Err(e),
     }
-    let area = staging::Staging::open(parent, folder, true)?;
-    save::publish_new(&area, parent, &folder.join(name), source, None)
+    save::publish_new(parent, &folder.join(name), source, None)
 }
 
 pub fn create_folder(root: &Path, folder: &Path, name: &str) -> io::Result<PathBuf> {
