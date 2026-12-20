@@ -3,7 +3,7 @@ name: phoenix-readme
 description: Cria ou reescreve o README.md no estilo minimalista do Phoenix IDE, com captura de tela somente quando enviada na chamada.
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Phoenix README
@@ -11,6 +11,10 @@ metadata:
 Crie ou reescreva o `README.md` na raiz do projeto. Use o idioma da documentação do projeto; na ausência de uma referência, escreva em pt-BR.
 
 Leia o README existente, os manifestos, os scripts e a documentação relevante. Confirme o que o produto faz, como começar e quais links funcionam. Ao reescrever, preserve requisitos, avisos e créditos essenciais.
+
+## Destaques
+
+Use apenas negrito para destacar termos e rótulos, sem fundo: `(**pwsh**)` em Markdown ou `<strong>pwsh</strong>` em blocos HTML. Não use código inline para dar ênfase. Mantenha os comandos que o leitor deve executar em blocos de código.
 
 ## Cabeçalho
 
