@@ -6,6 +6,9 @@
 - Ao renomear um arquivo na árvore, só o nome fica selecionado. Use `Ctrl+A` se quiser trocar também a extensão.
 - O Phoenix guarda novos rascunhos de recuperação na pasta temporária do Windows, sem criar `.phoenix-staging` nos projetos. Se um salvamento for interrompido, reabra o arquivo para ver o rascunho e salvar uma cópia sem substituir o original.
 
+### Skills
+- A skill **phoenix-gpui-design** passa a proibir contornos, anéis de foco e bordas coloridas em campos, botões e outros controles. Foco e estado são mostrados por fundo, cor e cursor.
+
 ## 0.20
 
 ### Arquivos
