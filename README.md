@@ -33,6 +33,7 @@
 - [Chat dos agentes](docs/chat.md) e [Arquivos e Git](docs/arquivos-e-git.md)
 - [Preferências](docs/preferencias.md), [Atualizações](docs/atualizacoes.md) e [Verificação no Windows](docs/testes.md)
 - [Phoenix Web: acesso privado e instalação no celular](docs/preferencias.md#phoenix-web)
+- [Phoenix Web: arquitetura e invariantes](docs/phoenix-web.md)
 
 ## Integrações
 
