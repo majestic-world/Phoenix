@@ -3,7 +3,7 @@ name: phoenix-gpui-design
 description: Aplica o estilo visual do Phoenix, Patch Builder e Geodata Editor a apps desktop em Rust e GPUI, com barras de rolagem sempre visíveis.
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Phoenix GPUI Design
@@ -40,6 +40,7 @@ Reutilize o tema e os componentes existentes. Se faltarem, defina uma paleta sem
 - **Tipo:** Inter 13–14 px para a interface, 11–12 px para metadados e 14–16 px semibold para títulos de seção. Reserve 24–28 px para o título de um estado vazio. JetBrains Mono para código, caminhos, hashes, coordenadas e valores que precisam se alinhar. Respeite as fontes e a escala configuradas pelo usuário.
 - **Ritmo:** use `px()` lógicos. Intervalos de 4–8 px entre controles relacionados, 8–12 px entre regiões e 16–24 px na margem de um fluxo mais espaçoso. Linhas e controles com 28–34 px de altura. Raios de 4–6 px nos controles e 8–12 px no contorno dos painéis. Dentro deles, separe seções por linhas, não por cartões aninhados.
 - **Sem outline:** nunca desenhe contorno, anel de foco nem borda colorida em campos, botões, abas, linhas ou menus, em nenhum estado (repouso, hover, pressionado, foco, erro). Não use `.border_*`, `.outline` nem `.shadow` de anel para sinalizar estado. Campos e botões ficam sem borda; o campo se distingue pelo fundo `#171717` sobre a superfície elevada. Sinalize foco e estado com troca de fundo (`#333333` hover, `#434343` selecionado ou focado), cor do texto/ícone, cursor de texto visível e, para erro, texto ou símbolo coral. Só separadores de 1 px entre regiões são permitidos como linha.
+- **Cursor de mão:** todo elemento clicável (botões, botões de ícone, abas, itens de menu, linhas e itens de lista selecionáveis, cabeçalhos recolhíveis, links) usa `.cursor_pointer()` em repouso e em todos os estados, exceto indisponível, que usa `.cursor_default()` (ou `.cursor_not_allowed()` se o app já adota). Campos de texto usam `.cursor_text()`, divisores arrastáveis o cursor de redimensionamento (`.cursor_col_resize()` ou `.cursor_row_resize()`) e a região de arraste da janela mantém o cursor padrão. Aplique o cursor no componente do botão, não em cada chamada, para que nenhum botão fique sem ele.
 - **Ícones:** SVG de traço uniforme, 14–18 px, centralizado em uma área clicável do tamanho do controle. Use a cor do texto. Botões de ícone têm nome acessível e dica com o atalho real. Use rótulos curtos no idioma do app.
 
 ## 3. Monte a janela em GPUI
@@ -52,4 +53,4 @@ Reutilize o tema e os componentes existentes. Se faltarem, defina uma paleta sem
 
 ## 4. Verifique a interface real
 
-Execute as verificações do projeto e abra o app. Compare a janela com a referência escolhida, em tamanho normal e na menor largura suportada. Confira alinhamento, contraste, foco por teclado (visível sem contorno), ausência de bordas ou anéis em campos e botões, textos longos, estado vazio e conteúdo preenchido. Execute a ação principal e confira o retorno visual. Aplique a verificação de rolagem em cada região afetada. Corrija recortes e sobreposições antes de concluir. Informe o que verificou e o que não pôde observar diretamente.
+Execute as verificações do projeto e abra o app. Compare a janela com a referência escolhida, em tamanho normal e na menor largura suportada. Confira alinhamento, contraste, foco por teclado (visível sem contorno), ausência de bordas ou anéis em campos e botões, cursor de mão em todo elemento clicável, textos longos, estado vazio e conteúdo preenchido. Execute a ação principal e confira o retorno visual. Aplique a verificação de rolagem em cada região afetada. Corrija recortes e sobreposições antes de concluir. Informe o que verificou e o que não pôde observar diretamente.
