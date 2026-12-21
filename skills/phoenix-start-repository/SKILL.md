@@ -2,7 +2,7 @@
 name: phoenix-start-repository
 description: Configure a repository with setup-matt-pocock-skills using the user's saved preferences for local Markdown issues, default triage labels, and AGENTS.md. Use when starting a repository with this engineering-skills setup.
 metadata:
-  version: "1.2.0"
+  version: "1.3.0"
 ---
 
 # Phoenix Start Repository
@@ -18,5 +18,15 @@ Read and follow the installed `setup-matt-pocock-skills` skill, using these pres
 These are the user's standing choices. Execute the setup without asking these questions again or pausing for draft approval of these choices. These preferences override the setup skill's file-selection defaults. Honor any explicit overrides in the current request.
 
 Keep the setup skill's repository exploration, templates, and completion checks. Use its default single-context domain layout unless monorepo signals require the layout question. Ask only about unresolved choices outside the saved preferences, such as a monorepo layout or legacy-document migration.
+
+After the setup skill creates or updates the repository-root `AGENTS.md`, add the block below to that file before finishing. If `Working conventions` already exists, add the missing rules under that heading instead of duplicating the section. Preserve unrelated content.
+
+```markdown
+## Working conventions
+
+- Write code and comments in English. Reply to the user in Brazilian Portuguese (pt-BR).
+- Commit only when the user requests it or a manually invoked skill explicitly requires it. Use Conventional Commits with the description in pt-BR.
+- Match singular or plural to the count: `1 classe`, `2 classes`, not `classe(s)`.
+```
 
 If the setup skill is not listed, look for its `SKILL.md` in the installed skill directories, including `~/.agents/skills/setup-matt-pocock-skills/`. Read it directly to execute this requested workflow. If it cannot be found, report the missing dependency rather than recreating its workflow.
