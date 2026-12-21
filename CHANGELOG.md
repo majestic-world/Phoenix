@@ -13,6 +13,8 @@
 - A skill **phoenix-gpui-design** passa a exigir cursor de mão em todos os botões e outros elementos clicáveis.
 - A skill **phoenix-gpui-design** passa a exigir a fonte Inter em todo texto da interface e tamanho mínimo de 13 px, inclusive em metadados.
 - As skills **gpui-design**, **gpui-win-ui-like** e **phoenix-gpui-design** passam a exigir que todo campo de texto perca o foco ao clicar fora dele, evitando o cursor e o destaque de foco presos no input.
+- A nova skill **gio-design** traz para apps em Go e Gio as mesmas orientações da **gpui-design**: composição guiada pela tarefa, referências visuais, as cinco regras de interface e o roteiro de verificação na janela real.
+- A nova skill **gio-win-ui-like**, de uso manual, orienta a criação de interfaces em Go e Gio com a aparência do WinUI 3 no Windows 11, em temas claro e escuro, com as mesmas referências visuais da **gpui-win-ui-like**.
 
 ## 0.20
 

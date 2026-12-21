@@ -1,0 +1,4 @@
+interface:
+  display_name: "Gio Design"
+  short_description: "Design desktop em Go e Gio orientado pela tarefa"
+  default_prompt: "Use $gio-design para criar ou ajustar esta interface em Go e Gio conforme a tarefa e a identidade do produto."
