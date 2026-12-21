@@ -1,0 +1,7 @@
+interface:
+  display_name: "GPUI WinUI 3 Like"
+  short_description: "Interfaces em Rust e GPUI com a aparência do WinUI 3"
+  default_prompt: "Use $gpui-win-ui-like para criar ou ajustar esta interface em Rust e GPUI com a aparência do WinUI 3 no Windows 11."
+
+policy:
+  allow_implicit_invocation: false

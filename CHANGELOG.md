@@ -7,6 +7,7 @@
 - O Phoenix guarda novos rascunhos de recuperação na pasta temporária do Windows, sem criar `.phoenix-staging` nos projetos. Se um salvamento for interrompido, reabra o arquivo para ver o rascunho e salvar uma cópia sem substituir o original.
 
 ### Skills
+- A nova skill **gpui-win-ui-like** orienta a criação de interfaces em Rust e GPUI com a aparência do WinUI 3 no Windows 11. Inclui referências visuais de apps, controles e temas claro e escuro.
 - A skill **phoenix-gpui-design** passa a proibir contornos, anéis de foco e bordas coloridas em campos, botões e outros controles. Foco e estado são mostrados por fundo, cor e cursor.
 - A skill **phoenix-gpui-design** passa a exigir cursor de mão em todos os botões e outros elementos clicáveis.
 - A skill **phoenix-gpui-design** passa a exigir a fonte Inter em todo texto da interface e tamanho mínimo de 13 px, inclusive em metadados.
