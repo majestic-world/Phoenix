@@ -885,6 +885,34 @@ impl Review {
         );
     }
 
+    /// Drop the commits made since the branch's last pushed one, after one confirmation.
+    fn discard_unpushed(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(repo) = &self.repo else { return };
+        let (Some(branch), Some(head)) = (repo.current_branch(), repo.head()) else { return };
+        let (root, branch, head) = (repo.root.clone(), branch.to_owned(), head.to_owned());
+        let (title, detail, done) = match repo.unpushed {
+            0 => return,
+            1 => (
+                "Descartar 1 commit não enviado?".to_owned(),
+                format!("O commit de {branch} que não está no remoto será descartado, com as mudanças que ele fez nos arquivos. Alterações ainda não commitadas são mantidas."),
+                "1 commit descartado.".to_owned(),
+            ),
+            n => (
+                format!("Descartar {n} commits não enviados?"),
+                format!("Os {n} commits de {branch} que não estão no remoto serão descartados, com as mudanças que eles fizeram nos arquivos. Alterações ainda não commitadas são mantidas."),
+                format!("{n} commits descartados."),
+            ),
+        };
+        confirm(&title, &detail, "Descartar commits", true, w, cx, move |v, _, cx| {
+            v.enqueue(Write::Checkout(Box::new(move || {
+                repository::discard_unpushed(&root, &branch, &head)
+                    .map_err(|e| anyhow::anyhow!("{e:#}"))?;
+                // Git keeps the old tip for a while, so name it for a change of mind.
+                Ok(format!("{done} O último era {}.", head.get(..7).unwrap_or(&head)))
+            })), cx);
+        });
+    }
+
     /// Read the repository from scratch, as the refresh button asks.
     fn reload(&mut self, cx: &mut Context<Self>) {
         self.fresh = true;
@@ -1685,6 +1713,10 @@ impl Review {
         let this = cx.weak_entity();
         let changed = !repo.files.is_empty();
         let discardable = repo.can_discard_all;
+        // Only a branch in a repository with a remote has a pushed commit to return to.
+        let unpushed = repo.unpushed > 0
+            && repo.current_branch().is_some()
+            && (repo.upstream.is_some() || repo.remote.is_some());
         let stashed = repo.stashed;
         Button::new("git-more")
             .track_focus(&self.more_focus)
@@ -1734,6 +1766,12 @@ impl Review {
                         "icons/undo-2.svg",
                         if discardable { Entry::Danger } else { Entry::Disabled },
                         |v, w, cx| v.discard_all(w, cx),
+                    ))
+                    .item(item(
+                        "Descartar commits não enviados",
+                        "icons/trash-2.svg",
+                        if unpushed { Entry::Danger } else { Entry::Disabled },
+                        Review::discard_unpushed,
                     ))
             })
     }

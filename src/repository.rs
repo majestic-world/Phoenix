@@ -796,6 +796,10 @@ impl Snapshot {
     pub fn current_branch(&self) -> Option<&str> {
         (!self.detached).then_some(self.branch.as_str())
     }
+    /// The commit checked out when this snapshot was read.
+    pub fn head(&self) -> Option<&str> {
+        self.head.as_deref()
+    }
     /// The repository has at least one commit.
     pub fn has_commits(&self) -> bool {
         self.head.is_some()
@@ -1345,6 +1349,30 @@ pub fn create_branch(dir: &Path, name: &str) -> Result<()> {
     run(dir, &["switch", "-c", name])?;
     Ok(())
 }
+/// Move `branch` back to its newest commit already on a remote, dropping the commits made
+/// since. Uncommitted changes stay; Git refuses, changing nothing, when they collide.
+/// `head` is the commit the user saw when agreeing to it.
+pub fn discard_unpushed(dir: &Path, branch: &str, head: &str) -> Result<()> {
+    let _guard = checkout_guard(dir)?;
+    let Status { info, .. } = read_index(dir)?;
+    ensure!(
+        info.oid.as_deref() == Some(head) && info.head.as_deref() == Some(branch),
+        "A branch mudou. Revise os commits antes de descartá-los."
+    );
+    // Following first parents stays on this branch across merges of other ones.
+    let commits = text(
+        dir,
+        &["rev-list", "--topo-order", "--first-parent", head, "--not", "--remotes"],
+    )?;
+    let oldest = commits.lines().last().context("Todos os commits desta branch já foram enviados.")?;
+    let target = text(dir, &["rev-parse", "--verify", "--quiet", &format!("{oldest}^1")])
+        .ok()
+        .context("Nenhum commit desta branch está no remoto, então não há para onde voltar.")?;
+    run(dir, &["reset", "--keep", &target]).context(
+        "Os commits foram mantidos. Se houver alterações locais nos mesmos arquivos, guarde-as ou descarte-as antes."
+    )?;
+    Ok(())
+}
 /// Put every uncommitted change, new files included, away on the stash.
 pub fn stash(dir: &Path) -> Result<()> {
     // The stash saves new files through a pathspec of its own, which literal pathspecs
@@ -1680,6 +1708,66 @@ mod tests {
         assert_eq!(text(&root, &["log", "-1", "--format=%s"])?, "primeiro");
         assert_eq!(text(&root, &["show", "HEAD:a.txt"])?, "corrigido");
         assert_eq!(text(&root, &["rev-list", "--count", "HEAD"])?, "1");
+        Ok(())
+    }
+
+    #[test]
+    fn discarding_unpushed_commits_returns_to_the_remote_and_keeps_local_changes() -> Result<()> {
+        let repo = queue_repository()?;
+        let root = repo.path();
+        let head = || text(root, &["rev-parse", "HEAD"]);
+        let commit_file = |name: &str, content: &str| -> Result<()> {
+            fs::write(root.join(name), content)?;
+            run(root, &["add", "--", name])?;
+            run(root, &["commit", "-qm", name])?;
+            Ok(())
+        };
+        commit_file("shared", "base")?;
+        commit_file("edited", "base")?;
+        let pushed = head()?;
+        // Without anything on a remote there is no commit to return to.
+        assert!(discard_unpushed(root, "main", &pushed).is_err());
+        assert_eq!(head()?, pushed);
+        run(root, &["update-ref", "refs/remotes/origin/main", &pushed])?;
+        assert!(discard_unpushed(root, "main", &pushed).is_err(), "nothing to discard");
+
+        // An unpublished branch that also merged another local branch.
+        create_branch(root, "other")?;
+        commit_file("other", "x")?;
+        let other = head()?;
+        switch_branch(root, "main", false)?;
+        create_branch(root, "feature")?;
+        commit_file("shared", "feature")?;
+        let stale = head()?;
+        run(root, &["merge", "-q", "--no-edit", "other"])?;
+        commit_file("new", "x")?;
+        let tip = head()?;
+        assert_eq!(Snapshot::load(root, None, false)?.unpushed, 4);
+
+        // A commit or branch the user did not see is never discarded.
+        assert!(discard_unpushed(root, "feature", &stale).is_err());
+        assert!(discard_unpushed(root, "main", &tip).is_err());
+
+        // A local edit to a file the commits changed blocks the whole operation.
+        fs::write(root.join("shared"), "local edit")?;
+        assert!(discard_unpushed(root, "feature", &tip).is_err());
+        assert_eq!(head()?, tip);
+        assert_eq!(fs::read_to_string(root.join("shared"))?, "local edit");
+        fs::write(root.join("shared"), "feature")?;
+
+        fs::write(root.join("edited"), "local edit")?;
+        fs::write(root.join("untracked"), "x")?;
+        fs::write(root.join("staged"), "x")?;
+        run(root, &["add", "staged"])?;
+        discard_unpushed(root, "feature", &tip)?;
+        assert_eq!(head()?, pushed);
+        assert_eq!(text(root, &["branch", "--show-current"])?, "feature");
+        assert_eq!(text(root, &["rev-parse", "other"])?, other);
+        assert_eq!(fs::read_to_string(root.join("shared"))?, "base");
+        assert!(!root.join("new").exists() && !root.join("other").exists());
+        assert_eq!(fs::read_to_string(root.join("edited"))?, "local edit");
+        assert!(root.join("untracked").exists() && root.join("staged").exists());
+        assert_eq!(Snapshot::load(root, None, false)?.unpushed, 0);
         Ok(())
     }
 

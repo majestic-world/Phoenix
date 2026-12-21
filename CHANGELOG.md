@@ -6,6 +6,9 @@
 - Ao renomear um arquivo na árvore, só o nome fica selecionado. Use `Ctrl+A` se quiser trocar também a extensão.
 - O Phoenix guarda novos rascunhos de recuperação na pasta temporária do Windows, sem criar `.phoenix-staging` nos projetos. Se um salvamento for interrompido, reabra o arquivo para ver o rascunho e salvar uma cópia sem substituir o original.
 
+### Git
+- O menu **⋯** do Git tem a opção **Descartar commits não enviados**, que volta a branch ao último commit que já está no remoto. O Phoenix mostra quantos commits serão descartados e pede confirmação; as alterações ainda não commitadas são mantidas.
+
 ### Skills
 - A skill **phoenix-pipeline-deploy** e os comandos `make deploy` e `make deploy-preview` do Phoenix passam a usar scripts `.mjs` com Node.js, sem depender do PowerShell nem mudar o formato exigido pelo atualizador.
 - A skill **phoenix-start-repository** passa a incluir no `AGENTS.md` regras para código e comentários em inglês, respostas e descrições de commit em pt-BR, quando fazer commits e como usar singular e plural em contagens.
