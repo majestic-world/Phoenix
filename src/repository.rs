@@ -1368,6 +1368,9 @@ pub fn discard_unpushed(dir: &Path, branch: &str, head: &str) -> Result<()> {
     let target = text(dir, &["rev-parse", "--verify", "--quiet", &format!("{oldest}^1")])
         .ok()
         .context("Nenhum commit desta branch está no remoto, então não há para onde voltar.")?;
+    // Reset takes a file rewritten with the same content for an edit until its index
+    // entry is refreshed. The refresh fails when real edits exist; reset judges those.
+    let _ = run(dir, &["update-index", "-q", "--refresh"]);
     run(dir, &["reset", "--keep", &target]).context(
         "Os commits foram mantidos. Se houver alterações locais nos mesmos arquivos, guarde-as ou descarte-as antes."
     )?;

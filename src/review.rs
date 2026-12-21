@@ -1769,7 +1769,7 @@ impl Review {
                     ))
                     .item(item(
                         "Descartar commits não enviados",
-                        "icons/trash-2.svg",
+                        "icons/trash.svg",
                         if unpushed { Entry::Danger } else { Entry::Disabled },
                         Review::discard_unpushed,
                     ))
