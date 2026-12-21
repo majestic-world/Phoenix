@@ -1,0 +1,4 @@
+interface:
+  display_name: "GPUI Design"
+  short_description: "Design desktop em Rust e GPUI orientado pela tarefa"
+  default_prompt: "Use $gpui-design para criar ou ajustar esta interface em Rust e GPUI conforme a tarefa e a identidade do produto."
