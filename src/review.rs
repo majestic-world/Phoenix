@@ -894,12 +894,12 @@ impl Review {
             0 => return,
             1 => (
                 "Descartar 1 commit não enviado?".to_owned(),
-                format!("O commit de {branch} que não está no remoto será descartado, com as mudanças que ele fez nos arquivos. Alterações ainda não commitadas são mantidas."),
+                format!("Tudo o que foi feito nesse commit será perdido na branch {branch}: arquivos criados serão apagados, e os alterados ou excluídos voltarão à versão do último commit enviado. Não dá para desfazer pelo Phoenix. Alterações ainda não commitadas são mantidas."),
                 "1 commit descartado.".to_owned(),
             ),
             n => (
                 format!("Descartar {n} commits não enviados?"),
-                format!("Os {n} commits de {branch} que não estão no remoto serão descartados, com as mudanças que eles fizeram nos arquivos. Alterações ainda não commitadas são mantidas."),
+                format!("Tudo o que foi feito nesses {n} commits será perdido na branch {branch}: arquivos criados serão apagados, e os alterados ou excluídos voltarão à versão do último commit enviado. Não dá para desfazer pelo Phoenix. Alterações ainda não commitadas são mantidas."),
                 format!("{n} commits descartados."),
             ),
         };
