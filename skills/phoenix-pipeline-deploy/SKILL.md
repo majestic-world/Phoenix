@@ -3,7 +3,7 @@ name: phoenix-pipeline-deploy
 description: Cria ou adapta make deploy e make deploy-preview para GitHub Releases, preservando o contrato de atualização dos apps já instalados.
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Phoenix Pipeline Deploy
@@ -24,33 +24,45 @@ Procure o consumidor da atualização no código, nas dependências, nos testes 
 
 ## 2. Instale o fluxo
 
-Para um instalador Windows com versão em `ProductVersion`, SemVer e GitHub Releases, copie [scripts/github-release.ps1](scripts/github-release.ps1) para `scripts/github-release.ps1` no projeto de destino. Mantenha uma única cópia no projeto. A skill instalada não pode ser uma dependência em tempo de execução. O script inclui progresso, duração, modo texto, verificação da branch e da tag, rascunho, integridade, promoção e sincronização da tag.
+Para um instalador Windows com versão em `ProductVersion`, SemVer e GitHub Releases, copie [scripts/github-release.mjs](scripts/github-release.mjs) para `scripts/github-release.mjs` no projeto de destino. Use Node.js 22.12+ e Git. GitHub CLI atualizado é necessário apenas para publicar. O módulo lê `ProductVersion` direto do executável e não exige pacotes npm. Mantenha uma única cópia no projeto, sem depender da skill instalada em tempo de execução.
 
-Crie `scripts/deploy.ps1` como adaptador. Exemplo para um pacote Cargo único, com `make dist` gerando um instalador de nome fixo e tag sem prefixo. Substitua os valores pelo contrato levantado:
+Crie `scripts/deploy.mjs` como adaptador. Exemplo para um pacote Cargo único, com `make dist` gerando um instalador de nome fixo e tag sem prefixo. Substitua os valores pelo contrato levantado:
 
-```powershell
-#Requires -Version 7.4
-param([switch]$DryRun)
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
-Set-Location (Join-Path $PSScriptRoot '..')
-$metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-$version = ($metadata.packages | Where-Object name -ceq 'example').version
-if (!$version) { throw 'Pacote example não encontrado.' }
-& "$PSScriptRoot/github-release.ps1" -AppName 'Example' -Repository 'owner/example' `
-    -Branch 'main' -Version $version -Tag $version -Asset 'dist/Example.Installer.exe' `
-    -Build @('make', '-s', '--no-print-directory', 'dist') -DryRun:$DryRun
-exit $LASTEXITCODE
+```js
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { deploy, run } from "./github-release.mjs";
+
+try {
+    const { values } = parseArgs({ options: { "dry-run": { type: "boolean" } } });
+    process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+    const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"]));
+    const version = metadata.packages.find(({ name }) => name === "example")?.version;
+    if (!version) throw new Error("Pacote example não encontrado.");
+    await deploy({
+        appName: "Example",
+        repository: "owner/example",
+        branch: "main",
+        version,
+        tag: version,
+        asset: "dist/Example.Installer.exe",
+        build: ["make", "-s", "--no-print-directory", "dist"],
+        dryRun: values["dry-run"],
+    });
+} catch (error) {
+    console.error(`Falha: ${error.message}`);
+    process.exitCode = 1;
+}
 ```
 
-Passe o executável e os argumentos separados em `-Build`. O build deve usar o lockfile, gerar o anexo na pasta esperada e propagar falhas. Para Inno Setup, preserve o `AppId` e o escopo de instalação. Use a versão completa em `VersionInfoProductTextVersion` e somente a parte numérica em `VersionInfoVersion`. Se precisar de outro nome só para o deploy, use `/F` no ISCC. Preserve o caminho configurável do compilador.
+Passe o executável e cada argumento como um item de `build`. O build deve usar o lockfile, gerar o anexo na pasta esperada e propagar falhas. Para Inno Setup, preserve o `AppId` e o escopo de instalação. Use a versão completa em `VersionInfoProductTextVersion` e somente a parte numérica em `VersionInfoVersion`. Se precisar de outro nome só para o deploy, use `/F` no ISCC. Preserve o caminho configurável do compilador.
 
-Acrescente os alvos abaixo sem substituir a receita padrão do Makefile. Use tabulação na receita.
+Adicione ou atualize os alvos abaixo sem substituir a receita padrão do Makefile. Use tabulação na receita. Ao migrar um fluxo existente, remova os scripts PowerShell de deploy substituídos e atualize as referências a eles.
 
 ```makefile
 .PHONY: deploy deploy-preview
 deploy deploy-preview:
-	@pwsh -NoProfile -NonInteractive -File scripts/deploy.ps1 $(if $(filter deploy-preview,$@),-DryRun)
+	@node scripts/deploy.mjs $(if $(filter deploy-preview,$@),--dry-run)
 ```
 
 Para outro empacotador, plataforma, formato de versão, feed ou conjunto de anexos, adapte a cópia ou implemente o fluxo nas ferramentas nativas do projeto. Substitua a leitura de `ProductVersion` pela verificação equivalente do pacote. Verifique **todos** os anexos e assinaturas antes de tornar a atualização visível. Não troque uma verificação exigida pelo cliente por uma verificação mais fraca. Se o host não oferecer rascunhos, publique o manifesto de descoberta por último.

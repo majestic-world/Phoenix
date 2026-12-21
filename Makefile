@@ -9,7 +9,7 @@ dist:
 	node scripts/dist.mjs
 
 deploy deploy-preview:
-	@pwsh -NoProfile -NonInteractive -File scripts/deploy.ps1 $(if $(filter deploy-preview,$@),-DryRun)
+	@node scripts/deploy.mjs $(if $(filter deploy-preview,$@),--dry-run)
 
 dev:
 	node scripts/conpty.mjs "$(or $(CARGO_TARGET_DIR),target)/debug/conpty" --legacy-only
