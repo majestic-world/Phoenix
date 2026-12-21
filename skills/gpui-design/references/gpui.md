@@ -23,6 +23,24 @@ No `gpui-component` 0.12.0, verifique estes pontos separadamente.
 
 ## Foco e ativação
 
+**Clicar fora de um campo de texto tira o foco dele.** O GPUI não faz isso sozinho: clicar numa área sem `track_focus` mantém o foco no input, e o cursor de inserção fica piscando até outro campo ser clicado. Sem anel de foco, isso aparece como um campo "preso" em foco. Em cada campo de texto, envolva o controle (campo, prefixos, botões internos e popups dele) num contêiner com `.on_mouse_down_out(...)` que chama `window.blur()` apenas se o `FocusHandle` do campo estiver focado. A guarda impede apagar o foco de outro campo que acabou de recebê-lo. Se o app depende de atalhos de janela, foque o `FocusHandle` da raiz da view em vez de `window.blur()`. Enter e Escape que confirmam ou cancelam a edição fazem o mesmo.
+
+```rust
+let input_focus = self.exclude_input.read(cx).focus_handle(cx);
+
+div()
+    .id("exclude-field")
+    .on_mouse_down_out(cx.listener(move |_this, _event, window, cx| {
+        if input_focus.is_focused(window) {
+            window.blur();
+            cx.notify();
+        }
+    }))
+    .child(Input::new(&self.exclude_input))
+```
+
+Prefira centralizar isso no componente de campo do app, para que nenhum input fique sem a regra. Teste na janela real: clique no campo, clique numa área vazia, num texto e num botão sem relação, e confirme que o cursor de inserção e o sinal de foco somem. Depois clique em outro campo e confirme que ele recebe o foco.
+
 Guarde o `FocusHandle` na entidade da view. Para participar da ordem de Tab no GPUI citado, configure o handle com `cx.focus_handle().tab_index(0).tab_stop(true)` dentro do grupo de navegação e use `.track_focus(&handle)` no alvo. Em componentes prontos, respeite o handle e a navegação já existentes. Um ID estável deve identificar a ação ou registro, mesmo quando a lista for reordenada.
 
 Em `gpui-pre` 0.3.15, o `Div` pode aplicar hover após `.focus_visible(...)`. Inverter a ordem das chamadas no builder não resolve essa disputa. Uma opção é reservar o fundo para o foco enquanto o alvo está focado e ajustar apenas o conteúdo no hover. Este trecho estiliza uma ação habilitada dentro de `render`. As cores vêm do tema e o componente já fornece semântica, comando e tratamento de teclado.

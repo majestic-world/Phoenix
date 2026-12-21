@@ -14,7 +14,8 @@ Execute as verificações do projeto e abra a tela alterada com dados representa
 1. Inspecione inputs e botões primeiro. Percorra também os demais controles, inclusive os internos de busca, menus e diálogos. Observe repouso, hover, pressionado, foco por Tab e Shift+Tab, seleção, erro e indisponível. Reprove qualquer borda, outline, anel, sombra em volta ou contorno que reapareça por um quadro, inclusive após a troca de tema.
 2. Deixe o ponteiro parado **sobre** um botão e chegue a ele por Tab. Compare com hover sozinho. Repita no campo vazio, preenchido e inválido e na linha selecionada. Mova o ponteiro para fora e de volta sem clicar. O foco deve continuar inequívoco sem anel, com seleção e erro ainda identificáveis. Confira o cursor de inserção. Compare as capturas do próprio app lado a lado.
 3. Passe o mouse pelo texto, ícone, margem interna e áreas aninhadas de cada alvo habilitado. A mão deve cobrir todo o clique. Verifique edição de texto, divisão e arraste nas áreas correspondentes. Desabilitados ficam sem mão e sem ação.
-4. Execute o fluxo principal uma vez com mouse e outra com teclado. Confirme uma só ativação, ordem de foco, nomes acessíveis, feedback e recuperação após falha. Teste Escape e retorno do foco ao fechar camadas. Confirme que uma ação interna não aciona o elemento atrás.
+4. Clique em cada campo de texto e depois numa área vazia, num texto estático e num botão sem relação. O cursor de inserção e o fundo de foco devem sumir. Clique de um campo direto em outro: só o segundo fica focado. Confira também após Enter e Escape.
+5. Execute o fluxo principal uma vez com mouse e outra com teclado. Confirme uma só ativação, ordem de foco, nomes acessíveis, feedback e recuperação após falha. Teste Escape e retorno do foco ao fechar camadas. Confirme que uma ação interna não aciona o elemento atrás.
 
 ## Rolagem por região
 

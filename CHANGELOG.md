@@ -12,6 +12,7 @@
 - A skill **phoenix-gpui-design** passa a proibir contornos, anéis de foco e bordas coloridas em campos, botões e outros controles. Foco e estado são mostrados por fundo, cor e cursor.
 - A skill **phoenix-gpui-design** passa a exigir cursor de mão em todos os botões e outros elementos clicáveis.
 - A skill **phoenix-gpui-design** passa a exigir a fonte Inter em todo texto da interface e tamanho mínimo de 13 px, inclusive em metadados.
+- As skills **gpui-design**, **gpui-win-ui-like** e **phoenix-gpui-design** passam a exigir que todo campo de texto perca o foco ao clicar fora dele, evitando o cursor e o destaque de foco presos no input.
 
 ## 0.20
 

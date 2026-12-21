@@ -2,7 +2,7 @@
 name: gpui-design
 description: Cria, ajusta e revisa interfaces desktop em Rust e GPUI com composição e interação guiadas pela tarefa, identidade própria do produto e uso contido de cor. Use para decisões de layout, hierarquia, controles e comportamento de janelas GPUI.
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GPUI Design
@@ -38,6 +38,6 @@ Aplique também a controles prontos, componentes compostos, menus, diálogos e c
 
 ## Implemente e verifique
 
-Consulte [Implementação em GPUI](references/gpui.md) ao trabalhar com layout, ações, tipografia e estados. Use as APIs da versão do projeto. Deixe cada painel justificar o espaço que ocupa. Ao estreitar, mantenha a ação principal e uma forma de retornar ao contexto anterior.
+Consulte [Implementação em GPUI](references/gpui.md) ao trabalhar com layout, ações, tipografia e estados. Use as APIs da versão do projeto. **Todo campo de texto perde o foco quando o clique cai fora dele** (`on_mouse_down_out` com `window.blur()`); veja [Foco e ativação](references/gpui.md). Deixe cada painel justificar o espaço que ocupa. Ao estreitar, mantenha a ação principal e uma forma de retornar ao contexto anterior.
 
 Execute as verificações do projeto e siga o [roteiro na janela real](references/verification.md). Corrija problemas no componente ou tema responsável. Informe a referência que influenciou a decisão, o que adaptou ao produto, o que verificou de fato e o que ficou sem observação direta.

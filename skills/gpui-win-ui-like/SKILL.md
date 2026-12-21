@@ -3,7 +3,7 @@ name: gpui-win-ui-like
 description: Cria e ajusta interfaces desktop em Rust e GPUI com a aparência do WinUI 3 no Windows 11, em temas claro e escuro.
 disable-model-invocation: true
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # GPUI com aparência de WinUI 3
@@ -41,13 +41,14 @@ Use só as regiões que a tarefa exige. As imagens têm escalas diferentes: comp
 - **Tipografia:** no Windows, use a família Segoe UI Variable disponível no sistema, com Segoe UI como alternativa. Defina a família na raiz e no tema dos componentes. Comece com tamanho/entrelinha de 14/20 para corpo e comandos, 12/16 para legenda e metadados, 14/20 semibold para seções, 20/28 semibold para subtítulos e 28/36 semibold para título de página. Reserve monoespaçada para conteúdo técnico. Respeite a escala de texto e deixe a altura crescer com ela.
 - **Ícones:** use Segoe Fluent Icons quando disponível, ou SVG Fluent equivalente. Centralize glifos de 16 px em comandos e de 20 px em linhas de ajustes. Use a cor do texto, com nome acessível e dica para botões sem rótulo. Preserve o cursor padrão em botões, mão em links e cursor de texto na edição.
 - **Componentes:** consulte as [medidas e interações por controle](references/controls.md) para cada família que a tela usa. Estilize os componentes existentes antes de desenhar novos. Preserve edição, seleção de texto, IME, navegação por teclado e semântica acessível.
-- **Estado:** mantenha foco, seleção, expansão e rolagem na entidade da view, com IDs estáveis por item. Compartilhe ações entre menu, botão e atalho. Separe selecionado, hover, pressionado, foco por teclado e indisponível. Faça transições curtas apenas no elemento que mudou; com movimento reduzido, mostre o estado final diretamente.
+- **Estado:** mantenha foco, seleção, expansão e rolagem na entidade da view, com IDs estáveis por item. Compartilhe ações entre menu, botão e atalho. **Todo campo de texto perde o foco ao clicar fora dele:** o GPUI não faz isso sozinho, então envolva o campo num contêiner com `.on_mouse_down_out(...)` que chama `window.blur()` se o `FocusHandle` do campo estiver focado (ou foca a raiz da view quando houver atalhos de janela), e faça Enter e Escape encerrarem a edição do mesmo modo. Sem isso o marcador de foco e o cursor ficam presos até outro campo ser clicado. Separe selecionado, hover, pressionado, foco por teclado e indisponível. Faça transições curtas apenas no elemento que mudou; com movimento reduzido, mostre o estado final diretamente.
 
 ## 4. Compare com a referência
 
 Execute as verificações do projeto e abra o app real. Capture a mesma tarefa na largura normal e na mínima suportada. Compare primeiro a divisão da janela, depois linhas de base, altura dos controles, cantos, bordas e contraste. Corrija diferenças no componente ou token compartilhado, não com deslocamentos por instância.
 
 - Nos temas suportados, confira a janela ativa e inativa, conteúdo vazio e preenchido, rótulos longos e escala de 100% e 150% quando disponível. Em alto contraste, compare a separação dos controles com a [Calculadora](references/calculator-contrast.png).
+- Clique em cada campo de texto e depois numa área vazia: o marcador de foco e o cursor de inserção devem sumir.
 - Execute a ação principal com mouse e teclado. Confirme foco visível, seleção persistente ao sair com o ponteiro, controles indisponíveis inertes, retorno do foco ao fechar camadas e acesso ao último item rolável.
 - Se alterou o título, teste arraste, duplo clique, maximizar/restaurar, Snap Layouts quando disponível e fechamento com a confirmação do app. Verifique que clicar na busca ou nas abas não arrasta a janela.
 
