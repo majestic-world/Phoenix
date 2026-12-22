@@ -2,6 +2,9 @@
 
 ## 0.22
 
+### Skills
+- A skill **phoenix-pipeline-deploy** e os comandos `make deploy` e `make deploy-preview` voltam a ter o visual anterior à migração para Node.js, com logo, cores, animação de progresso e o resultado de cada etapa na mesma linha. A saída do build só aparece quando há falha.
+
 ### Git
 - O menu **⋯** do Git tem a opção **Descartar commits não enviados**, que volta a branch ao último commit que já está no remoto. O Phoenix mostra quantos commits serão descartados e pede confirmação; as alterações ainda não commitadas são mantidas.
 

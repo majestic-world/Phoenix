@@ -3,7 +3,7 @@ name: phoenix-pipeline-deploy
 description: Cria ou adapta make deploy e make deploy-preview para GitHub Releases, preservando o contrato de atualização dos apps já instalados.
 disable-model-invocation: true
 metadata:
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Phoenix Pipeline Deploy
@@ -31,12 +31,12 @@ Crie `scripts/deploy.mjs` como adaptador. Exemplo para um pacote Cargo único, c
 ```js
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { deploy, run } from "./github-release.mjs";
+import { deploy, reportFailure, run } from "./github-release.mjs";
 
 try {
     const { values } = parseArgs({ options: { "dry-run": { type: "boolean" } } });
     process.chdir(fileURLToPath(new URL("../", import.meta.url)));
-    const metadata = JSON.parse(run("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"]));
+    const metadata = JSON.parse(await run("cargo", ["metadata", "--locked", "--no-deps", "--format-version", "1"]));
     const version = metadata.packages.find(({ name }) => name === "example")?.version;
     if (!version) throw new Error("Pacote example não encontrado.");
     await deploy({
@@ -50,8 +50,7 @@ try {
         dryRun: values["dry-run"],
     });
 } catch (error) {
-    console.error(`Falha: ${error.message}`);
-    process.exitCode = 1;
+    reportFailure(error);
 }
 ```
 

@@ -1,26 +1,46 @@
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, createReadStream, fstatSync, openSync, readSync } from "node:fs";
 import { basename } from "node:path";
-import { styleText } from "node:util";
+import { promisify } from "node:util";
 
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const GITHUB_ORIGIN = /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i;
 const RELEASE_FIELDS = "tagName,targetCommitish,isDraft,isPrerelease,assets,url,databaseId";
 const align4 = (offset) => Math.ceil(offset / 4) * 4;
+const execFileAsync = promisify(execFile);
 
-export function run(program, args, { inherit = false } = {}) {
-	const result = spawnSync(program, args, {
-		encoding: "utf8",
-		stdio: inherit ? "inherit" : ["ignore", "pipe", "pipe"],
-		windowsHide: true,
-	});
-	if (result.error) throw result.error;
-	if (result.status !== 0) {
-		const details = [result.stderr?.trim(), result.stdout?.trim()].filter(Boolean).join("\n");
-		throw new Error(`${program}: ${result.signal ?? `exit ${result.status}`}${details ? `\n${details}` : ""}`);
+const interactive = Boolean(process.stdout.isTTY) && !process.env.CI && !process.env.NO_COLOR &&
+	process.env.TERM !== "dumb" && process.stdout.columns >= 56;
+const ansi = (code) => interactive ? `\x1b[${code}m` : "";
+const gold = ansi("38;2;248;204;122");
+const muted = ansi("38;2;147;153;172");
+const green = ansi("38;2;114;214;173");
+const red = ansi("38;2;255;128;125");
+const bold = ansi(1);
+const reset = ansi(0);
+const SPINNER = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏";
+const decimals = (digits) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const oneDecimal = decimals(1);
+const twoDecimals = decimals(2);
+
+// Asynchronous so the spinner keeps animating; output is captured and only shown on failure.
+export async function run(program, args) {
+	const pending = execFileAsync(program, args, { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+	pending.child.stdin?.end();
+	try {
+		return (await pending).stdout.trim();
+	} catch (error) {
+		// A string code means the process could not run or its output overflowed.
+		if (typeof error.code === "string") throw error;
+		const details = [error.stderr?.trim(), error.stdout?.trim()].filter(Boolean).join("\n");
+		throw new Error(`${program}: ${error.signal ?? `exit ${error.code}`}${details ? `\n${details}` : ""}`);
 	}
-	return result.stdout?.trim();
+}
+
+export function reportFailure(error) {
+	console.error(`\n  ${red}Falha:${reset} ${error.message}`);
+	process.exitCode = 1;
 }
 
 function parseVersion(text) {
@@ -163,7 +183,7 @@ export async function deploy({ appName, repository, branch = "main", version, ta
 	const started = performance.now();
 	const git = (...args) => run("git", args);
 	const gh = (...args) => run("gh", args);
-	const commit = git("rev-parse", "HEAD");
+	const commit = await git("rev-parse", "HEAD");
 	const semver = parseVersion(version);
 	const { prerelease } = semver;
 	const name = basename(asset);
@@ -179,27 +199,27 @@ export async function deploy({ appName, repository, branch = "main", version, ta
 		"--target", commit, "--title", `${appName} ${tag}`, "--generate-notes", "--draft"];
 	if (prerelease) create.push("--prerelease");
 
-	function assertReleaseCommit() {
-		if (git("branch", "--show-current") !== branch || git("rev-parse", "HEAD") !== commit) {
+	async function assertReleaseCommit() {
+		if (await git("branch", "--show-current") !== branch || await git("rev-parse", "HEAD") !== commit) {
 			throw new Error(`Publique a partir da ${branch}, sem trocar de commit durante o build.`);
 		}
-		if (git("status", "--porcelain", "--untracked-files=all")) {
+		if (await git("status", "--porcelain", "--untracked-files=all")) {
 			throw new Error("Há alterações locais. Faça commit antes de publicar ou use make deploy-preview.");
 		}
 	}
 
-	function assertRemote() {
-		const refs = git("ls-remote", "--refs", "origin", branchRef, tagRef).split(/\r?\n/);
+	async function assertRemote() {
+		const refs = (await git("ls-remote", "--refs", "origin", branchRef, tagRef)).split(/\r?\n/);
 		if (!refs.includes(`${commit}\t${branchRef}`)) {
 			throw new Error(`A ${branch} local difere de origin/${branch}. Sincronize os commits antes de publicar.`);
 		}
-		if (git("tag", "--list", tag) || refs.some((ref) => ref.endsWith(`\t${tagRef}`))) {
+		if (await git("tag", "--list", tag) || refs.some((ref) => ref.endsWith(`\t${tagRef}`))) {
 			throw new Error(`A tag ${tag} já existe. Use uma nova versão.`);
 		}
 		// Resolve redirects after a rename, but never publish to a fork.
-		const origin = GITHUB_ORIGIN.exec(git("remote", "get-url", "origin"));
+		const origin = GITHUB_ORIGIN.exec(await git("remote", "get-url", "origin"));
 		if (!origin) throw new Error("O remoto origin precisa apontar para um repositório do github.com.");
-		const info = JSON.parse(gh("repo", "view", `github.com/${origin[1]}`, "--json", "nameWithOwner,latestRelease,viewerPermission"));
+		const info = JSON.parse(await gh("repo", "view", `github.com/${origin[1]}`, "--json", "nameWithOwner,latestRelease,viewerPermission"));
 		if (info.nameWithOwner !== repository || !["WRITE", "MAINTAIN", "ADMIN"].includes(info.viewerPermission)) {
 			throw new Error(`Confira o destino de origin e a permissão de escrita em ${repository}.`);
 		}
@@ -209,11 +229,11 @@ export async function deploy({ appName, repository, branch = "main", version, ta
 		}
 	}
 
-	function verifyRelease(draft, installer) {
+	async function verifyRelease(draft, installer) {
 		// Read Latest itself after promoting a stable release.
 		const query = ["release", "view", "--repo", repo, "--json", RELEASE_FIELDS];
 		if (draft || prerelease) query.push(tag);
-		const release = JSON.parse(gh(...query));
+		const release = JSON.parse(await gh(...query));
 		if (release.tagName !== tag || release.targetCommitish !== commit ||
 			release.isDraft !== draft || release.isPrerelease !== prerelease) {
 			throw new Error(`A release ${tag} não corresponde ao commit ou canal esperado.`);
@@ -230,59 +250,85 @@ export async function deploy({ appName, repository, branch = "main", version, ta
 	let step = 0;
 	async function perform(label, action) {
 		const time = performance.now();
-		console.log(`  ${++step}/${dryRun ? 2 : 8}  ${label}`);
+		const line = `${muted}${++step}/${dryRun ? 2 : 8}${reset}  ${label}`;
+		let spinner;
+		let ok = false;
+		if (interactive) {
+			let frame = 0;
+			process.stdout.write(`  ${gold}${SPINNER[0]}${reset}  ${line}`);
+			spinner = setInterval(() => {
+				frame = (frame + 1) % SPINNER.length;
+				process.stdout.write(`\r  ${gold}${SPINNER[frame]}${reset}`);
+			}, 85);
+		} else {
+			process.stdout.write(`  ${line}`);
+		}
 		try {
-			return await action();
+			const result = await action();
+			ok = true;
+			return result;
 		} finally {
-			console.log(styleText("dim", `       ${((performance.now() - time) / 1000).toFixed(1)} s`));
+			clearInterval(spinner);
+			const milliseconds = performance.now() - time;
+			const elapsed = milliseconds < 1000 ? `${Math.floor(milliseconds)} ms` : `${oneDecimal.format(milliseconds / 1000)} s`;
+			if (interactive) {
+				const mark = ok ? `${green}✓` : `${red}×`;
+				const padding = " ".repeat(Math.max(2, 32 - label.length));
+				process.stdout.write(`\r  ${mark}${reset}  ${line}${padding}${muted}${elapsed}${reset}\n`);
+			} else {
+				process.stdout.write(` - ${ok ? "OK" : "FALHA"} (${elapsed})\n`);
+			}
 		}
 	}
 
-	console.log(`\n  ${styleText("bold", appName)} / ${dryRun ? "Prévia" : "Deploy"} · ${channel}`);
-	console.log(`  ${repository} · ${tag} · ${commit.slice(0, 7)}\n`);
+	console.log(`\n  ${gold}╭─  ─╮  ${bold}${appName}${reset}  ${muted}/  ${dryRun ? "Prévia" : "Deploy"} · ${channel}${reset}`);
+	console.log(`  ${gold}  ✦     ${reset}${repository}`);
+	console.log(`  ${gold}╰─  ─╯  ${tag}  ${muted}·  ${commit.slice(0, 7)}${reset}\n`);
 	if (!dryRun) {
-		await perform("Verificar acesso e destino", () => {
-			assertReleaseCommit();
-			gh("auth", "status", "--hostname", "github.com", "--active");
-			assertRemote();
+		await perform("Verificar acesso e destino", async () => {
+			await assertReleaseCommit();
+			await gh("auth", "status", "--hostname", "github.com", "--active");
+			await assertRemote();
 		});
 	}
-	await perform("Compilar e gerar instalador", () => run(build[0], build.slice(1), { inherit: true }));
-	const installer = await perform("Conferir versão e SHA-256 do instalador", () => inspectInstaller(asset, version));
-	console.log(`       ${asset} · ${(installer.size / 1024 ** 2).toFixed(2)} MiB\n       ${installer.digest}`);
+	await perform("Compilar e gerar instalador", () => run(build[0], build.slice(1)));
+	const installer = await perform("Conferir versão do instalador", () => inspectInstaller(asset, version));
+	console.log(`       ${muted}${asset}  ·  ${twoDecimals.format(installer.size / 1024 ** 2)} MiB\n       ${installer.digest}${reset}`);
 
-	if (!dryRun) {
-		await perform(`Conferir ${branch} e tag`, () => {
-			assertReleaseCommit();
-			assertRemote();
+	let summary;
+	if (dryRun) {
+		const args = create.map((arg) => /\s/.test(arg) ? JSON.stringify(arg) : arg);
+		console.log(`\n  ${muted}gh ${args.join(" ")}\n  ${download}${reset}`);
+		summary = "Prévia concluída. Nada foi publicado.";
+	} else {
+		await perform(`Conferir ${branch} e tag`, async () => {
+			await assertReleaseCommit();
+			await assertRemote();
 		});
 		const url = await perform("Enviar rascunho ao GitHub", () => gh(...create));
-		console.log(`       ${url}`);
-		const draft = await perform("Verificar anexo no GitHub", () => {
-			const release = verifyRelease(true, installer);
+		console.log(`       ${gold}${url}${reset}`);
+		const draft = await perform("Verificar anexo no GitHub", async () => {
+			const release = await verifyRelease(true, installer);
 			if (release.url !== url) throw new Error("O rascunho encontrado não é o que acabou de ser criado.");
 			return release;
 		});
-		await perform(`Publicar e verificar ${channel}`, () => {
+		await perform(`Publicar e verificar ${channel}`, async () => {
 			// Uploads can outlast another release. Recheck before making this draft visible.
-			assertRemote();
-			gh("api", "--hostname", "github.com", "--method", "PATCH",
+			await assertRemote();
+			await gh("api", "--hostname", "github.com", "--method", "PATCH",
 				`repos/${repository}/releases/${draft.databaseId}`, "-F", "draft=false",
 				"-f", `make_latest=${!prerelease}`, "--silent");
-			verifyRelease(false, installer);
+			await verifyRelease(false, installer);
 		});
-		await perform("Sincronizar tag local", () => {
-			git("fetch", "--no-tags", "origin", `${tagRef}:${tagRef}`);
-			if (git("rev-parse", `${tagRef}^{commit}`) !== commit) {
+		console.log(`       ${gold}${download}${reset}`);
+		await perform("Sincronizar tag local", async () => {
+			await git("fetch", "--no-tags", "origin", `${tagRef}:${tagRef}`);
+			if (await git("rev-parse", `${tagRef}^{commit}`) !== commit) {
 				throw new Error(`A tag ${tag} não aponta para o commit publicado.`);
 			}
 		});
+		summary = `Release ${tag} publicada.`;
 	}
-
-	if (dryRun) {
-		const args = create.map((arg) => /\s/.test(arg) ? JSON.stringify(arg) : arg);
-		console.log(`\n  gh ${args.join(" ")}`);
-	}
-	const summary = dryRun ? "Prévia concluída. Nada foi publicado." : `Release ${tag} publicada.`;
-	console.log(`\n  ${download}\n  ${styleText("green", summary)} · ${((performance.now() - started) / 1000).toFixed(1)} s\n`);
+	const duration = oneDecimal.format((performance.now() - started) / 1000);
+	console.log(`\n  ${green}${bold}${summary}${reset}  ${muted}${duration} s${reset}\n`);
 }
