@@ -968,6 +968,7 @@ mod tests {
                 ("Makefile", "build-app:\n\tcargo build\n", "build-app"),
                 ("sub/GNUmakefile", "deploy:\n\tpublish\n", "publish"),
                 ("scripts/build.mk", "# rules\n", "rules"),
+                ("fyne/main.go", "package main\n\nfunc main() {}\n", "func"),
             ] {
                 let offset = source.find(token).unwrap();
                 let spans = super::document_highlights(Path::new(name), source, &theme);

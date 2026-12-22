@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23
+
+### Arquivos
+- Arquivos Go (`.go`) abertos pela árvore agora têm destaque de sintaxe.
+
 ## 0.22
 
 ### Skills
