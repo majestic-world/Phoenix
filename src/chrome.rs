@@ -1306,7 +1306,7 @@ impl Phoenix {
                 .relative()
                 .children(update_notice)
                 .children(self.footer_overlay(w, cx))
-                .children(self.creator_overlay(cx))
+                .children(self.creator_overlay(w, cx))
                 .children(crate::modal::overlay(cx)),
         )
     }

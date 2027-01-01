@@ -2,6 +2,7 @@
 //! led by the action's glyph, labelled fields on quiet wells, and a footer for the buttons.
 use crate::theme::palette;
 use gpui::{prelude::*, *};
+use gpui_kit::component::input::{Input, InputState};
 
 /// The dialog's frame, on the panel color with a hairline edge.
 pub(crate) fn surface(width: Pixels) -> Div {
@@ -73,9 +74,10 @@ pub(crate) fn header(
                 .flex()
                 .flex_col()
                 .justify_center()
-                .child(div().text_size(px(15.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).child(title.into()))
+                .gap(px(2.))
+                .child(div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(title.into()))
                 .when(!detail.is_empty(), |d| {
-                    d.child(div().text_size(px(12.5)).line_height(px(16.)).text_color(rgb(p.muted)).child(detail))
+                    d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(rgb(p.muted)).child(detail))
                 }),
         )
         .when_some(close, |d, close| {
@@ -109,19 +111,26 @@ pub(crate) fn field(label: &'static str, control: impl IntoElement) -> Div {
         .flex()
         .flex_col()
         .gap(px(7.))
-        .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).text_color(rgb(palette().muted)).child(label))
+        .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(rgb(palette().muted)).child(label))
         .child(control)
 }
 
 /// A quiet well behind an input or select, visible on the dialog's panel color.
 pub(crate) fn well<E: Styled>(control: E) -> E {
     let p = palette();
-    control.bg(rgb(p.raised)).border_1().border_color(rgb(p.line)).rounded(px(8.))
+    control.min_h(px(36.)).bg(rgb(p.raised)).border_1().border_color(rgb(p.line)).rounded(px(8.))
+}
+
+/// A text input on a well. Focus lifts the fill instead of drawing the kit's ring, which
+/// is a hard white edge in themes with a white accent.
+pub(crate) fn text_field(state: &Entity<InputState>, w: &Window, cx: &App) -> Input {
+    let field = well(Input::new(state).focus_bordered(false)).text_size(px(14.));
+    if state.focus_handle(cx).is_focused(w) { field.bg(rgb(palette().selected)) } else { field }
 }
 
 /// Secondary text under a field.
 pub(crate) fn hint(text: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.)).line_height(px(17.)).text_color(rgb(palette().faint)).child(text.into())
+    div().text_size(px(13.)).line_height(px(18.)).text_color(rgb(palette().faint)).child(text.into())
 }
 
 /// Why the dialog can't go on.
@@ -131,8 +140,8 @@ pub(crate) fn error(text: impl Into<SharedString>) -> Div {
         .flex()
         .items_start()
         .gap(px(7.))
-        .text_size(px(12.))
-        .line_height(px(17.))
+        .text_size(px(13.))
+        .line_height(px(18.))
         .text_color(rgb(ink))
         .child(svg().path("icons/circle-alert.svg").size(px(14.)).flex_none().mt(px(1.)).text_color(rgb(ink)))
         .child(text.into())
@@ -148,6 +157,8 @@ pub(crate) fn footer() -> Div {
         .gap(px(8.))
         .px(px(20.))
         .py(px(14.))
+        // GPUI clips to the surface's box, not its curve: follow the inside of its border.
+        .rounded_b(px(11.))
         .border_t_1()
         .border_color(rgb(p.line))
         .bg(if p.light { rgb(p.raised) } else { rgba(0x00000033) })

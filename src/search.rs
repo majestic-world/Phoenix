@@ -1,11 +1,11 @@
 //! Project search, after IntelliJ's Search Everywhere: one field over the projects and
 //! worktrees listed in the rail, for when there are too many to scan by eye. F3 toggles it;
 //! the header's magnifier opens it. Tab switches tabs, Enter opens the selected folder.
-use crate::{Phoenix, modal, theme::palette, workspace::project_tile};
+use crate::{Phoenix, dialog, modal, theme::palette, workspace::project_tile};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     Icon, IconName,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     scroll::ScrollableElement,
 };
 use std::{collections::BinaryHeap, ops::Range, path::PathBuf};
@@ -13,8 +13,10 @@ use std::{collections::BinaryHeap, ops::Range, path::PathBuf};
 actions!(search, [ToggleSearch, SearchUp, SearchDown, NextScope, PreviousScope]);
 
 const CONTEXT: &str = "PhoenixSearch";
-const ROW_HEIGHT: f32 = 34.;
-const LIST_ROWS: usize = 12;
+const ROW_HEIGHT: f32 = 40.;
+const LIST_ROWS: usize = 11;
+/// Room beside the rows for the scrollbar, so it never covers what they end with.
+const SCROLLBAR: f32 = 16.;
 
 pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([
@@ -252,10 +254,10 @@ impl Search {
                     .h(px(ROW_HEIGHT))
                     .flex()
                     .items_end()
-                    .px(px(10.))
-                    .pb(px(6.))
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .px(px(12.))
+                    .pb(px(7.))
+                    .text_size(px(13.))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(p.faint))
                     .child(title)
                     .into_any_element();
@@ -266,10 +268,10 @@ impl Search {
         let selected = ix == self.selected;
         let current = place.path == self.current;
         let branch = |glyph: &'static str| {
-            svg().path(glyph).size(px(14.)).text_color(rgb(if current { place.tint } else { p.muted })).into_any_element()
+            svg().path(glyph).size(px(16.)).text_color(rgb(if current { place.tint } else { p.muted })).into_any_element()
         };
         let icon = match place.kind {
-            PlaceKind::Project => project_tile(&place.name, place.tint).size(px(16.)).into_any_element(),
+            PlaceKind::Project => project_tile(&place.name, place.tint).size(px(22.)).rounded(px(6.)).text_size(px(13.)).into_any_element(),
             PlaceKind::Primary => branch("icons/git-branch.svg"),
             PlaceKind::Linked => branch("icons/git-fork.svg"),
         };
@@ -291,16 +293,16 @@ impl Search {
             .min_w_0()
             .flex()
             .items_center()
-            .gap(px(9.))
-            .px(px(10.))
-            .rounded(px(6.))
+            .gap(px(11.))
+            .px(px(12.))
+            .rounded(px(8.))
             .cursor_pointer()
-            .text_size(px(13.))
+            .text_size(px(14.))
             .when(selected, |d| d.bg(rgb(p.selected)))
             .when(!selected, |d| d.hover(|d| d.bg(rgb(palette().raised))))
             .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
             .on_click(cx.listener(move |s, _, w, cx| s.open(ix, w, cx)))
-            .child(div().size(px(16.)).flex_none().flex().items_center().justify_center().child(icon))
+            .child(div().size(px(22.)).flex_none().flex().items_center().justify_center().child(icon))
             .child(
                 div()
                     .flex_none()
@@ -316,27 +318,28 @@ impl Search {
                         .flex_none()
                         .max_w(px(220.))
                         .truncate()
-                        .text_size(px(12.))
+                        .text_size(px(13.))
                         .text_color(rgb(p.muted))
                         .child(context.join(" › ")),
                 )
             })
-            .child(div().flex_1().min_w_0().truncate().text_size(px(12.)).text_color(rgb(p.faint)).child(path))
+            // Against the right edge, paths line up instead of starting wherever a name ends.
+            .child(div().flex_1().min_w_0().truncate().text_right().text_size(px(13.)).text_color(rgb(p.faint)).child(path))
             .when(place.sessions > 0, |d| {
                 d.child(
                     div()
                         .flex_none()
                         .flex()
                         .items_center()
-                        .gap(px(4.))
-                        .text_size(px(11.))
+                        .gap(px(5.))
+                        .text_size(px(13.))
                         .text_color(rgb(p.muted))
-                        .child(div().size(px(6.)).rounded_full().bg(rgb(p.git_added)))
+                        .child(div().size(px(7.)).rounded_full().bg(rgb(p.git_added)))
                         .child(place.sessions.to_string()),
                 )
             })
             .when(current, |d| {
-                d.child(div().flex_none().text_size(px(11.)).text_color(rgb(p.accent)).child("aberto"))
+                d.child(div().flex_none().text_size(px(13.)).text_color(rgb(p.accent)).child("aberto"))
             })
             .into_any_element()
     }
@@ -368,7 +371,7 @@ fn marked(text: &str, query: &str) -> AnyElement {
 }
 
 impl Render for Search {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette();
         let tabs = div().flex().items_center().gap(px(2.)).children(Scope::ALL.map(|scope| {
             let on = scope == self.scope;
@@ -377,20 +380,18 @@ impl Render for Search {
                 .role(Role::Tab)
                 .aria_label(scope.label())
                 .aria_selected(on)
-                .h(px(28.))
-                .px(px(11.))
+                .h(px(32.))
+                .px(px(13.))
                 .flex()
                 .items_center()
-                .rounded(px(6.))
-                .border_1()
+                .rounded(px(8.))
                 .cursor_pointer()
                 .text_size(px(13.))
                 .map(|d| {
                     if on {
-                        d.bg(rgb(p.accent_soft)).border_color(rgb(p.accent)).text_color(rgb(p.text))
+                        d.bg(rgb(p.selected)).font_weight(FontWeight::MEDIUM).text_color(rgb(p.text))
                     } else {
-                        d.border_color(transparent_black())
-                            .text_color(rgb(p.muted))
+                        d.text_color(rgb(p.muted))
                             .hover(|d| d.bg(rgb(palette().raised)).text_color(rgb(palette().text)))
                     }
                 })
@@ -398,8 +399,9 @@ impl Render for Search {
                 .on_click(cx.listener(move |s, _, _, cx| s.set_scope(scope, cx)))
                 .child(scope.label())
         }));
-        let field = Input::new(&self.input)
-            .prefix(Icon::new(IconName::Search).size(px(15.)).text_color(rgb(p.muted)))
+        let field = dialog::text_field(&self.input, w, cx)
+            .min_h(px(42.))
+            .prefix(Icon::new(IconName::Search).size(px(16.)).text_color(rgb(p.muted)))
             .cleanable(true)
             .aria_label("Pesquisar projetos");
         let count = self.rows.len();
@@ -419,6 +421,7 @@ impl Render for Search {
                 .relative()
                 .w_full()
                 .h(px(count.min(LIST_ROWS) as f32 * ROW_HEIGHT))
+                .when(count > LIST_ROWS, |d| d.pr(px(SCROLLBAR)))
                 .child(
                     uniform_list(
                         "search-results",
@@ -435,8 +438,8 @@ impl Render for Search {
             div()
                 .flex()
                 .items_center()
-                .gap(px(4.))
-                .child(div().px(px(5.)).rounded(px(4.)).border_1().border_color(rgb(p.line)).text_color(rgb(p.muted)).child(keys))
+                .gap(px(6.))
+                .child(div().px(px(7.)).py(px(1.)).rounded(px(5.)).bg(rgb(p.selected)).text_color(rgb(p.text)).child(keys))
                 .child(label)
         };
         div()
@@ -448,27 +451,29 @@ impl Render for Search {
             .on_action(cx.listener(|s, _: &PreviousScope, _, cx| s.set_scope(s.scope.step(-1), cx)))
             .flex()
             .flex_col()
-            .child(div().px(px(10.)).pt(px(10.)).pb(px(8.)).child(tabs))
-            .child(div().px(px(10.)).pb(px(10.)).child(field))
-            .child(div().border_t_1().border_color(rgb(p.line)).p(px(6.)).child(list))
+            .child(div().px(px(14.)).pt(px(14.)).pb(px(10.)).child(tabs))
+            .child(div().px(px(14.)).pb(px(14.)).child(field))
+            .child(div().border_t_1().border_color(rgb(p.line)).p(px(8.)).child(list))
             .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .gap(px(12.))
-                    .px(px(12.))
-                    .py(px(7.))
+                    .px(px(16.))
+                    .py(px(10.))
+                    // The dialog clips to its box, not its curve: follow the inside of its border.
+                    .rounded_b(px(11.))
                     .border_t_1()
                     .border_color(rgb(p.line))
                     .bg(rgb(p.raised))
-                    .text_size(px(11.))
-                    .text_color(rgb(p.faint))
+                    .text_size(px(13.))
+                    .text_color(rgb(p.muted))
                     .child(
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(12.))
+                            .gap(px(16.))
                             .child(hint("↑↓", "navegar"))
                             .child(hint("Enter", "abrir"))
                             .child(hint("Tab", "trocar aba"))

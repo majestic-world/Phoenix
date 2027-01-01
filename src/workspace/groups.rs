@@ -13,7 +13,7 @@ use crate::{
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     button::{Button, ButtonVariants},
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     menu::{ContextMenuExt, PopupMenu},
     tooltip::Tooltip,
 };
@@ -123,7 +123,7 @@ impl NameForm {
 }
 
 impl Render for NameForm {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
@@ -136,7 +136,7 @@ impl Render for NameForm {
             ))
             .child(
                 dialog::body()
-                    .child(dialog::field("Nome", dialog::well(Input::new(&self.input)).aria_label("Nome")))
+                    .child(dialog::field("Nome", dialog::text_field(&self.input, w, cx).aria_label("Nome")))
                     .when_some(self.error, |d, error| d.child(dialog::error(error))),
             )
             .child(

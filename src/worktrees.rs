@@ -15,7 +15,7 @@ use gpui::{prelude::*, *};
 use gpui_kit::component::{
     Disableable, IndexPath,
     button::{Button, ButtonVariants},
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     searchable_list::SearchableVec,
     select::{Select, SelectState},
 };
@@ -689,7 +689,7 @@ impl Phoenix {
     }
 
     /// The scrim and "Criar worktree" dialog while it is open.
-    pub fn creator_overlay(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
+    pub fn creator_overlay(&self, w: &Window, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let c = self.creator.as_ref()?;
         let base = dialog::well(Select::new(&c.base))
             .placeholder(if c.loading {
@@ -722,7 +722,7 @@ impl Phoenix {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(div().flex_1().min_w_0().child(dialog::well(Input::new(&c.location))))
+            .child(div().flex_1().min_w_0().child(dialog::text_field(&c.location, w, cx)))
             .child(pick);
         let panel = div()
             .id("worktree-dialog")
@@ -753,7 +753,7 @@ impl Phoenix {
                     ))
                     .child(
                         dialog::body()
-                            .child(dialog::field("Nome", dialog::well(Input::new(&c.name))))
+                            .child(dialog::field("Nome", dialog::text_field(&c.name, w, cx)))
                             .child(dialog::field("Criar a partir de", base))
                             .child(dialog::field("Local", location))
                             .when_some(c.error.clone(), |d, error| d.child(dialog::error(error))),

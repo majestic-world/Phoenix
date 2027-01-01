@@ -14,7 +14,7 @@ use gpui_kit::component::{
     Disableable, Icon, IconName, Sizable,
     button::{Button, ButtonVariants},
     checkbox::Checkbox,
-    input::{Input, InputEvent, InputState},
+    input::{InputEvent, InputState},
     scroll::ScrollableElement,
     tooltip::Tooltip,
 };
@@ -302,7 +302,7 @@ impl BranchManager {
 }
 
 impl Render for BranchManager {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = palette();
         let note = |text: String| dialog::hint(text).py(px(8.)).px(px(10.));
         let list = match &self.listing {
@@ -344,12 +344,12 @@ impl Render for BranchManager {
             ))
             .child(
                 dialog::body()
-                    .child(dialog::well(
-                        Input::new(&self.filter)
+                    .child(
+                        dialog::text_field(&self.filter, w, cx)
                             .prefix(Icon::new(IconName::Search).size(px(14.)).text_color(rgb(p.muted)))
                             .cleanable(true)
                             .aria_label("Filtrar branches"),
-                    ))
+                    )
                     .when_some(self.status.as_ref(), |body, (message, failed)| {
                         body.child(if *failed {
                             dialog::error(message.clone()).into_any_element()

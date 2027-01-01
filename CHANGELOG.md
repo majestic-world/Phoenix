@@ -13,6 +13,8 @@
 - As abas mantêm distância dos botões do cabeçalho.
 
 ### Aparência
+- A pesquisa de projetos tem textos, ícones e linhas maiores, caminhos alinhados à direita e espaço entre os resultados e a barra de rolagem.
+- Os campos de texto dos diálogos destacam o foco pelo fundo, sem a borda branca, e os diálogos usam letras maiores. Em **Nova configuração**, a tarefa escolhida ganha uma marca.
 - O rodapé acompanha os cantos arredondados da área central, sem pontas para fora da borda.
 
 ### Skills
