@@ -27,7 +27,9 @@ pub enum AppearanceTheme {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Palette {
+    /// The sidebar, from the caption down to the window's bottom edge.
     pub frame: u32,
+    /// Everything beside the sidebar: caption, content, inspector and activity rail.
     pub panel: u32,
     pub raised: u32,
     pub selected: u32,
@@ -131,11 +133,11 @@ const ATLANTIC: Palette = harmonize(Palette {
     git_added: 0x8ad7a6, git_modified: 0xf2c682, git_deleted: 0xff9a96,
     git_renamed: 0x8fcaf9, git_conflict: 0xe8a7e4, ..DARK
 });
-// Neutral graphite: a #212121 frame around #181818 panels, with a soft white accent.
+// Neutral graphite: a #1f1f1f sidebar beside #191919 content, with a soft white accent.
 const GRAPHITE: Palette = harmonize(Palette {
-    frame: 0x212121, panel: 0x181818, raised: 0x262626, selected: 0x333333,
-    line: 0x2e2e2e, focus: 0x3d3d3d, text: 0xececec, muted: 0xb0b0b0, faint: 0x8c8c8c,
-    accent: 0xd9d9d9, accent_hover: 0xf2f2f2, accent_soft: 0x2c2c2c,
+    frame: 0x1f1f1f, panel: 0x191919, raised: 0x303030, selected: 0x404040,
+    line: 0x3a3a3a, focus: 0x4a4a4a, text: 0xefefef, muted: 0xb0b0b0, faint: 0x8c8c8c,
+    accent: 0xd9d9d9, accent_hover: 0xf2f2f2, accent_soft: 0x333333,
     git_added: 0x82d99f, git_modified: 0xded47e, git_deleted: 0xf29d79,
     git_renamed: 0x80bbff, git_conflict: 0xb38cff, ..DARK
 });
@@ -214,6 +216,11 @@ impl Palette {
     /// corner, except in themes whose fills are too close to tell apart.
     pub fn edge(&self) -> gpui::Rgba {
         if self.outlined { rgb(self.line) } else { rgba(0) }
+    }
+
+    /// The sidebar's edge: softer than `line`, since the change of surface already marks it.
+    pub fn sidebar_edge(&self) -> gpui::Rgba {
+        rgb(if self.outlined { self.line } else { blend(self.panel, self.line, 50) })
     }
 
     pub fn button_text(&self) -> u32 {

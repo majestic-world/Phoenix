@@ -1087,21 +1087,35 @@ impl Phoenix {
             .min_h_0()
             .w_full()
             .flex()
-            .px_2()
-            .pb_2()
-            .gap_2()
             .overflow_hidden();
-        if nav {
+        // The sidebar is a surface of its own, flush with the window's edges.
+        let sidebar = nav.then_some(rail_width + 2. * gaps);
+        if let Some(sidebar) = sidebar {
             layout = layout.child(
                 div()
-                    .w(px(rail_width))
+                    .w(px(sidebar))
                     .flex_none()
                     .h_full()
+                    .px(px(gaps))
+                    .pb(px(gaps))
+                    .bg(rgb(palette().frame))
+                    .border_r_1()
+                    .border_color(palette().sidebar_edge())
                     .overflow_hidden()
                     .child(crate::workspace::WorkspacePart::element(&self.workspace_rail, w)),
             );
         }
-        layout = layout.child(center);
+        // Content, inspector and activity rail share the window's surface.
+        let mut content = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .gap(px(gaps))
+            .pr(px(gaps))
+            .pb(px(gaps))
+            .when(!nav, |d| d.pl(px(gaps)))
+            .child(center);
         if inspect {
             let section = || div().flex().flex_col().flex_1().min_h_0().overflow_hidden();
             let card = || {
@@ -1137,6 +1151,7 @@ impl Phoenix {
                     let sized_card = |share| card().flex_basis(px(INSPECTOR_CARD_BASIS)).flex_grow(share);
                     let divider = div()
                         .id("inspector-divider")
+                        .relative()
                         .role(Role::Group)
                         .aria_label("Redimensionar Arquivos e Git")
                         .h(px(INSPECTOR_DIVIDER))
@@ -1148,7 +1163,9 @@ impl Phoenix {
                         .hover(|d| d.bg(rgb(palette().line)))
                         .tooltip(|w, cx| Tooltip::new("Arraste para redimensionar Arquivos e Git").build(w, cx))
                         .on_drag(InspectorDividerDrag, |_, _, _, cx| cx.new(|_| DividerGhost))
-                        .child(div().w(px(32.)).h(px(2.)).rounded_full().bg(rgb(palette().faint)));
+                        .child(div().absolute().left_0().right_0().top(px((INSPECTOR_DIVIDER - 2.) / 2.)).h(px(2.)).bg(rgb(palette().line)))
+                        // The grip sits on the line.
+                        .child(div().relative().w(px(32.)).h(px(4.)).rounded_full().bg(rgb(palette().faint)));
                     pane.on_drag_move(cx.listener(|v, e: &DragMoveEvent<InspectorDividerDrag>, _, cx| {
                         if let Some(share) = inspector_split_share(e.bounds.size.height, e.event.position.y - e.bounds.origin.y)
                             && share != v.inspector_files_share
@@ -1187,7 +1204,7 @@ impl Phoenix {
                     )
                 })),
             };
-            layout = layout.child(pane);
+            content = content.child(pane);
         }
         if room_for_rail {
             let changes = self.review.as_ref()
@@ -1240,25 +1257,37 @@ impl Phoenix {
                         })),
                 );
             }
-            layout = layout.child(rail);
+            content = content.child(rail);
         }
         let frame = div()
+            .relative()
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(palette().frame))
+            .bg(rgb(palette().panel))
             .text_color(rgb(palette().text))
             .text_size(px(14.))
-            .overflow_hidden();
+            .overflow_hidden()
+            // Centered in the gap before the inspector and continued through the caption.
+            // First, so the caption's scrim and the overlays cover it.
+            .when(inspect, |d| d.child(
+                div()
+                    .absolute()
+                    .top(px(5.))
+                    .bottom(px(5.))
+                    .right(px(ACTIVITY_BUTTON + 2. * gaps + inspector_width + gaps / 2. - 1.))
+                    .w(px(1.))
+                    .bg(rgb(palette().line)),
+            ));
         #[cfg(windows)]
         let frame = frame.child(self.title_bar(
             w,
             self.footer_popover.is_some() || self.creator.is_some() || crate::modal::is_open(cx),
+            sidebar,
         ));
-        #[cfg(not(windows))]
-        let frame = frame.pt_2();
         frame.child(
             layout
+                .child(content)
                 .relative()
                 .children(update_notice)
                 .children(self.footer_overlay(w, cx))

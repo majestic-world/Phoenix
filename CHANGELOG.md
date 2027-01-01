@@ -13,7 +13,8 @@
 - As **Preferências** mostram as seções direto na página, sem cartões em volta, com textos maiores e a opção escolhida destacada pelo fundo.
 - Os diálogos, a pesquisa de projetos e os painéis **Limites de uso** e **Recursos** perderam contornos e faixas: os campos e botões se destacam só pelo fundo.
 - No painel **Git**, a mensagem de commit segue o visual da caixa do chat, as linhas têm cantos arredondados e texto maior, e as seções não têm mais divisórias.
-- O tema **Grafite** usa cinzas mais escuros e próximos entre si.
+- A barra lateral vai do topo ao rodapé em uma cor só, e todo o resto da janela (título, conteúdo, **Arquivos**, **Git** e a faixa de ícones à direita) usa uma única outra cor, sem molduras entre os painéis. Linhas finas separam o conteúdo da barra lateral e dos painéis da direita e, no modo **Split**, **Arquivos** de **Git**.
+- O tema **Grafite** tem nova paleta, com cinzas escuros e próximos entre si, no estilo do Claude Desktop.
 - A versão instalada saiu da barra de título e continua em **Preferências → Geral**.
 
 ### Acessibilidade

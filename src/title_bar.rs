@@ -72,7 +72,8 @@ pub(crate) fn control(
 impl Phoenix {
     /// `dimmed` lays the modal scrim over the caption. The scrim takes no hits, so
     /// dragging and the caption buttons keep working while a dialog is open.
-    pub(crate) fn title_bar(&self, window: &Window, dimmed: bool) -> Div {
+    /// `sidebar` is the width of the open sidebar, whose surface continues up here.
+    pub(crate) fn title_bar(&self, window: &Window, dimmed: bool, sidebar: Option<f32>) -> Div {
         let active = window.is_window_active();
         let project = self
             .directory
@@ -130,7 +131,17 @@ impl Phoenix {
             .flex_none()
             .flex()
             .h(px(HEIGHT))
-            .bg(rgb(palette().frame))
+            .children(sidebar.map(|width| {
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .h_full()
+                    .w(px(width))
+                    .bg(rgb(palette().frame))
+                    .border_r_1()
+                    .border_color(palette().sidebar_edge())
+            }))
             .child(caption)
             .child(control(
                 "caption-minimize",
