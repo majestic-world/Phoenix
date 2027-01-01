@@ -1,17 +1,6 @@
 # Cores e materiais
 
-Crie os papéis abaixo uma vez num struct de tema do app, com valores `color.NRGBA` (alfa não pré-multiplicado, o que `paint.ColorOp` e `paint.Fill` esperam). Os valores de 8 dígitos da tabela estão em `RRGGBBAA`. **O alfa vem no fim**, ao contrário do XAML: `#0FFFFFFF` vira `rgba(0xFFFFFF0F)`. Complete os de 6 dígitos com `FF`. Aplique o alfa ao preenchimento, não à árvore inteira: o texto filho mantém o próprio contraste.
-
-```go
-func rgba(v uint32) color.NRGBA {
-	return color.NRGBA{R: uint8(v >> 24), G: uint8(v >> 16), B: uint8(v >> 8), A: uint8(v)}
-}
-
-var darkBase = rgba(0x202020FF)
-var darkControl = rgba(0xFFFFFF0F)
-```
-
-Passe também `Fg`, `Bg`, `ContrastBg` e `ContrastFg` do `material.Theme` a partir desses papéis, para que os widgets de `material` que o app ainda use acompanhem o tema.
+Crie os papéis abaixo uma vez no tema compartilhado; o guia de [Gio](gio.md) ou [GPUI](gpui.md) mostra o tipo de cor a usar. Valores de 6 dígitos estão em `RRGGBB` e são opacos; os de 8 estão em `RRGGBBAA`. **O alfa vem no fim**, ao contrário do XAML: `#0FFFFFFF` vira `FFFFFF0F`. Aplique o alfa ao preenchimento, não à árvore inteira: o texto filho mantém o próprio contraste.
 
 ## Da janela ao controle
 
@@ -29,7 +18,7 @@ Passe também `Fg`, `Bg`, `ContrastBg` e `ContrastFg` do `material.Theme` a part
 | Borda de menu | `0000000F` | `00000033` |
 | Véu atrás de diálogo modal | `0000004D` | `0000004D` |
 
-Componha base → página → cartão → controle, omitindo os níveis ausentes. No escuro, por exemplo, a página sobre `202020` resulta em aproximadamente `282828`; o cartão sobre ela, em `333333`. Se todas as regiões ficarem da mesma cor, confira a ordem e o alfa antes de aumentar o contraste. Reserve sombra para superfícies temporárias. O Gio 0.10.3 não oferece Mica nem Acrylic: use as bases sólidas acima e o fundo sólido do menu.
+Componha base → página → cartão → controle, omitindo os níveis ausentes. No escuro, por exemplo, a página sobre `202020` resulta em aproximadamente `282828`; o cartão sobre ela, em `333333`. Se todas as regiões ficarem da mesma cor, confira a ordem e o alfa antes de aumentar o contraste. Reserve Acrylic e sombra para superfícies temporárias; sem suporte a Acrylic, use o fundo sólido do menu.
 
 ## Interação
 

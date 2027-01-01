@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.26
+
+### Skills
+- A nova skill **win-ui-like**, de uso manual, reúne a **gio-win-ui-like** e a **gpui-win-ui-like** em uma só: cria interfaces com a aparência do WinUI 3 no Windows 11 em Go e Gio ou em Rust e GPUI, e identifica a biblioteca pelo projeto. As duas antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.
+
 ## 0.25
 
 ### Aparência
