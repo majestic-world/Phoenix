@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25
+
+### Projetos
+- Projetos sem worktrees adicionais ocupam uma única linha na barra lateral, com a branch à direita, e um clique já abre o projeto. A lista para expandir e recolher só aparece quando o projeto tem mais de uma worktree, inclusive logo após você criar uma.
+
 ## 0.24
 
 ### Atualização

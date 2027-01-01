@@ -1354,7 +1354,8 @@ impl Phoenix {
     }
 
     /// A project header (collapses its rows; `+` creates a worktree) and its worktrees,
-    /// each opening its own folder. A folder without Git is its single row.
+    /// each opening its own folder. A project with a single folder is just its header,
+    /// which opens that folder and shows its branch at the end.
     fn project_group(
         &self,
         i: usize,
@@ -1375,21 +1376,68 @@ impl Phoenix {
             live += counts.running;
             pending += counts.attention;
         }
+        let mut places = project_places(root, trees);
+        let sole = places.next().filter(|_| places.next().is_none());
+        let branch = sole.and_then(|(_, tree)| tree).map(|tree| {
+            SharedString::from(tree.branch.clone().unwrap_or_else(|| "HEAD destacado".into()))
+        });
+        let label = match (&sole, &branch) {
+            (Some(_), Some(branch)) => format!("Abrir: {name} ({branch})"),
+            (Some(_), None) => format!("Abrir: {name}"),
+            (None, _) => format!("Projeto: {name}"),
+        };
         let attention = (pending > 0).then(|| attention_summary(pending));
+        let (description, tip): (Option<SharedString>, Option<SharedString>) = if let Some((path, _)) = sole {
+            let path = path.display();
+            let full = match &branch {
+                Some(branch) => format!("{path}\nBranch: {branch}"),
+                None => path.to_string(),
+            };
+            let text: SharedString = SessionCounts { running: live, attention: pending }.describe(&full).into();
+            (Some(text.clone()), Some(text))
+        } else {
+            let attention = attention.map(SharedString::from);
+            // A renamed project no longer shows its folder; the tooltip does.
+            let tip = if renamed {
+                let path = root.display();
+                Some(match &attention {
+                    Some(summary) => format!("Pasta: {path}\n{summary}").into(),
+                    None => format!("Pasta: {path}").into(),
+                })
+            } else {
+                attention.clone()
+            };
+            (attention, tip)
+        };
         let id = format!("project-{i}");
         let toggle = root.to_path_buf();
-        let header = button(id.clone(), format!("Projeto: {name}"), wash(palette().text, 0.06))
+        let target = sole.map(|(path, _)| path.to_path_buf());
+        let header = button(id.clone(), label, wash(palette().text, 0.06))
             .group(id.clone())
-            .aria_expanded(open)
+            .map(|r| if sole.is_some() { r.aria_selected(active) } else { r.aria_expanded(open) })
+            .when(sole.is_some() && active, |r| {
+                r.relative().bg(wash(tint, 0.14)).child(
+                    div()
+                        .absolute()
+                        .left_0()
+                        .top(px(6.))
+                        .bottom(px(6.))
+                        .w(px(2.))
+                        .rounded_full()
+                        .bg(rgb(tint)),
+                )
+            })
             .w_full()
             .h(px(26.))
             .flex_shrink_0()
             .gap(px(8.))
             .px(px(8.))
-            .rounded(px(7.))
+            .rounded(px(4.))
             .text_size(px(12.))
-            .on_click(cx.listener(move |v, _, _, cx| {
-                if !v.collapsed_projects.remove(&toggle) {
+            .on_click(cx.listener(move |v, _, w, cx| {
+                if let Some(target) = &target {
+                    v.choose(target.clone(), w, cx);
+                } else if !v.collapsed_projects.remove(&toggle) {
                     v.restoring_worktree = false;
                     v.collapsed_projects.insert(toggle.clone());
                 }
@@ -1402,7 +1450,7 @@ impl Phoenix {
                     .relative()
                     .flex_none()
                     .size(px(16.))
-                    // Choosing a color must not also fold the project.
+                    // Choosing a color must not also fold or open the project.
                     .on_click(|_, _, cx| cx.stop_propagation())
                     // The picker's own trigger stays invisible underneath and takes the clicks;
                     // the tile drawn over it has no hitbox of its own.
@@ -1427,19 +1475,10 @@ impl Phoenix {
             .when(favorite, |r| {
                 r.child(svg().path("icons/star.svg").size(px(11.)).flex_none().text_color(rgb(palette().git_modified)))
             })
-            .when_some(attention.clone(), |r, summary| r.aria_description(summary))
-            // A renamed project no longer shows its folder; the tooltip does.
-            .when_some(if renamed {
-                let path = root.display();
-                Some(match attention {
-                    Some(summary) => format!("Pasta: {path}\n{summary}").into(),
-                    None => format!("Pasta: {path}").into(),
-                })
-            } else {
-                attention
-            }, |r, tip| r.tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)))
-            // Collapsed rows hide their live sessions, so the header carries that total.
-            .when(!open && live > 0, |r| r.child(live_count(live)))
+            .when_some(description, |r, text| r.aria_description(text))
+            .when_some(tip, |r, tip| r.tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)))
+            // Without visible rows to show live sessions, the header carries that total.
+            .when((sole.is_some() || !open) && live > 0, |r| r.child(live_count(live)))
             .when(pending > 0, |r| r.child(attention_badge(pending.to_string())))
             .when(trees.is_some(), |r| {
                 let project = root.to_path_buf();
@@ -1458,22 +1497,35 @@ impl Phoenix {
                     })),
                 )
             })
+            .when_some(branch, |r, branch| {
+                r.child(
+                    div()
+                        .flex_none()
+                        .max_w(px(110.))
+                        .truncate()
+                        .text_size(px(11.))
+                        .text_color(rgb(palette().muted))
+                        .child(branch),
+                )
+            })
             // The open list shows itself; only a collapsed one keeps its chevron in view.
-            .child(
-                div()
-                    .flex_none()
-                    .when(open, |c| c.invisible().group_hover(id.clone(), |s| s.visible()))
-                    .child(
-                        svg()
-                            .path(if open {
-                                "icons/chevron-down.svg"
-                            } else {
-                                "icons/chevron-right.svg"
-                            })
-                            .size(px(12.))
-                            .text_color(rgb(palette().muted)),
-                    ),
-            );
+            .when(sole.is_none(), |r| {
+                r.child(
+                    div()
+                        .flex_none()
+                        .when(open, |c| c.invisible().group_hover(id.clone(), |s| s.visible()))
+                        .child(
+                            svg()
+                                .path(if open {
+                                    "icons/chevron-down.svg"
+                                } else {
+                                    "icons/chevron-right.svg"
+                                })
+                                .size(px(12.))
+                                .text_color(rgb(palette().muted)),
+                        ),
+                )
+            });
         let header = header.context_menu({
             let (this, root, git) = (cx.weak_entity(), root.to_path_buf(), trees.is_some());
             let custom = self.prefs.project_colors.contains_key(root.as_path());
@@ -1609,7 +1661,7 @@ impl Phoenix {
             }
         });
         let group = div().flex().flex_col().gap(px(1.)).child(header);
-        if !open {
+        if sole.is_some() || !open {
             return group;
         }
         // Worktree rows sit indented under their project's name.
@@ -1701,7 +1753,7 @@ impl Phoenix {
             .flex_shrink_0()
             .gap(px(8.))
             .px(px(8.))
-            .rounded(px(7.))
+            .rounded(px(4.))
             .text_size(px(13.))
             .text_color(rgb(palette().text))
             .when(selected, |r| {
