@@ -271,7 +271,7 @@ impl Phoenix {
         } else {
             (tab as usize, tab.label(), &self.settings_scroll[tab as usize])
         };
-        let content = div().w_full().flex().flex_col().gap(px(32.)).px(px(24.)).pt(px(20.)).pb(px(32.))
+        let content = div().w_full().flex().flex_col().gap(px(32.)).px(px(24.)).pt(px(4.)).pb(px(16.))
             .children(sections)
             .when(empty, |d| d.child(div().id("settings-no-results").role(Role::Status)
                 .pt(px(40.)).text_center().text_color(rgb(p.muted)).child("Nenhuma preferência encontrada.")));
@@ -292,7 +292,7 @@ impl Phoenix {
         // The workspace's own notice sits behind the scrim.
         let notice = (!self.notice.is_empty()).then(|| div().id("settings-notice").flex_none()
             .role(Role::Status).aria_label(self.notice.clone())
-            .mx(px(24.)).mt(px(16.)).px(px(12.)).py(px(8.)).rounded(px(8.))
+            .mx(px(24.)).px(px(12.)).py(px(8.)).rounded(px(8.))
             .bg(rgb(p.warning_fill)).text_color(rgb(p.warning)).child(self.notice.clone()));
         let panel = div().id("settings-dialog").role(Role::Dialog).aria_label("Preferências").tab_group()
             .on_key_down(cx.listener(|v, e: &KeyDownEvent, w, cx| {
@@ -315,7 +315,8 @@ impl Phoenix {
             .child(header)
             .child(div().flex_1().min_h_0().flex()
                 .child(self.settings_navigation(searching, compact, cx))
-                .child(div().flex_1().min_w_0().h_full().flex().flex_col().children(notice)
+                // Outside the scroll area, so scrolled content never touches the header.
+                .child(div().flex_1().min_w_0().h_full().py(px(16.)).flex().flex_col().gap(px(12.)).children(notice)
                     .child(div().id(("settings-section", key)).role(Role::TabPanel).aria_label(label)
                         .relative().flex_1().min_h_0()
                         .child(div().id("settings-section-scroll").size_full()
