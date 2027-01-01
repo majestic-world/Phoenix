@@ -537,16 +537,14 @@
   .keys button {
     white-space: nowrap;
     flex: none;
-    font-size: 12px;
   }
   .controls button {
-    padding: 4px;
+    padding: 4px 8px;
   }
   .controls .trigger {
     font: 15px var(--mono);
     min-width: 32px;
     color: var(--text);
-    background: var(--raised);
   }
   .controls .mode.selected,
   .controls .live {
@@ -562,6 +560,11 @@
   }
   .compose {
     margin: 0 12px 10px;
+    border-radius: 16px;
+  }
+  .compose .primary {
+    border-radius: 999px;
+    padding-inline: 14px;
   }
   .compose > :global(svg) {
     align-self: center;

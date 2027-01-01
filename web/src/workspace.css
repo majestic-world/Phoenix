@@ -6,7 +6,7 @@ html:has(.workspace) {
   position: fixed;
   inset: 0 0 auto;
   height: 100dvh;
-  background: var(--frame);
+  background: var(--panel);
   container: workspace / size;
   display: flex;
   flex-direction: column;
@@ -16,48 +16,53 @@ html:has(.workspace) {
 }
 header,
 footer,
+.brand,
 .toolbar,
 .tabs,
-.segments,
 .state,
 .link,
 .attention,
+.running,
 .project-name,
-.project small,
-.compose,
 .tools {
   display: flex;
   align-items: center;
   gap: 7px;
 }
+/* Phones only: on wider screens the sidebar carries the brand and the connection. */
 header {
+  display: none;
   flex: none;
-  padding: 0 16px;
-  height: 40px;
+  padding: 0 12px;
+  height: 44px;
+  background: var(--frame);
 }
-header small {
-  color: var(--faint);
+.brand {
+  font-weight: 500;
 }
 .link {
-  margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--warning);
 }
-.link::before {
+.link::before,
+.running::before {
   content: '';
-  width: 7px;
-  height: 7px;
+  flex: none;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
-.connected {
-  color: var(--green);
+.link.connected {
+  color: var(--muted);
+}
+.link.connected::before,
+.running::before {
+  background: var(--green);
 }
 .layout {
   display: flex;
   flex: 1;
-  gap: 8px;
-  padding: 0 8px 8px;
   min-height: 0;
   position: relative;
 }
@@ -66,81 +71,133 @@ header small {
 }
 .layout main,
 .inspector {
-  background: var(--panel);
-  border-radius: 12px;
-  border: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--panel);
 }
 .layout main {
   flex: 1;
 }
+
+/* Sidebar: one color from top to bottom. */
 aside {
-  width: clamp(220px, 21vw, 302px);
+  flex: none;
+  width: clamp(230px, 21vw, 300px);
+  display: flex;
+  flex-direction: column;
+  background: var(--frame);
+  border-right: 1px solid var(--soft-line);
+}
+aside .brand {
+  height: 44px;
+  flex: none;
+  padding: 0 14px;
+}
+aside .commands {
+  flex: none;
+  padding: 0 8px 12px;
+}
+aside .commands button.ghost {
+  color: var(--text);
+}
+aside .scroll {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
-  padding: 4px;
+  padding: 0 8px 8px;
+}
+aside .status {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 16px 12px;
+}
+aside .status small {
+  color: var(--faint);
 }
 aside h2 {
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
-  padding: 4px 8px 14px;
+  padding: 0 8px 8px;
 }
-.project {
-  margin-bottom: 10px;
+aside h2.attention {
+  margin-top: 16px;
 }
-.project > small {
-  margin: 4px 10px;
-}
-.project-name {
-  padding: 6px 10px;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.initial {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  background: var(--text);
-  color: var(--panel);
-  font-size: 12px;
-  font-weight: 600;
-  width: 17px;
-  height: 17px;
-  border-radius: 5px;
-}
-.truncate {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+aside hr {
+  border: 0;
+  border-top: 1px solid #282828;
+  margin: 8px;
 }
 button.row {
   display: flex;
   width: 100%;
+  min-height: 30px;
   justify-content: flex-start;
   text-align: left;
   gap: 8px;
-  overflow-wrap: anywhere;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 32px;
+  padding: 5px 8px;
+  border-radius: 6px;
 }
-.project button {
+aside button.row,
+.project-name {
   font-size: 14px;
 }
-.project button small {
-  margin-left: auto;
-  gap: 3px;
+.project-name {
+  min-height: 30px;
+  padding: 0 8px;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.project-name small {
+  color: var(--faint);
+  font-weight: 400;
+}
+.project-name > svg {
+  width: 18px;
+}
+.project .name {
+  flex: 1;
+  font-weight: 500;
+}
+.project-name.active,
+.project button.worktree {
+  color: var(--text);
+}
+.project .worktree {
+  width: calc(100% - 18px);
+  margin-left: 18px;
+}
+.project .worktree .name {
+  font-weight: 400;
 }
 .project .branch {
-  width: calc(100% - 16px);
-  margin-left: 16px;
-  padding-block: 4px;
+  flex: none;
+  max-width: 45%;
+  color: var(--faint);
 }
-.project button.selected {
-  background: #ffffff12;
-  border-color: #ffffff20;
-  box-shadow: inset 2px 0 var(--accent);
+.project.member {
+  padding-left: 8px;
+}
+.tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  object-fit: contain;
+}
+.running {
+  flex: none;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--muted);
 }
 .attention,
 aside .alert small {
@@ -148,139 +205,182 @@ aside .alert small {
 }
 button.alert {
   display: grid;
-  gap: 3px;
+  gap: 2px;
 }
+
+/* Session strip */
 .toolbar {
   flex: none;
-  height: 48px;
-  border-bottom: 1px solid var(--line);
-  padding: 0 8px;
-  gap: 4px;
+  height: 52px;
+  padding: 0 12px;
+  gap: 6px;
 }
 .tabs {
   flex: 1;
   overflow-x: auto;
-  gap: 2px;
-}
-.tab,
-.new-session {
-  white-space: nowrap;
-  flex: none;
+  scrollbar-width: none;
+  gap: 4px;
 }
 button.tab {
-  border-radius: 4px;
+  white-space: nowrap;
+  flex: none;
+  gap: 7px;
 }
-button.tab.selected {
-  background: var(--selected);
-}
-button.toggle {
-  background: var(--raised);
-  border-color: var(--line);
-}
-button.toggle.selected {
-  background: var(--frame);
+.tab small {
+  color: var(--faint);
 }
 .notice {
-  padding: 5px 12px;
+  padding: 0 16px 6px;
   color: var(--warning);
 }
 .workspace p.error {
-  padding: 6px 14px;
+  padding: 6px 16px;
 }
 footer {
   flex: none;
-  min-height: 32px;
-  padding: 0 12px;
+  min-height: 34px;
+  padding: 0 16px 4px;
   color: var(--muted);
-  border-top: 1px solid var(--line);
-  font-size: 12px;
+  font-size: 13px;
 }
 .state {
   flex: none;
   margin-left: auto;
 }
+
+/* Session launcher */
 .launcher {
   display: flex;
   padding: 18px;
   overflow: auto;
   flex: 1;
 }
-.new,
+.start,
 .empty {
   margin: auto;
 }
-.empty {
+.start {
+  width: min(100%, 560px);
+  display: grid;
+  gap: 28px;
+}
+.greeting {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
   text-align: center;
   overflow-wrap: anywhere;
 }
-.empty p {
-  margin: 6px 0 20px;
+.greeting h1 {
+  margin-top: 8px;
+}
+.greeting p,
+.empty {
   color: var(--muted);
 }
-.tools {
-  justify-content: center;
-  flex-wrap: wrap;
-}
-.tools button {
-  width: 96px;
-  padding: 10px 0;
-  flex-direction: column;
-  gap: 10px;
-}
-.tools img {
-  box-sizing: content-box;
-  padding: 13px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+.choices {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 16px;
   background: var(--raised);
 }
-.tools button:first-child img {
-  background: #1b2536;
+.choices button.ghost {
+  justify-content: flex-start;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 500;
 }
-.tools button:nth-child(2) img {
-  background: #2b2c33;
+.choices button.ghost:enabled:hover {
+  background: var(--selected);
 }
-.tools button:nth-child(3) img {
-  background: #30231e;
+.choices small {
+  flex: 1;
+  text-align: left;
+  color: var(--faint);
+  font-weight: 400;
 }
-.tools button:nth-child(4) img {
-  background: #272a3d;
+.new {
+  gap: 14px;
 }
+.new .greeting {
+  margin-bottom: 14px;
+}
+.new .card {
+  background: var(--raised);
+  border-radius: 20px;
+  padding: 10px 12px;
+}
+.new textarea,
+.new textarea:focus {
+  background: transparent;
+  padding: 6px 4px;
+  resize: none;
+  field-sizing: content;
+  min-height: 92px;
+  max-height: 40cqh;
+}
+.new .options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.new select {
+  width: auto;
+  background: var(--selected);
+}
+.new .primary {
+  margin-left: auto;
+  border-radius: 999px;
+  padding-inline: 16px;
+}
+.new p {
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Files and Git, opened from the icons at the right edge. */
 .inspector {
-  width: clamp(280px, 23vw, 420px);
-  padding: 8px;
+  flex: none;
+  width: clamp(290px, 24vw, 420px);
+  border-left: 1px solid var(--line);
 }
 .inspector:has(.code, .preview) {
   width: min(44vw, 800px);
 }
-.segments {
-  border-radius: 7px;
-  background: var(--frame);
-  padding: 3px;
-  gap: 2px;
+.rail {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 6px;
 }
-.segments button:not(.icon) {
-  flex: 1;
+.rail button {
+  width: 34px;
+  height: 34px;
 }
 nav {
   display: none;
 }
+
+/* Message box, shared by the chat and the terminal */
 .compose {
   position: relative;
   flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 7px;
   padding: 7px;
   background: var(--raised);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  align-items: flex-end;
-}
-.compose:focus-within {
-  border-color: var(--muted);
+  border-radius: 20px;
 }
 .compose textarea {
   background: transparent;
-  border: none;
-  outline: none;
   padding: 6px;
   flex: 1;
   line-height: 20px;
@@ -291,23 +391,26 @@ nav {
 .compose .primary {
   flex: none;
 }
+.compose .primary:disabled {
+  background: var(--line);
+  color: var(--faint);
+  opacity: 1;
+}
 @media (min-width: 741px) {
   .collapsed aside {
+    display: none;
+  }
+  .layout:not(.collapsed) footer .link {
     display: none;
   }
 }
 @media (min-width: 741px) and (max-width: 1099px) {
   .layout .inspector {
     position: absolute;
-    inset: 0 8px 8px auto;
+    inset: 0 46px 0 auto;
     width: min(65vw, 600px);
     box-shadow: -10px 0 24px #0006;
     z-index: 1;
-  }
-}
-@media (max-width: 900px) {
-  .new-session span {
-    display: none;
   }
 }
 /* Only add breathing room if the installed app still extends under the status bar. */
@@ -317,48 +420,47 @@ nav {
   }
 }
 @media (max-width: 740px) {
-  header {
-    padding: 0 10px;
+  .workspace {
+    background: var(--frame);
   }
-  header small,
+  header {
+    display: flex;
+  }
+  header .link {
+    margin-left: auto;
+  }
   .layout > *:not(.visible),
-  .inspector .segments,
+  aside :is(.brand, .status),
+  footer .link,
   button.toggle {
     display: none;
-  }
-  .layout {
-    padding: 0 4px;
   }
   .layout aside,
   .layout .inspector {
     width: 100%;
+    border: 0;
   }
-  aside {
-    padding: 10px;
+  aside .commands {
+    padding-top: 4px;
   }
-  button.row {
+  button.row,
+  .project-name {
     min-height: 44px;
   }
-  .new-session {
-    background: var(--raised);
-  }
   .toolbar {
-    padding: 0 4px;
-  }
-  .tab {
-    font-size: 14px;
+    padding: 0 8px;
   }
   footer {
-    padding: 0 8px;
+    padding: 0 12px;
     min-height: 28px;
-    font-size: 11px;
-    gap: 4px;
+    font-size: 12px;
+    gap: 5px;
   }
   nav {
     display: flex;
     flex: none;
     padding: 4px;
-    gap: 2px;
+    gap: 4px;
   }
   nav button {
     flex: 1;
@@ -367,17 +469,15 @@ nav {
     font-size: 11px;
     gap: 2px;
   }
-  nav button.selected {
-    background: var(--panel);
-  }
   .launcher {
-    padding: 10px;
-  }
-  .tools button {
-    width: 90px;
-  }
-  .new {
     padding: 14px;
+  }
+  .start {
+    gap: 20px;
+  }
+  h1 {
+    font-size: 22px;
+    line-height: 30px;
   }
 }
 @container workspace (max-height: 500px) {

@@ -8,6 +8,7 @@ use crate::{
     tabs::{Content, Tab},
 };
 use anyhow::{Result, bail, ensure};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use axum::{
     Extension, Json,
     extract::{
@@ -22,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
@@ -141,6 +142,16 @@ pub(super) fn pump(
                     if !call.answer.is_closed(){let _=call.answer.send((||source??.capture(&call.req.data))());}
                 }).detach();continue;
             }
+            if call.req.op=="icon"{
+                let path=this.update(cx,|v,_|{
+                    ensure!(matches!(v.remote,Access::Online(_)),"Acesso encerrado.");
+                    let folder=v.web_folder(&call.req.project)?;
+                    v.prefs.project_icon(&v.project_of(&folder)).ok_or_else(||anyhow::anyhow!("Projeto sem ícone próprio."))
+                });
+                cx.background_spawn(async move{
+                    let _=call.answer.send((||Ok(json!(STANDARD.encode(std::fs::read(path??)?))))());
+                }).detach();continue;
+            }
             if call.req.reads_disk(){
                 let context=this.update(cx,|v,cx|{
                     let Access::Online(s)=&v.remote else{bail!("Acesso encerrado.")};
@@ -189,8 +200,14 @@ fn folder_id(p: &Path) -> String {
 struct Folder<'a> {
     root: String,
     name: String,
-    workspace: Option<&'a String>,
+    workspace: Option<&'a str>,
     branch: Option<&'a String>,
+    /// Position in the desktop rail; folders outside every project come last.
+    order: usize,
+    linked: bool,
+    color: u32,
+    /// Names the picture, so a client asks for it again only when the user picks another.
+    icon: Option<&'a String>,
     pending: bool,
     sessions: Vec<Value>,
 }
@@ -265,7 +282,10 @@ impl Phoenix {
     }
     fn catalog(&self, hub: &Hub, cx: &App) -> Value {
         let mut items = serde_json::Map::new();
+        let rail: HashMap<&Path, (usize, bool)> =
+            self.rail_places().enumerate().map(|(i, (path, linked))| (path, (i, linked))).collect();
         for (p, (root, branch)) in self.web_folders() {
+            let (order, linked) = rail.get(p).copied().unwrap_or((rail.len(), false));
             let mut sessions = vec![];
             for tab in self.web_tabs(p) {
                 match &tab.content {
@@ -315,8 +335,12 @@ impl Phoenix {
                 json!(Folder {
                     root: folder_id(root),
                     name,
-                    workspace: self.prefs.project_workspaces.get(root),
+                    workspace: self.prefs.workspace_of(root),
                     branch,
+                    order,
+                    linked,
+                    color: self.project_color(root),
+                    icon: self.prefs.project_icons.get(root),
                     pending: self.prefs.pending_agents.contains_key(p),
                     sessions
                 }),

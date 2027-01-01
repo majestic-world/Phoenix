@@ -116,8 +116,8 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await desktop('Autorizar dispositivo');
     await desktop('Fechar preferências');
     await see('web-example');
-    await tab.waitFor('.project button.branch');
-    await tab.click('.project button.branch');
+    await tab.waitFor('.project button .branch');
+    await tab.click('.project button .branch');
     await click('Nova sessão');
     await tab.select('form select', 'Oh My Pi');
     await tab.fill('form textarea', 'Revisar a entrada');
@@ -136,6 +136,8 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await until(async () => !(await tab.text()).includes('Resposta necessária'));
     await tab.reload();
     await see('Resposta do agente local');
+    assert.ok(!(await tab.text()).includes('Resultado do exemplo.'));
+    await click('Ler sample.txt');
     await see('Resultado do exemplo.');
     assert.ok(!(await tab.text()).includes('Atividade concluída'));
     assert.equal((await tab.text()).split('Revisar a entrada').length, 2);
@@ -204,14 +206,13 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
         await see('Resposta do agente local');
       }
     }
-    await click('Arquivos');
     await see('leitura.txt');
     assert.ok(!(await tab.text()).includes('junction'));
     await click('leitura.txt');
     await see('versão salva');
     const writer = await open(join(project, 'leitura.txt'), 'r+');
     try {
-      await click('Git');
+      await tab.click('.rail button[aria-label="Git"]');
       await see('Worktree inteira');
       await see('leitura.txt');
       assert.ok(!(await tab.text()).includes('outside.txt'));
@@ -220,7 +221,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     } finally {
       await writer.close();
     }
-    await tab.click('button[aria-label="Arquivos e Git"]');
+    await tab.click('.rail button[aria-label="Git"]');
     await desktop('Sessão 2: PowerShell');
     const viewport = (width, height) =>
       tab.run(({ page }, width, height) => page.setViewport({ width, height }), { args: [width, height] });
@@ -298,7 +299,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     try {
       await tab.click('.compose .primary');
       await see('atividade atividade');
-      await until(() => tab.isEnabled('.composer button.error'));
+      await until(() => tab.isEnabled('.composer button.stop'));
       await tab.fill(chat, 'Não enviar após interrupção');
       await until(() => tab.isEnabled('.compose .primary'));
       await click('Enviar após este turno');

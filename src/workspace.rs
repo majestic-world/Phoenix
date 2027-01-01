@@ -964,7 +964,7 @@ impl Phoenix {
 
     /// The color the rail shows for a project: the user's pick, else the theme's accent,
     /// the same for every project until the user picks one.
-    fn project_color(&self, root: &Path) -> u32 {
+    pub(crate) fn project_color(&self, root: &Path) -> u32 {
         self.prefs.project_colors.get(root).copied().unwrap_or_else(|| palette().accent)
     }
 
@@ -1386,6 +1386,15 @@ impl Phoenix {
             .find(|root| project_places(root, self.known_trees(root)).any(|(place, _)| place == dir))
             .cloned()
             .unwrap_or_else(|| dir.to_owned())
+    }
+
+    /// The folders projects open, in the rail's order, and whether each is a linked worktree.
+    pub(crate) fn rail_places(&self) -> impl Iterator<Item = (&Path, bool)> {
+        let grouped = self.prefs.workspaces.iter().flat_map(|name| self.prefs.workspace_members(name));
+        let loose = self.prefs.folders.iter().filter(|root| self.prefs.workspace_of(root).is_none());
+        grouped.chain(loose)
+            .flat_map(|root| project_places(root, self.known_trees(root)))
+            .map(|(path, tree)| (path, tree.is_some_and(|tree| !tree.primary)))
     }
 
     /// A project's worktrees as last listed; `None` for a folder without Git.

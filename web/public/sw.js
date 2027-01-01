@@ -27,5 +27,11 @@ self.addEventListener('fetch', (e) => {
     url.search
   )
     return;
-  e.respondWith(fetch(e.request).catch(() => caches.open(cacheName).then((c) => c.match(e.request))));
+  const cached = () => caches.open(cacheName).then((c) => c.match(e.request));
+  // Names under /assets/ carry a content hash, so a cached copy never goes stale.
+  e.respondWith(
+    url.pathname.startsWith('/assets/')
+      ? cached().then((hit) => hit ?? fetch(e.request))
+      : fetch(e.request).catch(cached),
+  );
 });

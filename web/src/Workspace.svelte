@@ -7,19 +7,8 @@
   import Terminal from './Terminal.svelte';
   import Inspector from './Inspector.svelte';
   import Icon from './Icon.svelte';
-  import powershell from '../../assets/icons/powershell.svg';
-  import codex from '../../assets/icons/codex.svg';
-  import claude from '../../assets/icons/claude.svg';
-  import omp from '../../assets/icons/omp.svg';
-  import opencode from '../../assets/icons/opencode.svg';
+  import { tools } from './tools';
 
-  const tools: Record<string, string> = {
-    PowerShell: powershell,
-    Codex: codex,
-    'Claude Code': claude,
-    'Oh My Pi': omp,
-    OpenCode: opencode,
-  };
   const sections = [
     ['Projetos', 'folder'],
     ['Sessões', 'terminal'],
@@ -142,6 +131,10 @@
     name: string;
     workspace: string | null;
     branch: string | null;
+    order: number;
+    linked: boolean;
+    color: number;
+    icon: string | null;
     pending: boolean;
     sessions: Session[];
   };
@@ -151,16 +144,48 @@
     target = $state('');
   let folder = $derived(folders[project]),
     session = $derived(folder?.sessions.find((s) => s.id === target));
+  // Projects as the desktop rail lists them: workspaces first, then the ones outside any.
   let groups = $derived.by(() => {
     const projects = new Map<string, [string, Folder][]>();
-    for (const entry of Object.entries(folders)) {
+    for (const entry of Object.entries(folders).sort(([, a], [, b]) => a.order - b.order)) {
       const root = entry[1].root;
       const group = projects.get(root);
       if (group) group.push(entry);
       else projects.set(root, [entry]);
     }
-    return projects;
+    const workspaces: { name: string | null; projects: [string, [string, Folder][]][] }[] = [];
+    for (const item of projects) {
+      const name = item[1][0][1].workspace;
+      if (workspaces.at(-1)?.name !== name || !workspaces.length) workspaces.push({ name, projects: [] });
+      workspaces.at(-1)!.projects.push(item);
+    }
+    return workspaces;
   });
+  // Pictures the user gave projects, by file name; each pick has a name of its own.
+  let pictures = $state<Record<string, string>>({});
+  async function loadPictures() {
+    for (const [id, { icon }] of Object.entries(folders)) {
+      if (!icon || icon in pictures) continue;
+      pictures[icon] = '';
+      try {
+        const data = await request<string>('command', { instance: access.instance, op: 'icon', project: id });
+        pictures[icon] = 'data:image/png;base64,' + data;
+      } catch {
+        // The initial stays in place; the next catalog tries again.
+        delete pictures[icon];
+      }
+    }
+  }
+  function ink(color: number) {
+    const brightness = 0.299 * (color >> 16) + 0.587 * ((color >> 8) & 255) + 0.114 * (color & 255);
+    return brightness > 150 ? '#1a1a1a' : '#fff';
+  }
+  function startSession() {
+    navigation++;
+    creating = project;
+    screen = 'Sessões';
+    if (mobile) inspector = '';
+  }
   let strip: HTMLDivElement | undefined = $state();
   $effect(() => {
     if (target && !creating && (!mobile || screen === 'Sessões')) {
@@ -209,6 +234,7 @@
     async () => {
       if (!online) return;
       folders = await call<Record<string, Folder>>('catalog');
+      void loadPictures();
       if (creating && !folders[creating]) {
         if (project) {
           project = '';
@@ -345,69 +371,112 @@
   });
 </script>
 
+{#snippet link()}
+  <span class="link" class:connected={online} role="status">
+    {online ? 'Conectado' : 'Reconectando…'}{clients > 1 ? ' · ' + clients + ' conexões' : ''}
+  </span>
+{/snippet}
+
+{#snippet tile(f: Folder)}
+  {#if f.icon && pictures[f.icon]}<img class="tile" src={pictures[f.icon]} alt="" />
+  {:else}<span
+      class="tile"
+      aria-hidden="true"
+      style:background={'#' + f.color.toString(16).padStart(6, '0')}
+      style:color={ink(f.color)}>{f.name.match(/[\p{L}\p{N}]/u)?.[0].toUpperCase() ?? ''}</span
+    >{/if}
+{/snippet}
+
+{#snippet counts(id: string, f: Folder)}
+  {@const live = f.sessions.filter((s) => s.state !== 'Encerrada').length}
+  {@const waiting = alerts.filter((a) => a.id === id).length}
+  {#if f.pending}<span title="Retomada pendente"><Icon name="history" size={14} /></span>{/if}
+  {#if live}<span class="running" title={live === 1 ? '1 sessão em execução' : `${live} sessões em execução`}
+      >{live}</span
+    >{/if}
+  {#if waiting}<span class="attention"><Icon name="bell" size={13} />{waiting}</span>{/if}
+{/snippet}
+
 <div class="workspace" use:fitViewport>
   <header class:ios-standalone={'standalone' in navigator && navigator.standalone === true}>
-    <img src="/icon-192.png" width="26" alt="" />
-    <strong>Phoenix Web</strong>
-    <small title="Processo do Phoenix">#{access.pid}</small>
-    <span class="link" class:connected={online} role="status">
-      {online ? 'Conectado' : 'Reconectando…'}{clients > 1 ? ' · ' + clients + ' conexões' : ''}
-    </span>
+    <span class="brand"><img src="/icon-192.png" width="24" alt="" />Phoenix</span>
+    {@render link()}
   </header>
   {#if error}<button class="error" onclick={() => (error = '')}>{error}<Icon name="close" /></button>{/if}
   {#if uncertain}<button disabled={!online || sending} onclick={() => create(uncertain)}
       >Consultar criação sem reenviar</button
     >{/if}
   <div class="layout" class:collapsed>
-    <aside class="dotted" class:visible={screen === 'Projetos'}>
-      <h2>Projetos</h2>
-      {#each groups as [root, entries] (root)}
-        {@const first = entries[0][1]}
-        {@const branches = entries.length > 1 || !!first.branch}
-        <section class="project">
-          {#if first.workspace}<small>{first.workspace}</small>{/if}
-          {#if branches}
+    <aside class:visible={screen === 'Projetos'}>
+      <div class="brand"><img src="/icon-192.png" width="22" alt="" />Phoenix</div>
+      <div class="commands">
+        <button class="row ghost" disabled={!folder} onclick={startSession}
+          ><Icon name="newSession" />Nova sessão</button
+        >
+      </div>
+      <div class="scroll">
+        <h2>Projetos</h2>
+        {#each groups as group, index}
+          {#if index}<hr />{/if}
+          {#if group.name}
             <div class="project-name">
-              <span class="initial">{first.name.slice(0, 1).toUpperCase()}</span>{first.name}
+              <Icon name="layers" size={14} /><span class="truncate">{group.name}</span>
+              <small>{group.projects.length}</small>
             </div>
           {/if}
-          {#each entries as [id, f] (id)}
-            <button
-              class="row ghost"
-              class:branch={branches}
-              class:selected={project === id}
-              aria-pressed={project === id}
-              onclick={() => choose(id, project === id ? target : '')}
-            >
-              {#if branches}<Icon name="branch" size={14} />
-              {:else}<span class="initial">{f.name.slice(0, 1).toUpperCase()}</span>{/if}
-              <span class="truncate">{branches ? f.branch || f.name : f.name}</span>
-              {#if f.pending}<Icon name="history" size={14} />{/if}
-              <small title={f.sessions.length === 1 ? '1 sessão' : `${f.sessions.length} sessões`}>
-                <Icon name="terminal" size={13} />{f.sessions.length}
-              </small>
-            </button>
-            {#if f.pending}<small>Retomada pendente</small>{/if}
+          {#each group.projects as [root, entries] (root)}
+            {@const [id, first] = entries[0]}
+            <section class="project" class:member={!!group.name}>
+              {#if entries.length === 1}
+                <button
+                  class="row ghost"
+                  class:selected={project === id}
+                  aria-pressed={project === id}
+                  onclick={() => choose(id, project === id ? target : '')}
+                >
+                  {@render tile(first)}
+                  <span class="name truncate">{first.name}</span>
+                  {@render counts(id, first)}
+                  {#if first.branch}<span class="branch truncate">{first.branch}</span>{/if}
+                </button>
+              {:else}
+                <div class="project-name" class:active={entries.some(([id]) => id === project)}>
+                  {@render tile(first)}<span class="truncate">{first.name}</span>
+                </div>
+                {#each entries as [id, f] (id)}
+                  <button
+                    class="row ghost worktree"
+                    class:selected={project === id}
+                    aria-pressed={project === id}
+                    onclick={() => choose(id, project === id ? target : '')}
+                  >
+                    <Icon name={f.linked ? 'fork' : f.branch ? 'branch' : 'folder'} size={13} />
+                    <span class="name truncate">{f.branch || f.name}</span>
+                    {@render counts(id, f)}
+                  </button>
+                {/each}
+              {/if}
+            </section>
           {/each}
-        </section>
-      {:else}<p class="muted">Nenhum projeto aberto</p>{/each}
-      {#if alerts.length}
-        <h2 class="attention"><Icon name="bell" />Atenção</h2>
-        {#each alerts as { id, f, s }}
-          <button class="row ghost alert" onclick={() => choose(id, s.id)}>
-            {f.name}{f.branch ? ' / ' + f.branch : ''} · {s.name} #{s.tab}
-            <small>{s.attention}</small>
-          </button>
-        {/each}
-      {/if}
+        {:else}<p class="muted">Nenhum projeto aberto</p>{/each}
+        {#if alerts.length}
+          <h2 class="attention"><Icon name="bell" size={14} />Atenção</h2>
+          {#each alerts as { id, f, s }}
+            <button class="row ghost alert" onclick={() => choose(id, s.id)}>
+              <span class="truncate">{f.name}{f.branch ? ' / ' + f.branch : ''} · {s.name} #{s.tab}</span>
+              <small>{s.attention}</small>
+            </button>
+          {/each}
+        {/if}
+      </div>
+      <div class="status">{@render link()}<small title="Processo do Phoenix">#{access.pid}</small></div>
     </aside>
     <main class:visible={screen === 'Sessões'}>
       <div class="toolbar">
         <button
           class="ghost icon toggle"
-          class:selected={!collapsed}
-          title="Projetos"
-          aria-label="Projetos"
+          title={collapsed ? 'Mostrar projetos' : 'Ocultar projetos'}
+          aria-label={collapsed ? 'Mostrar projetos' : 'Ocultar projetos'}
           aria-expanded={!collapsed}
           onclick={() => (collapsed = !collapsed)}><Icon name="leftPanel" /></button
         >
@@ -423,8 +492,7 @@
               title={`${s.name} #${s.tab} · ${s.state}`}
               onclick={() => choose(project, s.id)}
             >
-              {#if s.chat}<Icon name="chat" size={15} />
-              {:else if tools[s.name]}<img src={tools[s.name]} width="16" height="16" alt="" />
+              {#if tools[s.name]}<img src={tools[s.name].logo} width="16" height="16" alt="" />
               {:else}<Icon name="terminal" />{/if}
               {s.name}{s.chat ? ' · Chat' : ''}
               <small>#{s.tab}{split ? ' / painel ' + s.id.split(':')[0] : ''}</small>
@@ -434,25 +502,14 @@
         </div>
         {#if folder}
           <button
-            class="ghost new-session"
+            class="ghost icon"
             title={creating ? 'Voltar' : 'Nova sessão'}
             aria-label={creating ? 'Voltar' : 'Nova sessão'}
             onclick={() => {
+              if (!creating) return startSession();
               navigation++;
-              creating = creating ? '' : project;
-            }}
-          >
-            <Icon name={creating ? 'close' : 'plus'} size={18} /><span
-              >{creating ? 'Voltar' : 'Nova sessão'}</span
-            >
-          </button>
-          <button
-            class="ghost icon toggle"
-            class:selected={!!inspector}
-            aria-expanded={!!inspector}
-            aria-label="Arquivos e Git"
-            title="Arquivos e Git"
-            onclick={() => show(inspector ? 'Sessões' : 'Arquivos')}><Icon name="rightPanel" /></button
+              creating = '';
+            }}><Icon name={creating ? 'close' : 'plus'} size={18} /></button
           >
         {/if}
       </div>
@@ -462,39 +519,44 @@
         {#if creating}
           <div class="launcher">
             <form
-              class="new"
+              class="new start"
               onsubmit={(e) => {
                 e.preventDefault();
                 void create();
               }}
             >
-              <h2>Nova sessão</h2>
-              <label
-                >Ferramenta
-                <select bind:value={tool}>
-                  {#each Object.keys(tools) as t}<option>{t}</option>{/each}
-                </select>
-              </label>
-              {#if tool !== 'PowerShell'}<label
-                  >Interface <select bind:value={chat}
-                    ><option value={true}>Chat</option><option value={false}>Terminal</option></select
-                  ></label
-                >{/if}
-              <textarea
-                rows="4"
-                aria-label="Mensagem inicial opcional"
-                placeholder="Mensagem inicial opcional"
-                bind:value={initial}
-              ></textarea>
+              <div class="greeting">
+                <img src={tools[tool].logo} width="32" height="32" alt="" />
+                <h1>O que vamos criar em {folder.name}?</h1>
+              </div>
+              <div class="card">
+                <textarea
+                  rows="4"
+                  aria-label="Mensagem inicial opcional"
+                  placeholder="Mensagem inicial opcional"
+                  bind:value={initial}
+                ></textarea>
+                <div class="options">
+                  <select aria-label="Ferramenta" bind:value={tool}>
+                    {#each Object.keys(tools) as t}<option>{t}</option>{/each}
+                  </select>
+                  {#if tool !== 'PowerShell'}<select aria-label="Interface" bind:value={chat}
+                      ><option value={true}>Chat</option><option value={false}>Terminal</option></select
+                    >{/if}
+                  <button class="primary" disabled={!online || sending || creating !== project}
+                    >Criar aba</button
+                  >
+                </div>
+              </div>
               {#if tool === 'PowerShell' || !chat}<p>
                   No terminal, confirme o envio quando o programa estiver pronto.
                 </p>{/if}
-              <button class="primary" disabled={!online || sending || creating !== project}>Criar aba</button>
             </form>
           </div>
         {:else if session?.chat}
           {#key target}<Chat
               {call}
+              name={session.name}
               online={details}
               {revision}
               bind:draft={drafts[target]}
@@ -511,24 +573,27 @@
             />{/key}
         {:else}
           <div class="launcher">
-            <div class="empty">
-              <h1>{folder.name}</h1>
-              <p>
-                {folder.sessions.length
-                  ? 'Escolha uma sessão nas abas ou abra uma nova.'
-                  : 'Escolha uma ferramenta para abrir uma sessão.'}
-              </p>
-              <div class="tools">
-                {#each Object.entries(tools) as [name, logo]}
+            <div class="start">
+              <div class="greeting">
+                <img src="/icon-192.png" width="36" alt="" />
+                <h1>O que vamos criar em {folder.name}?</h1>
+                <p>
+                  {folder.sessions.length
+                    ? 'Escolha uma sessão nas abas ou abra uma nova.'
+                    : 'Escolha o terminal ou agente.'}
+                </p>
+              </div>
+              <div class="choices">
+                {#each Object.entries(tools) as [name, { logo, command }]}
                   <button
                     class="ghost"
                     onclick={() => {
                       tool = name;
-                      navigation++;
-                      creating = project;
+                      startSession();
                     }}
                   >
-                    <img src={logo} width="32" height="32" alt="" />{name}
+                    <img src={logo} width="18" height="18" alt="" />{name}<small>{command}</small>
+                    <Icon name="right" size={14} />
                   </button>
                 {/each}
               </div>
@@ -543,6 +608,7 @@
           {#if session && !creating}<span class="state"
               ><Icon name="activity" size={14} />{session.state}</span
             >{/if}
+          {@render link()}
         </footer>
       {:else}
         <div class="empty">{online ? 'Nenhum projeto aberto' : 'Conectando…'}</div>
@@ -550,27 +616,23 @@
     </main>
     {#if folder && inspector}
       <div class="inspector" class:visible={screen === 'Arquivos' || screen === 'Git'}>
-        <div class="segments">
-          {#each sections.slice(2) as [item, icon]}
-            <button
-              class="ghost"
-              class:selected={inspector === item}
-              aria-pressed={inspector === item}
-              onclick={() => show(item)}><Icon name={icon} />{item}</button
-            >
-          {/each}
-          <button
-            class="ghost icon"
-            aria-label="Fechar inspetor"
-            title="Fechar inspetor"
-            onclick={() => show('Sessões')}
-          >
-            <Icon name="close" />
-          </button>
-        </div>
         {#key project + inspector}
           <Inspector git={inspector === 'Git'} projectName={folder.name} {call} {online} {fileRevision} />
         {/key}
+      </div>
+    {/if}
+    {#if folder}
+      <div class="rail" role="group" aria-label="Painéis laterais">
+        {#each sections.slice(2) as [item, icon]}
+          <button
+            class="ghost icon"
+            class:selected={inspector === item}
+            title={item}
+            aria-label={item}
+            aria-expanded={inspector === item}
+            onclick={() => show(inspector === item ? 'Sessões' : item)}><Icon name={icon} size={18} /></button
+          >
+        {/each}
       </div>
     {/if}
   </div>

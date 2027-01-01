@@ -52,7 +52,7 @@ fn import(source: &Path, folder: &Path) -> Result<String> {
 
 impl Preferences {
     /// The picture the user gave a project, if any.
-    pub(super) fn project_icon(&self, root: &Path) -> Option<PathBuf> {
+    pub(crate) fn project_icon(&self, root: &Path) -> Option<PathBuf> {
         let name = self.project_icons.get(root)?;
         Some(folder().ok()?.join(name))
     }

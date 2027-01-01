@@ -3,6 +3,7 @@
   import hljs from 'highlight.js/lib/common';
   import 'highlight.js/styles/github-dark.css';
   import Icon from './Icon.svelte';
+  import { fileIcons, type FileIcons } from './fileIcons';
   type Change = {
     path: string;
     previous?: string;
@@ -26,6 +27,21 @@
     online: boolean;
     fileRevision: number;
   } = $props();
+  // Status letters and colors of the desktop's Git panel.
+  const statuses: Record<string, [string, string]> = {
+    '?': ['U', 'added'],
+    A: ['A', 'added'],
+    D: ['D', 'deleted'],
+    R: ['R', 'renamed'],
+    C: ['C', 'renamed'],
+    U: ['!', 'conflict'],
+  };
+  let icons = $state.raw<FileIcons>();
+  // Generic icons stand in until the pack arrives, or if it cannot.
+  fileIcons().then(
+    (ready) => (icons = ready),
+    () => {},
+  );
   let outdated = $state(false);
   $effect(() => {
     if (fileRevision) outdated = true;
@@ -67,6 +83,15 @@
     }
     flush();
     return result;
+  });
+  let sides = $derived.by(() => {
+    const groups = new Map<string, Change[]>();
+    for (const file of repo?.files.slice(page, page + size) ?? []) {
+      const group = groups.get(file.side);
+      if (group) group.push(file);
+      else groups.set(file.side, [file]);
+    }
+    return groups;
   });
   let count = $derived(
     path ? (split ? pairs.length : lines.length) : git ? repo?.files.length || 0 : entries.length,
@@ -111,14 +136,20 @@
   }
 </script>
 
+{#snippet fileIcon(name: string, folder = false)}
+  {#if icons}<img src={icons(name, folder)} width="16" height="16" alt="" />
+  {:else}<Icon name={folder ? 'folder' : 'file'} />{/if}
+{/snippet}
+
 <div class="inspect">
-  <div class="actions heading">
+  <div class="heading">
     {#if path || dir || sha}
       <button class="ghost icon" title="Voltar" aria-label="Voltar" onclick={back}
         ><Icon name="back" /></button
       >
-    {:else}<Icon name={git ? 'branch' : 'folder'} />{/if}
-    <strong>{path || dir || sha?.slice(0, 7) || projectName}</strong>
+    {:else if git}<Icon name="branch" />
+    {:else}{@render fileIcon(projectName, true)}{/if}
+    <strong>{path || dir || sha?.slice(0, 7) || (git && repo?.branch) || projectName}</strong>
     {#if path}
       <button
         class="ghost icon"
@@ -168,52 +199,66 @@
       </div>
     {/if}
   {:else if git && repo}
-    <div class="summary">
-      <strong>{repo.branch} · Worktree inteira</strong>
-      <small
-        >{repo.files.length}
-        {repo.files.length === 1 ? 'alteração' : 'alterações'}
-        <span class="added">+{repo.files.reduce((n, f) => n + (f.added || 0), 0)}</span>
-        <span class="deleted">−{repo.files.reduce((n, f) => n + (f.deleted || 0), 0)}</span>
-      </small>
-    </div>
-    {#each repo.files.slice(page, page + size) as file}
-      <button class="ghost row change" onclick={() => open(file.path, file.side)}>
-        <span>{file.previous ? file.previous + ' → ' : ''}{file.path}</span>
-        <small
-          >{file.side} · {file.code}
+    <p class="summary">
+      Worktree inteira · {repo.files.length}
+      {repo.files.length === 1 ? 'alteração' : 'alterações'}
+      <span class="added">+{repo.files.reduce((n, f) => n + (f.added || 0), 0)}</span>
+      <span class="deleted">−{repo.files.reduce((n, f) => n + (f.deleted || 0), 0)}</span>
+    </p>
+    {#each sides as [name, files] (name)}
+      <h2>{name} <small>{repo.files.filter((f) => f.side === name).length}</small></h2>
+      {#each files as file}
+        {@const slash = file.path.lastIndexOf('/')}
+        {@const [letter, tone] = statuses[file.code] ?? ['M', 'modified']}
+        <button
+          class="ghost row entry"
+          title={file.previous ? `${file.previous} → ${file.path}` : file.path}
+          onclick={() => open(file.path, file.side)}
+        >
+          {@render fileIcon(file.path)}
+          <span class="truncate">{file.path.slice(slash + 1)}</span>
+          <small class="truncate">{slash < 0 ? '' : file.path.slice(0, slash)}</small>
           {#if file.added !== null}
-            <span class="added">+{file.added}</span> <span class="deleted">−{file.deleted}</span>
+            <span class="added">+{file.added}</span><span class="deleted">−{file.deleted}</span>
           {/if}
-        </small>
-      </button>
+          <strong class={tone}>{letter}</strong>
+        </button>
+      {/each}
     {/each}
-    {#if !sha}<button
+    {#if !sha}
+      <button
+        class="ghost row commits"
+        aria-expanded={history}
         onclick={() => {
           history = !history;
           void load();
-        }}>{history ? 'Ocultar commits' : 'Ver commits'}</button
+        }}><Icon name={history ? 'down' : 'right'} size={13} />Commits</button
       >
       {#each repo.commits as c}<button
-          class="row ghost"
+          class="row ghost entry"
+          title={c.subject}
           onclick={() => {
             sha = c.sha;
             void load();
-          }}>{c.sha.slice(0, 7)} · {c.subject}</button
-        >{/each}{/if}
+          }}><span class="truncate">{c.subject}</span><small class="sha">{c.sha.slice(0, 7)}</small></button
+        >{/each}
+    {/if}
   {:else if !git}
-    {#each entries.slice(page, page + size) as [file, name]}<button
+    {#each entries.slice(page, page + size) as [file, name]}
+      {@const next = dir ? dir + '/' + name : name}
+      <button
         class="row ghost entry"
-        class:folder={!file}
         onclick={() => {
-          const next = dir ? dir + '/' + name : name;
           if (file) open(next);
           else {
             dir = next;
             void load();
           }
-        }}><Icon name={file ? 'file' : 'folder'} size={15} /><span>{name}</span></button
-      >{:else}<p>Pasta vazia</p>{/each}
+        }}
+        >{@render fileIcon(next, !file)}<span class="truncate">{name}</span>
+        {#if !file}<small></small><Icon name="right" size={12} />{/if}</button
+      >
+    {:else}<p>Pasta vazia</p>{/each}
   {/if}
   {#if count > size}<div class="actions">
       <button disabled={!page} onclick={() => (page -= size)}>Anterior</button>{page + 1}–{Math.min(
@@ -227,24 +272,31 @@
   .inspect {
     overflow: auto;
     overflow-wrap: anywhere;
-    padding: 4px;
+    padding: 0 10px 10px;
     font-size: 13px;
   }
   .heading {
-    border-bottom: 1px solid var(--line);
-    padding: 0 2px 6px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 52px;
+    padding: 6px 0 6px 6px;
+    background: var(--panel);
   }
   .heading strong {
     flex: 1;
+    font-size: 14px;
   }
-  .summary,
-  .change {
-    display: grid;
-    gap: 3px;
-    padding: 7px;
+  h2 {
+    margin: 14px 6px 6px;
+    font-size: 13px;
+    color: var(--muted);
   }
-  .summary {
-    margin-bottom: 6px;
+  h2 small {
+    font-weight: 400;
   }
   .added {
     color: var(--green);
@@ -252,71 +304,91 @@
   .deleted {
     color: var(--danger);
   }
+  .modified {
+    color: var(--warning);
+  }
+  .renamed {
+    color: var(--blue);
+  }
+  .conflict {
+    color: var(--violet);
+  }
   [role='status'] {
+    display: block;
+    padding: 0 6px 8px;
     color: var(--warning);
   }
   .entry {
-    padding: 4px 8px;
-  }
-  .entry span {
     color: var(--text);
   }
-  .entry.folder {
-    color: #80bbff;
+  .entry small {
+    flex: 1 1 0;
+    color: var(--faint);
   }
-  .inspect p {
-    margin: 12px 4px;
+  .entry .sha {
+    flex: none;
+    margin-left: auto;
+    font-family: var(--mono);
+  }
+  .entry :is(.added, .deleted, strong) {
+    flex: none;
+  }
+  .commits {
+    margin-top: 12px;
+    font-weight: 600;
+  }
+  p {
+    margin: 0 6px 12px;
+    color: var(--muted);
+  }
+  p.error {
+    padding: 0;
+    color: var(--danger);
   }
   .actions {
     display: flex;
     gap: 6px;
-    margin: 8px 0;
+    margin: 0 0 10px;
     flex-wrap: wrap;
     align-items: center;
   }
-  .actions button:not(.icon) {
-    padding: 7px;
-    font-size: 0.86rem;
-  }
-  img {
+  .preview {
     max-width: 100%;
   }
   .code {
     overflow: auto;
-    max-height: 65dvh;
-    font: 13px/1.55 var(--mono);
+    padding: 10px 0;
+    border-radius: 10px;
+    background: var(--code);
+    font: 13px/20px var(--mono);
   }
   .split {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .split pre {
-    white-space: pre-wrap;
-    border-right: 1px solid var(--line);
-  }
   pre {
     font: inherit;
     margin: 0;
+    padding: 0 10px;
     width: max-content;
     min-width: 100%;
   }
   .split pre {
+    white-space: pre-wrap;
     width: auto;
     min-width: 0;
     overflow-wrap: anywhere;
   }
   pre > span:first-child {
     display: inline-block;
-    width: 6ch;
-    color: var(--muted);
+    width: 5ch;
+    color: var(--faint);
     user-select: none;
   }
   .add {
-    background: #1b4034;
-    color: #a3f3bd;
+    background: color-mix(in srgb, var(--green) 14%, transparent);
   }
   .remove {
-    background: #45252d;
-    color: #ffbabc;
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
   }
 </style>

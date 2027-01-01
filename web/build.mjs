@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync, readdirSync, copyFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
@@ -20,7 +20,9 @@ process.env.VITE_PHOENIX_BUILD = hash(
     'package-lock.json',
     'build.mjs',
     '../assets/phoenix.png',
-    ...readdirSync('../assets/icons').map((n) => '../assets/icons/' + n),
+    ...['icons', 'file-icons', 'fonts'].flatMap((dir) =>
+      readdirSync('../assets/' + dir).map((n) => `../assets/${dir}/${n}`),
+    ),
     ...readdirSync('src').map((n) => 'src/' + n),
     ...readdirSync('public').map((n) => 'public/' + n),
   ]
@@ -42,8 +44,6 @@ for (const size of [192, 512]) {
   }
   writeFileSync(`dist/icon-${size}.png`, PNG.sync.write(dest));
 }
-for (const name of ['Inter-Regular.ttf', 'JetBrainsMono-Variable.ttf'])
-  copyFileSync('../assets/fonts/' + name, 'dist/' + name);
 const files = [
   '/',
   ...readdirSync('dist')

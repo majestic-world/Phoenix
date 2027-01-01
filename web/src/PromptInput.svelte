@@ -188,8 +188,7 @@
     z-index: 1;
     padding: 5px;
     background: var(--raised);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: 14px;
     box-shadow: 0 4px 20px #0006;
   }
   .matches {

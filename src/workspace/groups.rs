@@ -46,7 +46,7 @@ impl Preferences {
         self.workspaces.contains(name).then_some(name.as_str())
     }
 
-    fn workspace_members<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a PathBuf> {
+    pub(super) fn workspace_members<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a PathBuf> {
         self.folders.iter().filter(move |root| self.workspace_of(root) == Some(name))
     }
 

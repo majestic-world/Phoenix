@@ -1,27 +1,46 @@
 @font-face {
   font-family: Inter;
-  src: url(/Inter-Regular.ttf);
+  src: url(../../assets/fonts/Inter-Regular.ttf);
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url(../../assets/fonts/Inter-Medium.ttf);
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Inter;
+  src: url(../../assets/fonts/Inter-SemiBold.ttf);
+  font-weight: 600;
   font-display: swap;
 }
 @font-face {
   font-family: JetBrains;
-  src: url(/JetBrainsMono-Variable.ttf);
+  src: url(../../assets/fonts/JetBrainsMono-Variable.ttf);
   font-weight: 100 800;
   font-display: swap;
 }
+/* The desktop's Graphite palette: see GRAPHITE in src/theme.rs. */
 :root {
   color-scheme: dark;
-  --frame: #2a2a2a;
-  --panel: #171717;
-  --raised: #222;
-  --line: #333;
-  --selected: #333;
-  --focus: #3a3a3a;
-  --text: #e6e6e6;
-  --muted: #b3b3b3;
-  --faint: #999;
+  --frame: #1f1f1f;
+  --panel: #191919;
+  --raised: #303030;
+  --selected: #404040;
+  --focus: #4a4a4a;
+  --line: #3a3a3a;
+  --soft-line: #292929;
+  --hover: #efefef0f;
+  --code: #252525;
+  --text: #efefef;
+  --muted: #b0b0b0;
+  --faint: #8c8c8c;
   --accent: #d9d9d9;
+  --accent-hover: #f2f2f2;
   --green: #82d99f;
+  --blue: #80bbff;
+  --violet: #b38cff;
   --warning: #ded47e;
   --danger: #f29d79;
   --mono: JetBrains, Consolas, monospace;
@@ -29,7 +48,7 @@
     14px/1.45 Inter,
     system-ui,
     sans-serif;
-  background: var(--frame);
+  background: var(--panel);
   color: var(--text);
   scrollbar-color: #505050 transparent;
   scrollbar-width: thin;
@@ -45,11 +64,16 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 22px;
-  letter-spacing: -0.03em;
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 34px;
 }
 h2 {
   font-size: 15px;
+  font-weight: 600;
+}
+strong {
+  font-weight: 600;
 }
 small,
 .muted,
@@ -57,7 +81,7 @@ details {
   color: var(--muted);
 }
 small {
-  font-size: 12px;
+  font-size: 13px;
 }
 summary,
 button {
@@ -71,16 +95,18 @@ svg,
 img {
   flex: none;
 }
+/* Controls read by their fill alone, without outlines, including on focus. */
 button,
 input,
 textarea,
 select {
   color: inherit;
   font: inherit;
-  border: 1px solid var(--line);
+  border: 0;
+  outline: 0;
   background: var(--raised);
-  padding: 7px 10px;
-  border-radius: 7px;
+  padding: 8px 11px;
+  border-radius: 8px;
   min-width: 0;
   max-width: 100%;
 }
@@ -91,31 +117,34 @@ button {
   gap: 6px;
   font-size: 13px;
   line-height: 18px;
-  padding: 6px 10px;
+  padding: 7px 11px;
 }
 button:disabled {
   opacity: 0.48;
   cursor: default;
 }
 button:enabled:hover {
-  background: var(--focus);
+  background: var(--selected);
   color: var(--text);
 }
 button.primary {
   background: var(--accent);
   color: var(--panel);
-  font-weight: 600;
+  font-weight: 500;
 }
 button.primary:enabled:hover {
-  background: #f2f2f2;
+  background: var(--accent-hover);
   color: var(--panel);
 }
 button.ghost {
   background: transparent;
-  border-color: transparent;
   color: var(--muted);
 }
-button.selected {
+button.ghost:enabled:hover {
+  background: var(--hover);
+}
+button.selected,
+button.ghost.selected:enabled:hover {
   background: var(--selected);
   color: var(--text);
 }
@@ -124,6 +153,25 @@ button.icon {
   width: 32px;
   height: 32px;
   flex: none;
+}
+button.round {
+  border-radius: 50%;
+}
+button:focus-visible,
+button.ghost:focus-visible,
+input:focus,
+select:focus-visible,
+form textarea:focus {
+  background: var(--focus);
+}
+button.primary:focus-visible {
+  background: #fff;
+}
+summary:focus-visible,
+a:focus-visible {
+  outline: 0;
+  background: var(--focus);
+  border-radius: 4px;
 }
 textarea {
   resize: vertical;
@@ -139,17 +187,14 @@ label {
   gap: 6px;
   font-size: 13px;
 }
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
 .error {
   color: var(--danger);
   overflow-wrap: anywhere;
 }
-.dotted {
-  background-image: radial-gradient(circle, #ffffff1a 0.7px, transparent 0.9px);
-  background-size: 10px 10px;
+.truncate {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .welcome {
   display: grid;
@@ -157,38 +202,41 @@ label {
   min-height: 100dvh;
   padding: 20px;
 }
-.welcome section,
-.new {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  width: min(100%, 392px);
+.welcome section {
+  width: min(100%, 420px);
   display: grid;
   gap: 18px;
-  padding: 24px;
+}
+.welcome h1,
+.welcome h2,
+.welcome > section > p {
+  text-align: center;
 }
 .welcome h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  justify-items: center;
+  gap: 14px;
 }
 .welcome h2 {
   color: var(--green);
   font: 600 28px/1.4 var(--mono);
   letter-spacing: 0.12em;
 }
-.welcome p:not(.error),
-.new p {
+.welcome p:not(.error) {
   color: var(--muted);
 }
+.welcome form {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--frame);
+}
 .welcome details {
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
   font-size: 13px;
 }
-.welcome button,
-.new button {
-  min-height: 38px;
+.welcome button {
+  min-height: 40px;
 }
 @media (max-width: 740px), (pointer: coarse) {
   input,

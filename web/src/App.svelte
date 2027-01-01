@@ -63,9 +63,9 @@
     }}
   />
 {:else}
-  <main class="welcome dotted">
+  <main class="welcome">
     <section>
-      <h1><img src="/icon-192.png" width="42" alt="" />Phoenix Web</h1>
+      <h1><img src="/icon-192.png" width="44" alt="" />Phoenix Web</h1>
       {#if code}<h2>{code}</h2>
         <p>Confira o código em Preferências → Acesso remoto no computador e autorize este dispositivo.</p>
         <p>
@@ -74,8 +74,15 @@
         </p>
       {:else}
         <p>Conecte este dispositivo à IDE aberta no computador.</p>
-        <label>Nome do dispositivo <input maxlength="40" bind:value={name} /></label>
-        <button class="primary" disabled={waiting || !name.trim()} onclick={pair}>Solicitar acesso</button>
+        <form
+          onsubmit={(e) => {
+            e.preventDefault();
+            void pair();
+          }}
+        >
+          <label>Nome do dispositivo <input maxlength="40" bind:value={name} /></label>
+          <button class="primary" disabled={waiting || !name.trim()}>Solicitar acesso</button>
+        </form>
       {/if}
       {#if error}<p class="error" role="alert">{error}</p>{/if}
       <details>

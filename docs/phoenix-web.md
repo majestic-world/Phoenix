@@ -6,6 +6,7 @@ O Phoenix Web é a interface de controle remoto da mesma instância do Phoenix p
 
 - O servidor HTTP e WebSocket roda em Rust, com Axum e Tokio, apenas enquanto o acesso está ativo. Os arquivos de `web/dist/` são incorporados ao executável por `rust-embed`; a distribuição funciona sem Node.js, diretório web adjacente, servidor externo ou CDN.
 - A interface usa Svelte 5, TypeScript e Vite. `web/build.mjs`, chamado pelo `build.rs`, instala as dependências pelo lockfile, gera a PWA e versiona os recursos estáticos. A compilação falha se a interface não puder ser gerada.
+- O visual segue o tema **Grafite** do desktop, com as mesmas fontes, ícones do Lucide e ícones de arquivo, qualquer que seja o tema escolhido no computador. Ao mudar a paleta `GRAPHITE` em `src/theme.rs`, atualize as variáveis de `web/src/style.css`.
 - Rede, serialização, disco, Git e supervisão da CLI do Tailscale ficam fora da thread da interface. Uma ponte tipada e limitada encaminha ações e leituras ao controlador da IDE; entidades GPUI ficam na thread apropriada.
 - A ponte reutiliza as sessões, abas e o processamento de eventos do chat e do terminal. Não cria um segundo histórico completo nem outro consumidor das filas nativas. Dados remotos só são produzidos quando há assinantes.
 
@@ -37,6 +38,7 @@ O Phoenix Web é a interface de controle remoto da mesma instância do Phoenix p
 ## Chat, terminal e abas
 
 - O Phoenix Web reutiliza os adaptadores e modos de Codex, Claude Code, Oh My Pi e OpenCode e expõe só as ações aceitas pela sessão. Comandos locais do desktop não são confundidos com comandos do agente.
+- O Markdown das respostas é convertido em elementos por `Markdown.svelte`, sem inserir HTML do agente: marcação HTML aparece como texto, só links HTTP(S) são clicáveis e imagens viram links.
 - A conversa compartilha mensagens, código, ferramentas, tarefas, subagentes, perguntas, opções e contexto quando o agente os fornece. O histórico é paginado; não há promessa de recuperar o que o agente ou a IDE não restauraram.
 - A mensagem em trânsito fica separada do rascunho local. Ela é confirmada no histórico uma única vez quando o adaptador aceita; recusa preserva o texto. Um cliente não substitui o rascunho não enviado de outro.
 - **Enviar após este turno** cria uma única reserva visível e cancelável por sessão e turno, guardada na IDE e não na conexão do celular. Ela é enviada uma vez após conclusão bem-sucedida, com a mesma sessão pronta, sem pergunta pendente e com autorização válida. Cancelamento, falha, encerramento, substituição da sessão, revogação ou desligamento do acesso cancelam a reserva; ela não persiste entre reinicializações.

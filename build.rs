@@ -12,6 +12,7 @@ fn main() {
         "web/build.mjs",
         "assets/phoenix.png",
         "assets/icons",
+        "assets/file-icons",
         "assets/fonts",
     ] {
         println!("cargo:rerun-if-changed={path}");

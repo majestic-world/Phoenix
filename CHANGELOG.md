@@ -5,6 +5,13 @@
 ### Aparência
 - Na barra lateral, **Preferências** mostra a versão do Phoenix no lugar do atalho. `Ctrl+,` continua abrindo as preferências.
 
+### Phoenix Web
+- O acesso pelo navegador e pelo celular acompanha o novo visual do app: barra lateral em uma cor só do topo ao rodapé, paleta do tema **Grafite**, campos e botões sem contorno, e ícones na lateral direita para abrir **Arquivos** e **Git**.
+- Os projetos aparecem na mesma ordem do computador, agrupados por workspace, com a cor ou a imagem que você escolheu. Projetos sem worktrees adicionais ocupam uma linha só, com a branch à direita.
+- **Nova sessão** fica no topo da barra lateral, e a tela inicial mostra o terminal e os agentes em uma lista compacta.
+- No chat, as respostas mostram Markdown completo, com código destacado e botão para copiar. Raciocínios, ferramentas e alterações de código ocupam uma linha e abrem com um toque. Um chat novo sugere três pontos de partida, e um botão leva de volta ao fim da conversa.
+- **Arquivos** usa os mesmos ícones por tipo do computador, e **Git** separa as alterações por seção, com a letra e a cor de cada status.
+
 ### Terminal
 - O botão direito do mouse cola a área de transferência no terminal, como nos terminais do Linux. Vale para texto e imagens, com a mesma revisão de várias linhas do `Ctrl+V`.
 - Arraste um arquivo ou uma pasta da árvore para o terminal para mencioná-lo ao agente com `@caminho`, sem enviar a mensagem. Com vários itens selecionados, todos vão juntos. No PowerShell, entra só o caminho.
