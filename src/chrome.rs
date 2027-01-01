@@ -6,7 +6,7 @@ use crate::{
     review::Review,
     tabs::{Closing, Content, Tab},
     theme::*,
-    workspace::{Entry, folder_name, menu_entry, wash},
+    workspace::{Entry, cached_region, folder_name, menu_entry, wash},
 };
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
@@ -1119,12 +1119,10 @@ impl Phoenix {
             // Cached: terminal output re-renders the window every frame, and these
             // panels only change when they notify themselves.
             let files = show_files.then(|| {
-                let explorer = self.explorer.as_ref().unwrap().clone();
-                section().child(explorer.cached(StyleRefinement::default().size_full()))
+                section().child(cached_region(self.explorer.as_ref().unwrap(), w))
             });
             let git = show_git.then(|| {
-                let review = self.review.as_ref().unwrap().clone();
-                section().child(review.cached(StyleRefinement::default().size_full()))
+                section().child(cached_region(self.review.as_ref().unwrap(), w))
             });
             // Split mode stacks Files and Git as two cards.
             let pane = div()

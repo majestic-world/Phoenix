@@ -16,6 +16,9 @@
 - O tema **Grafite** usa cinzas mais escuros e próximos entre si.
 - A versão instalada saiu da barra de título e continua em **Preferências → Geral**.
 
+### Acessibilidade
+- Os painéis **Arquivos** e **Git** continuam disponíveis para leitores de tela enquanto o terminal ou o chat escrevem na tela.
+
 ### Projetos
 - Projetos sem worktrees adicionais ocupam uma única linha na barra lateral, com a branch à direita, e um clique já abre o projeto. A lista para expandir e recolher só aparece quando o projeto tem mais de uma worktree, inclusive logo após você criar uma.
 

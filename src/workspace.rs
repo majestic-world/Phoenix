@@ -48,12 +48,17 @@ impl WorkspacePart {
     }
 
     pub(crate) fn element(view: &Entity<Self>, w: &Window) -> impl IntoElement {
-        // GPUI's paint cache does not reconstruct accessibility nodes for this frame.
-        if w.is_a11y_active() {
-            view.clone().into_element()
-        } else {
-            view.clone().cached(StyleRefinement::default().size_full())
-        }
+        cached_region(view, w)
+    }
+}
+
+/// A view that fills its region and repaints only when it notifies itself.
+pub(crate) fn cached_region<V: Render>(view: &Entity<V>, w: &Window) -> AnyElement {
+    // GPUI's paint cache does not reconstruct accessibility nodes for this frame.
+    if w.is_a11y_active() {
+        view.clone().into_any_element()
+    } else {
+        view.clone().cached(StyleRefinement::default().size_full()).into_any_element()
     }
 }
 
