@@ -189,14 +189,13 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
       });
       await pasteFixture(win,'amber',()=>get('Remover imagem #1'));
       await click('Enviar');
-      await get('Cancelar envio');
-      assert.equal(await find('Sua mensagem'),undefined);
+      await get('Interromper'); await get('Sua mensagem');
       await until(async()=>(await starts()).length===1,'first turn requested');
       await writeFile(`${trace}.reject-turn`,'');
       await until(async()=>(await get('Enviar')).enabled,'Codex unlocked the rejected draft');
       assert.equal(await find('Sua mensagem'),undefined);
       await get('Remover imagem #1');
-      await click('Enviar'); await get('Cancelar envio');
+      await click('Enviar'); await get('Interromper');
       const attempts = await until(async()=>{const rows=await starts(); return rows.length===2 && rows;},'second turn requested');
       const input = attempts[0].params.input;
       assert.deepEqual(input.map(p=>p.type),['text','image','skill']);
@@ -411,7 +410,7 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
       await writeFile(`${trace}.hold-model`,'');
       await click(selectedModel); await win.type('Atlas'); await win.press('enter');
       await until(async()=>(await frames()).some(f=>f.method==='session/set_config_option' && f.params.value==='atlas'),'pending Atlas selection');
-      await click('Enviar'); await get('Cancelar envio');
+      await click('Enviar'); await get('Interromper');
       assert.equal((await prompts()).length,prior,'no prompt before model confirmation');
       await writeFile(`${trace}.reject-model`,'');
       await until(async()=>(await get('Enviar')).enabled,'effective ACP model changed back without losing draft');
@@ -419,7 +418,7 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
       assert.equal((await prompts()).length,prior,'overridden model must reject this attempt');
       await click('Enviar');
       const sent = await until(async ()=>(await prompts())[prior], 'image prompt');
-      await get('Contexto usado: 6% · 30.000 / 500.000 tokens'); await get('Cancelar envio');
+      await get('Contexto usado: 6% · 30.000 / 500.000 tokens'); await get('Interromper');
       await writeFile(`${trace}.reject-image`,'');
       await until(async()=>(await get('Enviar')).enabled,'image draft unlocked after session/prompt error');
       await get('Remover imagem #1'); await get('Remover imagem #3');

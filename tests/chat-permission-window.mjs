@@ -46,7 +46,7 @@ export async function verifyChatPermission(computer, executable, inspect, {recov
       await click('Modelo: Alpha'); await get('Beta'); await win.type('Beta'); await win.press('enter');
       await until(async ()=>(await frames()).some(f=>f.request?.subtype==='set_model'),'model change pending');
       await click('Enviar');
-      await get('Cancelar envio');
+      await get('Interromper');
       await mark('reject-model');
       await until(async()=>(await get('Enviar')).enabled,'rejected draft can be sent again');
       assert.deepEqual(await userFrames(),[],'a rejected setting cannot send with the old model');

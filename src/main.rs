@@ -260,6 +260,11 @@ impl Phoenix {
                     let limits = cx.subscribe(&view, move |v, _, event: &chat_view::LiveLimits, cx| {
                         v.limits_live(event.0, &event.1, &cwd, cx);
                     });
+                    cx.subscribe_in(&view, w, |v, source, event: &chat_view::OpenFile, w, cx| {
+                        if v.active_chat() == Some(source) {
+                            v.open_document(event.0.clone(), w, cx);
+                        }
+                    }).detach();
                     let mut needed_input = false;
                     let mut last_state="";
                     cx.observe(&view, move |v, view, cx| {

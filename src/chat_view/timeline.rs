@@ -1,360 +1,17 @@
+use super::body::Body;
 use crate::chat::Kind;
-use gpui::{FollowMode, Image, ListAlignment, ListState, SharedString, px};
-use std::{collections::HashMap, mem, ops::Range, sync::Arc};
+use gpui::{App, Entity, FollowMode, Image, ListAlignment, ListState, SharedString, px};
+use gpui_kit::component::text::TextViewState;
+use std::{collections::{HashMap, VecDeque}, sync::Arc};
 
-// Each list item is bounded in both dimensions, even for a minified JSON tool result or
-// thousands of short lines. Sealed text never changes; streaming only reshapes the tail.
-const BLOCK_BYTES: usize = 4096;
-const BLOCK_LINES: usize = 24;
-// One tool result or diagnostic stream must not own the transcript for the rest of the
-// session. The timeline keeps the head of the output and says where it stopped.
-const OUTPUT_BYTES: usize = 256 * 1024;
-const CLIPPED: &str = "… Saída cortada: o chat mostra até 256 KiB por item.";
+/// Text views kept for rows that were drawn. Older ones are rebuilt if their row returns.
+const LIVE_VIEWS: usize = 256;
 
 // A harness can stream dots between tool calls. Keep the raw prefix for a later
-// delta (e.g. ".gitignore"), without rendering an assistant header for it.
+// delta (e.g. ".gitignore"), without rendering an assistant row for it.
 fn only_dots_or_space(text: &str) -> bool {
     text.chars()
         .all(|c| matches!(c, '.' | '…') || c.is_whitespace())
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Face {
-    Prose,
-    Heading,
-    Code,
-    Language,
-}
-
-pub(super) struct Passage {
-    pub face: Face,
-    pub text: SharedString,
-    pub spans: Box<[(Range<usize>, Inline)]>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Inline {
-    Strong,
-    Code,
-}
-
-impl Passage {
-    fn new(face: Face, raw: &SharedString, range: Range<usize>) -> Self {
-        let source = &raw[range.clone()];
-        let mut spans = Vec::new();
-        let mut display = String::new();
-        let mut copied = 0;
-        if matches!(face, Face::Heading | Face::Prose) {
-            let mut cursor = 0;
-            while let Some(delta) = source[cursor..].find(['*', '`']) {
-                let start = cursor + delta;
-                let tail = &source[start..];
-                let marker = tail.as_bytes()[0];
-                let len = tail.bytes().take_while(|&c| c == marker).count();
-                cursor = start + len;
-                if (marker == b'*' && len != 2) || source[..start].ends_with('\\') {
-                    continue;
-                }
-                let after = &source[cursor..];
-                let line = after.split_once('\n').map_or(after, |(line, _)| line);
-                let Some(end) = line.find(&tail[..len]) else {
-                    continue;
-                };
-                let content = &line[..end];
-                if content.is_empty()
-                    || (marker == b'*'
-                        && (content.starts_with(char::is_whitespace)
-                            || content.ends_with(char::is_whitespace)))
-                {
-                    continue;
-                }
-                display.push_str(&source[copied..start]);
-                let left = display.len();
-                display.push_str(content);
-                spans.push((
-                    left..display.len(),
-                    if marker == b'*' {
-                        Inline::Strong
-                    } else {
-                        Inline::Code
-                    },
-                ));
-                cursor += end + len;
-                copied = cursor;
-            }
-        }
-        let text = if !spans.is_empty() {
-            display.push_str(&source[copied..]);
-            display.into()
-        } else if range == (0..raw.len()) {
-            raw.clone()
-        } else {
-            source.into()
-        };
-        Self {
-            face,
-            text,
-            spans: spans.into_boxed_slice(),
-        }
-    }
-}
-
-// Only the lexical state crosses a virtual row. A jump straight to the tail never has to
-// format the preceding answer, and a byte cut through a line cannot invent a new fence.
-#[derive(Default, Clone, Copy)]
-struct Markdown {
-    fence: Option<(u8, usize)>,
-    continued: bool,
-}
-
-impl Markdown {
-    fn scan(
-        mut self,
-        text: &str,
-        end_is_line: bool,
-        mut emit: impl FnMut(Face, Range<usize>),
-    ) -> Self {
-        let mut offset = 0;
-        for piece in text.split_inclusive('\n') {
-            let newline = piece.ends_with('\n');
-            let line = piece.trim_end_matches(['\r', '\n']);
-            let complete = !self.continued && (newline || end_is_line);
-            let start = offset;
-            offset += piece.len();
-            self.continued = !newline;
-            let trimmed = line.trim_start_matches(' ');
-            let indent = line.len() - trimmed.len();
-            if complete && indent <= 3 {
-                let bytes = trimmed.as_bytes();
-                if let Some(&mark @ (b'`' | b'~')) = bytes.first() {
-                    let count = bytes.iter().take_while(|&&b| b == mark).count();
-                    if count >= 3 {
-                        let info = trimmed[count..].trim();
-                        match self.fence {
-                            Some((m, n)) if mark == m && count >= n && info.is_empty() => {
-                                self.fence = None;
-                                continue;
-                            }
-                            None if mark != b'`' || !info.contains('`') => {
-                                self.fence = Some((mark, count));
-                                if !info.is_empty() {
-                                    let end = start + line.trim_end().len();
-                                    emit(Face::Language, end - info.len()..end);
-                                }
-                                continue;
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                if self.fence.is_none() {
-                    let hashes = bytes.iter().take_while(|&&b| b == b'#').count();
-                    if (1..=6).contains(&hashes) && bytes.get(hashes) == Some(&b' ') {
-                        emit(
-                            Face::Heading,
-                            start + indent + hashes + 1..start + line.len(),
-                        );
-                        continue;
-                    }
-                    if let Some(title) = trimmed
-                        .strip_prefix("**")
-                        .and_then(|s| s.strip_suffix("**"))
-                        && !title.is_empty()
-                        && !title.contains("**")
-                    {
-                        emit(Face::Heading, start + indent + 2..start + line.len() - 2);
-                        continue;
-                    }
-                }
-            }
-            let face = if self.fence.is_some() {
-                Face::Code
-            } else {
-                Face::Prose
-            };
-            emit(face, start..start + line.len());
-        }
-        self
-    }
-}
-
-struct Block {
-    visible: SharedString,
-    newline: bool,
-    // If a byte cut (rather than a newline) ends this diff block, the next block
-    // continues a logical line of this kind. No look-back through earlier rows.
-    next_sign: Option<char>,
-    start: Markdown,
-    passages: Option<Box<[Passage]>>,
-}
-
-impl Block {
-    fn passages(&mut self, complete: bool) -> &[Passage] {
-        self.passages.get_or_insert_with(|| {
-            let raw = &self.visible;
-            let mut passages = Vec::new();
-            let mut pending: Option<(Face, Range<usize>)> = None;
-            let mut finish = |(face, range): (Face, Range<usize>)| {
-                passages.push(Passage::new(face, raw, range));
-            };
-            self.start.scan(raw, complete, |face, range| {
-                if let Some((previous, extent)) = &mut pending
-                    && *previous == face
-                    && matches!(face, Face::Code | Face::Prose)
-                    && matches!(&raw[extent.end..range.start], "\n" | "\r\n")
-                {
-                    extent.end = range.end;
-                    return;
-                }
-                if let Some(previous) = pending.replace((face, range)) {
-                    finish(previous);
-                }
-            });
-            if let Some((face, mut extent)) = pending {
-                // The list boundary accounts for one separator removed at seal time.
-                // Another trailing newline represents an actual blank line in the answer.
-                if matches!(face, Face::Prose | Face::Code)
-                    && matches!(&raw[extent.end..], "\n" | "\r\n")
-                {
-                    extent.end = raw.len();
-                }
-                finish((face, extent));
-            }
-            passages.into_boxed_slice()
-        })
-    }
-}
-
-#[derive(Default)]
-struct Body {
-    blocks: Vec<Block>,
-    tail: String,
-    lines: usize,
-    snapshot: Option<Block>,
-    // Tool output stays literal; answers and reasoning carry Markdown state across blocks.
-    markdown: Option<Markdown>,
-    diff: bool,
-    // Only tool output, diffs and diagnostics are bounded; answers and prompts stay whole.
-    capped: bool,
-    bytes: usize,
-    clipped: bool,
-}
-
-impl Body {
-    fn new(kind: Kind) -> Self {
-        Self {
-            markdown: matches!(kind, Kind::Assistant | Kind::Thought).then(Markdown::default),
-            diff: kind == Kind::Code,
-            capped: matches!(kind, Kind::Tool | Kind::Code | Kind::Info | Kind::Error),
-            ..Self::default()
-        }
-    }
-
-    fn push(&mut self, text: &str) {
-        if self.clipped {
-            return;
-        }
-        let room = if self.capped { OUTPUT_BYTES - self.bytes } else { usize::MAX };
-        if text.len() <= room {
-            self.bytes += text.len();
-            return self.write(text);
-        }
-        let head = &text[..text.floor_char_boundary(room)];
-        self.write(head);
-        let open_line = if self.tail.is_empty() {
-            self.blocks.last().is_some_and(|b| !b.newline)
-        } else {
-            !self.tail.ends_with('\n')
-        };
-        if open_line {
-            self.write("\n");
-        }
-        self.write(CLIPPED);
-        self.clipped = true;
-    }
-
-    fn write(&mut self, text: &str) {
-        self.snapshot = None;
-        for mut line in text.split_inclusive('\n') {
-            while !line.is_empty() {
-                let room = BLOCK_BYTES - self.tail.len();
-                let end = line.floor_char_boundary(room.min(line.len()));
-                if end == 0
-                    || self.lines == BLOCK_LINES
-                    || (self.tail.len() >= BLOCK_BYTES / 2 && self.tail.ends_with('\n'))
-                {
-                    let mut tail = mem::take(&mut self.tail);
-                    let newline = tail.ends_with('\n');
-                    let start = self.markdown.unwrap_or_default();
-                    if let Some(state) = &mut self.markdown {
-                        *state = start.scan(&tail, false, |_, _| {});
-                    }
-                    let next_sign = if self.diff && !newline {
-                        let sign = |line: &str| match line.as_bytes().first() {
-                            Some(b'+') => '+',
-                            Some(b'-') => '-',
-                            _ => ' ',
-                        };
-                        Some(match tail.rsplit_once('\n') {
-                            Some((_, last)) => sign(last),
-                            None => self
-                                .blocks
-                                .last()
-                                .and_then(|b| b.next_sign)
-                                .unwrap_or_else(|| sign(&tail)),
-                        })
-                    } else {
-                        None
-                    };
-                    if newline {
-                        tail.pop();
-                    }
-                    self.blocks.push(Block {
-                        visible: tail.into(),
-                        newline,
-                        next_sign,
-                        start,
-                        passages: None,
-                    });
-                    self.lines = 0;
-                    continue;
-                }
-                self.tail.push_str(&line[..end]);
-                self.lines += usize::from(line[..end].ends_with('\n'));
-                line = &line[end..];
-            }
-        }
-    }
-
-    fn block(&mut self, n: usize) -> &mut Block {
-        if let Some(block) = self.blocks.get_mut(n) {
-            return block;
-        }
-        self.snapshot.get_or_insert_with(|| Block {
-            visible: SharedString::from(self.tail.as_str()),
-            newline: false,
-            next_sign: None,
-            start: self.markdown.unwrap_or_default(),
-            passages: None,
-        })
-    }
-
-    fn copy(&self) -> String {
-        let size = self
-            .blocks
-            .iter()
-            .map(|b| b.visible.len() + usize::from(b.newline))
-            .sum::<usize>();
-        let mut text = String::with_capacity(size + self.tail.len());
-        for b in &self.blocks {
-            text.push_str(&b.visible);
-            if b.newline {
-                text.push('\n');
-            }
-        }
-        text.push_str(&self.tail);
-        text
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -406,13 +63,15 @@ impl Message {
     }
 
     pub fn part(&mut self, n: usize) -> SharedString {
-        self.body.block(n).visible.clone()
+        self.body.part(n)
     }
 
-    pub fn passages(&mut self, n: usize) -> &[Passage] {
-        let tail = self.last_part(n);
-        let block = self.body.block(n);
-        block.passages(tail || block.newline)
+    pub fn code_continues(&self, n: usize) -> (bool, bool) {
+        self.body.code_continues(n)
+    }
+
+    pub fn gap_after(&self, n: usize) -> bool {
+        self.body.gap_after(n)
     }
 
     pub fn last_part(&self, n: usize) -> bool {
@@ -473,6 +132,7 @@ pub(super) struct Timeline {
     thought: Option<usize>,
     writing: Vec<usize>,
     turn_finished: bool,
+    views: VecDeque<(usize, usize)>,
 }
 
 impl Timeline {
@@ -504,6 +164,7 @@ impl Timeline {
             thought: None,
             writing: Vec::new(),
             turn_finished: false,
+            views: VecDeque::new(),
         }
     }
 
@@ -522,6 +183,52 @@ impl Timeline {
         let i = self.messages.partition_point(|m| m.first <= row) - 1;
         let msg = &mut self.messages[i];
         (i, row - msg.first, msg)
+    }
+
+    /// The selectable text of a fragment, parsed when its row is first drawn.
+    pub fn view(&mut self, id: usize, part: usize, cx: &mut App) -> Entity<TextViewState> {
+        let (view, created) = self.messages[id].body.view(part, cx);
+        if created {
+            if self.views.len() == LIVE_VIEWS
+                && let Some((old, part)) = self.views.pop_front()
+            {
+                self.messages[old].body.release_view(part);
+            }
+            self.views.push_back((id, part));
+        }
+        view
+    }
+
+    pub fn whole_fence(&self, id: usize, part: usize, code: &str) -> Option<String> {
+        self.messages[id].body.whole_fence(part, code)
+    }
+
+    /// Whether the agent can still be working on this message.
+    pub fn in_progress(&self, id: usize) -> bool {
+        !self.turn_finished && self.work.is_none_or(|work| id > work)
+    }
+
+    /// The text-only prompt sent before message `before`, newest first.
+    pub fn prompt_before(&self, before: Option<usize>) -> Option<(usize, String)> {
+        let end = before.unwrap_or(self.messages.len());
+        let i = self.messages[..end].iter().rposition(Self::reusable)?;
+        Some((i, self.messages[i].body.copy()))
+    }
+
+    pub fn prompt_after(&self, after: usize) -> Option<(usize, String)> {
+        let i = after + 1 + self.messages[after + 1..].iter().position(Self::reusable)?;
+        Some((i, self.messages[i].body.copy()))
+    }
+
+    // An image marker is only text once its attachment is gone.
+    fn reusable(message: &Message) -> bool {
+        message.kind == Kind::User && !message.hidden && message.images.is_empty()
+    }
+
+    /// Whether enough of the conversation is below the window to offer a way back.
+    pub fn away_from_end(&self) -> bool {
+        !self.list.is_following_tail()
+            && self.list.max_offset_for_scrollbar().y + self.list.scroll_px_offset_for_scrollbar().y > px(48.)
     }
 
     #[cfg(test)]
@@ -654,14 +361,24 @@ impl Timeline {
         }
     }
 
-    pub fn user_images(&mut self, previews: Vec<(usize, Arc<Image>)>) {
-        if previews.is_empty() {
-            return;
-        }
-        let msg = self.messages.last_mut().expect("user message was appended");
-        debug_assert_eq!(msg.kind, Kind::User);
+    /// Append what the user sent and return its identity.
+    pub fn prompt(&mut self, text: &str, previews: Vec<(usize, Arc<Image>)>) -> usize {
+        let id = self.messages.len();
+        self.text(Kind::User, String::new(), text, false);
+        let msg = &mut self.messages[id];
         msg.images = previews.into_boxed_slice();
         self.list.remeasure_items(msg.first..msg.first + 1);
+        id
+    }
+
+    /// Hide a prompt the agent refused and the clock of its turn. Diagnostics stay.
+    pub fn withdraw(&mut self, prompt: usize) {
+        self.finish_activity();
+        for i in [Some(prompt), self.work.take()].into_iter().flatten() {
+            let old = self.messages[i].rows();
+            self.messages[i].hidden = true;
+            self.resize(i, old, 0);
+        }
     }
 
     pub fn images(&self) -> impl Iterator<Item = &Arc<Image>> {
@@ -780,7 +497,7 @@ impl Timeline {
         let dirty = if append {
             old.saturating_sub(1)
         } else {
-            msg.body = Body::new(msg.kind);
+            msg.body.restart(msg.kind);
             0
         };
         msg.body.push(text);
@@ -840,6 +557,7 @@ impl Timeline {
 #[cfg(test)]
 mod work_tests {
     use super::*;
+    use crate::chat_view::body::BLOCK_BYTES;
 
     #[test]
     fn provisional_dots_do_not_create_answer_rows_or_lose_real_punctuation() {
@@ -1142,6 +860,7 @@ mod work_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chat_view::body::{BLOCK_BYTES, BLOCK_LINES, CLIPPED, MARKDOWN_LINES, OUTPUT_BYTES};
     use std::time::Instant;
 
     #[test]
@@ -1162,12 +881,12 @@ mod tests {
         assert_eq!(t.messages.len(), 2);
         assert_eq!(t.copy(0), "á\n".repeat(10_000));
         assert_eq!(t.copy(1), "ok\n".repeat(100));
-        let parts = 10_000_usize.div_ceil(BLOCK_LINES);
+        let parts = 10_000_usize.div_ceil(MARKDOWN_LINES);
         assert_eq!(t.list.item_count(), parts + 1);
         assert_eq!(t.row(parts).2.kind, Kind::Tool);
         for block in &t.messages[0].body.blocks {
             assert!(block.visible.len() <= BLOCK_BYTES);
-            assert!(block.visible.lines().count() <= BLOCK_LINES);
+            assert!(block.visible.lines().count() <= MARKDOWN_LINES);
         }
         t.toggle(1);
         assert_eq!(t.list.item_count(), parts + 100_usize.div_ceil(BLOCK_LINES));
@@ -1176,61 +895,41 @@ mod tests {
     }
 
     #[test]
-    fn unicode_and_newlines_survive_block_boundaries_and_delta_splits() {
-        let text = format!("{}{}{}", "á🙂".repeat(1300), "\r\n".repeat(57), "fim");
-        let mut body = Body::default();
-        for c in text.chars() {
-            body.push(c.encode_utf8(&mut [0; 4]));
+    fn a_refused_prompt_leaves_only_the_reason_and_later_turns_keep_their_rows() {
+        let mut t = Timeline::new();
+        let refused = t.prompt("recusada", Vec::new());
+        t.start_work();
+        t.text(Kind::Error, "why".into(), "Motivo", false);
+        t.withdraw(refused);
+        assert_eq!(t.list.item_count(), 1);
+        assert_eq!(t.row(0).2.kind, Kind::Error);
+        assert!(t.prompt_before(None).is_none());
+        assert_eq!(t.web_page(None)["items"].as_array().unwrap().len(), 1);
+        t.new_turn();
+        t.prompt("aceita", Vec::new());
+        t.start_work();
+        t.update_work(2, true);
+        assert_eq!(t.list.item_count(), 3);
+        assert_eq!(t.row(1).2.part(0).as_str(), "aceita");
+        assert_eq!(t.row(2).2.part(0).as_str(), "Trabalhou por 2s");
+    }
+
+    #[test]
+    fn recalled_prompts_walk_both_ways_over_the_users_messages_only() {
+        let mut t = Timeline::new();
+        for text in ["um", "dois"] {
+            t.new_turn();
+            t.text(Kind::User, String::new(), text, false);
+            t.start_work();
+            t.text(Kind::Assistant, "a".into(), "resposta", false);
         }
-        assert_eq!(body.copy(), text);
-        assert!(body.blocks.iter().all(|b| b.visible.len() <= BLOCK_BYTES));
-    }
-
-    #[test]
-    fn fences_cross_virtual_rows_without_formatting_code_as_prose() {
-        let mut t = Timeline::new();
-        let prefix = format!("````rust\r\n{}", "é🙂\n".repeat(BLOCK_LINES - 1));
-        let suffix = "```\n## literal\n````\n## Résumé";
-        t.text(Kind::Assistant, "answer".into(), &prefix, false);
-        t.text(Kind::Assistant, "answer".into(), suffix, true);
-        // Read the tail first, as happens on a jump to the end of an unread answer.
-        let tail = t.messages[0].passages(1);
-        assert!(matches!(tail, [code, heading]
-            if code.face == Face::Code && code.text.as_str() == "```\n## literal"
-            && heading.face == Face::Heading && heading.text.as_str() == "Résumé"));
-        assert_eq!(t.copy(0), prefix + suffix);
-
-        t.text(
-            Kind::Assistant,
-            "answer".into(),
-            "**Outra resposta**",
-            false,
-        );
-        assert!(matches!(t.messages[0].passages(0), [h]
-            if h.face == Face::Heading && h.text.as_str() == "Outra resposta"));
-    }
-
-    #[test]
-    fn inline_markup_preserves_unicode_and_copy_source() {
-        let raw = "Use **ação** e `a*b`. Sem par: **fim";
-        let mut t = Timeline::new();
-        t.text(Kind::Assistant, String::new(), raw, false);
-        let p = &t.messages[0].passages(0)[0];
-        assert_eq!(p.text.as_str(), "Use ação e a*b. Sem par: **fim");
-        assert_eq!(&p.text[p.spans[0].0.clone()], "ação");
-        assert_eq!(&p.text[p.spans[1].0.clone()], "a*b");
-        assert_eq!(t.copy(0), raw);
-    }
-
-    #[test]
-    fn byte_cut_does_not_turn_a_literal_suffix_into_a_fence() {
-        let mut t = Timeline::new();
-        let text = format!("{}~~~\n# Título", "é".repeat(BLOCK_BYTES / 2));
-        t.text(Kind::Assistant, String::new(), &text, false);
-        assert!(matches!(t.messages[0].passages(1), [literal, heading]
-            if literal.face == Face::Prose && literal.text.as_str() == "~~~"
-            && heading.face == Face::Heading && heading.text.as_str() == "Título"));
-        assert_eq!(t.copy(0), text);
+        let (last, text) = t.prompt_before(None).unwrap();
+        assert_eq!(text, "dois");
+        let (first, text) = t.prompt_before(Some(last)).unwrap();
+        assert_eq!(text, "um");
+        assert!(t.prompt_before(Some(first)).is_none());
+        assert_eq!(t.prompt_after(first).unwrap().1, "dois");
+        assert!(t.prompt_after(last).is_none());
     }
 
     #[test]

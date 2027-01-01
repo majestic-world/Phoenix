@@ -108,6 +108,34 @@ fn snapshot_only_edit_reconstructs_a_complete_diff_and_noncode_tools_stay_opaque
 }
 
 #[test]
+fn a_result_completes_the_row_of_its_call_and_successful_edits_add_none() {
+    let mut s = Session::new();
+    let result = |error: bool, text: &str| json!({"type":"user","message":{"content":[
+        {"type":"tool_result","tool_use_id":"tool1","is_error":error,"content":text}]}});
+    let row = |s: &Session| match s.events.try_recv() {
+        Ok(Event::Text { kind: Kind::Tool, key, text, append: false }) => (key, text),
+        other => panic!("expected a tool row: {other:?}"),
+    };
+    for (failed, state) in [(false, "completed"), (true, "failed")] {
+        s.snapshot(tool("Bash", json!({"command":"git status\ngit diff","timeout":5})));
+        let (call, text) = row(&s);
+        assert_eq!(text, "Executar git status [execute] · in_progress\ncommand: git status\ngit diff\ntimeout: 5");
+        s.output.message(result(failed, "limpo"), &mut s.io);
+        let (key, text) = row(&s);
+        assert_eq!(key, call);
+        assert!(text.starts_with(&format!("Executar git status [execute] · {state}\n")) && text.ends_with("\n\nlimpo"));
+    }
+    s.snapshot(tool("Write", json!({"file_path":"a.rs","content":"x"})));
+    assert!(matches!(s.events.try_recv(), Ok(Event::Code { .. })));
+    s.output.message(result(false, "File written"), &mut s.io);
+    assert!(s.events.is_empty());
+    s.snapshot(tool("Write", json!({"file_path":"a.rs","content":"x"})));
+    assert!(matches!(s.events.try_recv(), Ok(Event::Code { .. })));
+    s.output.message(result(true, "Sem permissão"), &mut s.io);
+    assert!(matches!(s.events.try_recv(), Ok(Event::Text { kind: Kind::Error, text, .. }) if text.contains("Sem permissão")));
+}
+
+#[test]
 fn thinking_stop_and_later_authoritative_snapshot_are_not_new_thinking_deltas() {
     let mut s = Session::new();
     s.start(json!({"type":"thinking","thinking":""}));

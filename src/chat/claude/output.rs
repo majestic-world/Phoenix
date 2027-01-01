@@ -1,5 +1,6 @@
 mod code;
 mod plan;
+mod tools;
 mod workers;
 #[cfg(test)]
 mod tests;
@@ -10,6 +11,7 @@ use serde_json::Value;
 
 use self::code::{CodeInput, CodeTool};
 use self::plan::{Plans, is_todo_write};
+use self::tools::{Calls, Outcome};
 use self::workers::Workers;
 use super::super::usage;
 use super::{Event, Kind, Wire, note, string};
@@ -23,6 +25,7 @@ pub(super) struct Output {
     serial: u64,
     plans: Plans,
     workers: Workers,
+    tools: Calls,
     // Compare the SDK result with the last top-level text, never a nested agent's.
     answer: Option<(String, String)>,
 }
@@ -44,6 +47,7 @@ impl Output {
         self.streams.clear();
         self.next_block.clear();
         self.plans.reset_calls();
+        self.tools.clear();
         self.answer = None;
     }
 
@@ -97,10 +101,12 @@ impl Output {
             if top_level && (!assistant || error || block["type"] != "text") {
                 self.answer = None;
             }
+            let mut plan = false;
             if assistant && block["type"] == "tool_use" && !error {
                 self.workers.call(&block);
-                if top_level && self.plans.call(&block).is_some() && is_todo_write(&block) {
-                    note(io, Kind::Tool, block_key(&id, index), format!("{} ({})", string(&block, "name"), string(&block, "id")));
+                plan = top_level && self.plans.call(&block).is_some();
+                if plan && is_todo_write(&block) {
+                    note(io, Kind::Tool, block_key(&id, index), tools::title("TodoWrite", &Value::Null));
                     continue;
                 }
             } else if !assistant && block["type"] == "tool_result" {
@@ -109,8 +115,25 @@ impl Output {
             }
             if let Some(tool) = CodeTool::from_block(&block) {
                 let key = code::key(&block, &id, index);
+                self.tools.edit(&block);
                 tool.snapshot(key, block["input"].take(), true, io);
                 continue;
+            }
+            if is_call(string(&block, "type")) && !plan && !error {
+                let key = block_key(&id, index);
+                let text = self.tools.start(&block, &key);
+                note(io, Kind::Tool, key, text);
+                continue;
+            }
+            if is_result(string(&block, "type")) {
+                match self.tools.finish(&block) {
+                    Outcome::Settled => continue,
+                    Outcome::Row { key, text } => {
+                        note(io, Kind::Tool, key, text);
+                        continue;
+                    }
+                    Outcome::Unknown => {}
+                }
             }
             let Some((mut kind, text)) = render(block, true) else {
                 continue;
@@ -365,6 +388,9 @@ fn field<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
 fn block_key(message: &str, index: u64) -> String {
     format!("claude:block:{message}:{index}")
 }
+fn is_call(t: &str) -> bool {
+    matches!(t, "tool_use" | "server_tool_use" | "mcp_tool_use")
+}
 fn is_result(t: &str) -> bool {
     t == "tool_result" || t.ends_with("_tool_result")
 }
@@ -376,8 +402,9 @@ fn render(mut block: Value, complete: bool) -> Option<(Kind, String)> {
         "redacted_thinking" => {
             return Some((Kind::Thought, "Raciocínio omitido pelo modelo.".into()));
         }
-        "tool_use" | "server_tool_use" | "mcp_tool_use" => {
-            let mut text = format!("{} ({})\n", string(&block, "name"), string(&block, "id"));
+        t if is_call(t) => {
+            let mut text = tools::title(string(&block, "name"), &block["input"]);
+            text.push_str(if complete { "\n" } else { " · pending\n" });
             if complete || block["input"].as_object().is_some_and(|o| !o.is_empty()) {
                 let _ = write!(text, "{}", block["input"]);
             }

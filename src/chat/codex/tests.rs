@@ -749,7 +749,6 @@ fn streamed_command_is_reconciled_with_final_output_and_usage_is_thread_scoped()
         panic!("expected streamed command output")
     };
     d.frame(json!({"method":"item/completed","params":{"threadId":"current","item":{"type":"commandExecution","id":"cmd","command":"echo Hello","status":"completed","aggregatedOutput":"Hello","exitCode":0}}}),&mut io);
-    let _status = events.try_recv().unwrap();
     let Event::Text {
         key,
         text,
@@ -760,7 +759,7 @@ fn streamed_command_is_reconciled_with_final_output_and_usage_is_thread_scoped()
         panic!("expected authoritative snapshot")
     };
     assert_eq!(key, stream);
-    assert_eq!(text, "Hello");
+    assert_eq!(text, "Executar echo Hello [execute] · completed\n$ echo Hello\nHello");
     for thread in ["other", "current"] {
         d.frame(json!({"method":"thread/tokenUsage/updated","params":{"threadId":thread,"turnId":"turn","tokenUsage":{"total":{"totalTokens":15400},"last":{"inputTokens":1100,"outputTokens":20,"totalTokens":1120},"modelContextWindow":8192}}}),&mut io);
     }

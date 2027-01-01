@@ -1,16 +1,20 @@
 //! A native, per-tab conversation. Only a chat tab owns a receiver, editor and virtual list.
 mod attachments;
+mod body;
 pub(crate) mod completion;
 mod context_meter;
 mod controls;
 mod effort;
+mod links;
 mod local_commands;
 mod mention_files;
 mod model_identity;
 mod model_palette;
 mod question;
+mod queue;
 mod web;
 mod timeline;
+mod tools;
 mod tracker;
 mod transcript;
 
@@ -34,18 +38,33 @@ use gpui_kit::component::{
     scroll::Scrollbar,
 };
 use question::RequestText;
+use queue::Queue;
 use std::{
     collections::VecDeque,
+    path::PathBuf,
     sync::Arc,
     time::{Duration, Instant},
 };
 use timeline::Timeline;
 use tracker::Tracker;
 
+/// The widest the conversation and its composer grow in a large window.
+const COLUMN: f32 = 1120.;
+
+/// Starting points for an empty conversation: what the button says and what it drafts.
+const STARTERS: [(&str, &str, &str); 3] = [
+    ("icons/folder-search.svg", "Entender o projeto", "Explique o que este projeto faz e como o código está organizado."),
+    ("icons/git-compare.svg", "Revisar alterações", "Revise as alterações ainda não commitadas e aponte problemas."),
+    ("icons/wrench.svg", "Corrigir um erro", "Investigue e corrija este erro: "),
+];
+
 pub(crate) enum ChatLifecycle { Attention(Attention), Closed, RecoverDraft }
 
 /// Requests a new chat with this launch mode; never changes the current session.
 pub struct ChangeAccess(pub bool);
+
+/// Opens a project file the answer links to.
+pub(crate) struct OpenFile(pub PathBuf);
 
 /// Plan limits a running CLI reported, for the app-wide reading.
 pub(crate) struct LiveLimits(pub Provider, pub Reading);
@@ -72,6 +91,9 @@ pub struct ChatView {
     image_support: Option<bool>,
     has_draft: bool,
     awaiting_send: bool,
+    queue: Queue,
+    /// The sent prompt shown in the field, to keep walking from it.
+    recalled: Option<(usize, String)>,
     web: web::Delivery,
     ready: bool,
     live: bool,
@@ -89,6 +111,7 @@ pub struct ChatView {
 
 impl EventEmitter<ChatLifecycle> for ChatView {}
 impl EventEmitter<ChangeAccess> for ChatView {}
+impl EventEmitter<OpenFile> for ChatView {}
 impl EventEmitter<LiveLimits> for ChatView {}
 
 impl ChatView {
@@ -100,7 +123,7 @@ impl ChatView {
     ) -> Self {
         let composer = cx.new(|cx| {
             TextareaState::new(w, cx)
-                .rows(2)
+                .auto_grow(2, 12)
                 .submit_on_enter(true)
                 .placeholder("Pergunte ao agente… Use / para comandos ou @ para arquivos.")
         });
@@ -128,7 +151,8 @@ impl ChatView {
         cx.observe_in(&composer, w, |v, _, w, cx| v.sync_completion(false, w, cx))
             .detach();
         cx.on_release_in(w, |v, w, cx| {
-            chat_image::release(v.timeline.images().chain(v.attachments.thumbnails()), w, cx);
+            let images = v.timeline.images().chain(v.attachments.thumbnails()).chain(v.queue.thumbnails());
+            chat_image::release(images, w, cx);
         })
         .detach();
         let events = session.events.clone();
@@ -174,6 +198,8 @@ impl ChatView {
             image_support: None,
             has_draft: false,
             awaiting_send: false,
+            queue: Queue::default(),
+            recalled: None,
             web:Default::default(),
             ready: false,
             live: true,
@@ -222,6 +248,7 @@ impl ChatView {
         }
         self.live = false;
         self.web.closed();
+        self.take_back();
         self.awaiting_send = false;
         self.close_pickers();
         self.finish_work();
@@ -241,12 +268,16 @@ impl ChatView {
     pub(crate) fn recover_draft_into(&mut self, target: &Entity<Self>, w: &mut Window, cx: &mut Context<Self>) {
         let content = self.composer.read(cx).content();
         let attachments = self.attachments.take_for_recovery();
+        let has_draft = self.has_draft;
+        self.queue.pause();
         // Capabilities, permissions, model, and conversation belong to the new
         // session. Only the unsent editor content and its original media move.
         target.update(cx, |v, cx| {
             v.attachments = attachments;
             v.composer.update(cx, |s, cx| s.set_value(content, w, cx));
-            v.has_draft = true;
+            v.has_draft = has_draft;
+            v.queue = std::mem::take(&mut self.queue);
+            v.restore_next(w, cx);
             cx.notify();
         });
         self.composer.update(cx, |s, cx| s.set_value("", w, cx));
@@ -370,14 +401,17 @@ impl ChatView {
                             self.timeline.new_turn();
                             self.timeline.text(Kind::User,String::new(),&text,false);
                             self.start_work(cx);
-                        }else{
-                            let text = self.composer.read(cx).value();
-                            self.commit_prompt(&text, w, cx);
+                        } else {
+                            self.queue.accepted();
+                            self.busy = true;
                         }
                     }
                 }
                 Event::SendRejected | Event::SendCancelled => {
                     self.web.rejected();
+                    if self.take_back() {
+                        self.restore_next(w, cx);
+                    }
                     if matches!(event, Event::SendRejected) && self.awaiting_send && !self.cancelling {
                         cx.emit(ChatLifecycle::Attention(Attention::Failed));
                     }
@@ -392,6 +426,7 @@ impl ChatView {
                     }
                     self.busy = busy;
                     if !busy {
+                        self.queue.turn_ended(self.web.finished && !self.cancelling);
                         self.web.turn_ended();
                         self.finish_work();
                         self.cancelling = false;
@@ -447,6 +482,7 @@ impl ChatView {
             }
         }
         self.advance_web(cx);
+        self.advance_queue(cx);
         // Notify once when a batch leaves the user newly blocked, not when it
         // refreshes an existing question or withdraws one before display.
         if !had_questions && self.needs_input() && !self.cancelling {
@@ -473,12 +509,25 @@ impl ChatView {
         }
     }
 
-    fn draft_locked(&self) -> bool {
-        self.awaiting_send
+    fn clear_composer(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.composer.update(cx, |s, cx| s.set_value("", w, cx));
+        self.has_draft = false;
+        self.recalled = None;
+        self.completion.reset_target();
+    }
+
+    fn start_with(&mut self, draft: &'static str, w: &mut Window, cx: &mut Context<Self>) {
+        self.composer.update(cx, |s, cx| {
+            s.set_value(draft, w, cx);
+            s.set_selected_range(draft.len()..draft.len(), cx);
+        });
+        self.has_draft = true;
+        self.focus(w, cx);
+        cx.notify();
     }
 
     fn send(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.ready || !self.live || self.busy || self.draft_locked() || !self.questions.is_empty() {
+        if !self.live {
             return;
         }
         let editor = self.composer.read(cx);
@@ -503,27 +552,8 @@ impl ChatView {
                 return;
             }
         };
-        if !self.dispatch(Action::Send(prompt), cx) {
-            return;
-        }
-        // Keep the original editor content and attachment bytes until the adapter accepts.
-        self.awaiting_send = true;
-        self.close_pickers();
+        self.enqueue(prompt, w, cx);
         self.focus(w, cx);
-        cx.notify();
-    }
-
-    fn commit_prompt(&mut self, text: &str, w: &mut Window, cx: &mut Context<Self>) {
-        self.busy = true;
-        self.options_open = false;
-        self.editing = None;
-        self.timeline.new_turn();
-        self.timeline.text(Kind::User, String::new(), text, false);
-        self.timeline.user_images(self.attachments.take_previews());
-        self.start_work(cx);
-        self.composer.update(cx, |s, cx| s.set_value("", w, cx));
-        self.has_draft = false;
-        cx.notify();
     }
 
     fn start_work(&mut self, cx: &mut Context<Self>) {
@@ -571,9 +601,7 @@ impl ChatView {
             Some(("Aguardando resposta", palette().git_modified))
         } else if self.cancelling {
             Some(("Interrompendo…", palette().git_modified))
-        } else if self.awaiting_send {
-            Some(("Aguardando o agente…", palette().muted))
-        } else if self.busy {
+        } else if self.busy || self.awaiting_send {
             Some(("Trabalhando…", palette().accent))
         } else if let Some(problem) = attachment_problem {
             Some((problem, palette().git_modified))
@@ -615,12 +643,22 @@ impl Render for ChatView {
                         .font_weight(FontWeight::MEDIUM)
                         .child(format!("Conversa com {}", self.tool)),
                 )
-                .child(
-                    div()
-                        .text_size(px(14.))
-                        .text_color(rgb(palette().muted))
-                        .child("Envie uma pergunta sobre este projeto."),
-                )
+                .when(!self.has_draft && self.live, |d| {
+                    d.child(div().flex().flex_wrap().justify_center().gap(px(4.)).children(
+                        STARTERS.map(|(icon, label, draft)| {
+                            Button::new(label)
+                                .ghost()
+                                .h(px(32.))
+                                .px(px(10.))
+                                .rounded(px(8.))
+                                .text_size(px(14.))
+                                .text_color(rgb(palette().muted))
+                                .icon(Icon::empty().path(icon))
+                                .label(label)
+                                .on_click(cx.listener(move |v, _, w, cx| v.start_with(draft, w, cx)))
+                        }),
+                    ))
+                })
                 .into_any_element()
         } else {
             div()
@@ -632,25 +670,38 @@ impl Render for ChatView {
                 .child(
                     list(
                         self.timeline.list.clone(),
-                        cx.processor(|v, row, w, cx| v.row(row, w.scale_factor(), cx)),
+                        cx.processor(|v, row, _, cx| v.row(row, cx)),
                     )
                     .size_full()
                     .pb(px(12.)),
                 )
                 .child(Scrollbar::vertical(&self.timeline.list))
+                .when(self.timeline.away_from_end(), |d| {
+                    d.child(
+                        div().absolute().bottom(px(10.)).left_0().right_0().flex().justify_center().child(
+                            Button::new("chat-to-end")
+                                .ghost()
+                                .size(px(34.))
+                                .rounded_full()
+                                .bg(rgb(palette().raised))
+                                .shadow_md()
+                                .icon(Icon::empty().path("icons/arrow-down.svg"))
+                                .accessibility_label("Ir para o fim da conversa")
+                                .tooltip("Ir para o fim da conversa")
+                                .on_click(cx.listener(|v, _, _, cx| {
+                                    v.timeline.list.set_follow_mode(FollowMode::Tail);
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                })
                 .into_any_element()
         };
         let active = self.busy || self.awaiting_send;
         let stop = active && !self.cancelling;
-        let enabled = stop
-            || (self.has_draft
-                && !self.draft_locked()
-                && self.ready
-                && self.live
-                && !self.busy
-                && attachment_problem.is_none()
-                && self.questions.is_empty());
-        let label = if self.awaiting_send { "Cancelar envio" } else if self.busy { "Interromper" } else { "Enviar" };
+        let can_send = self.has_draft && self.live && attachment_problem.is_none();
+        let enabled = stop || (can_send && !active);
+        let label = if active { "Interromper" } else { "Enviar" };
         let command = Button::new("chat-submit")
             .ghost()
             .when(enabled && !stop, |b| {
@@ -668,10 +719,8 @@ impl Render for ChatView {
             .disabled(!enabled)
             .tooltip(if self.cancelling {
                 "Interrompendo…"
-            } else if self.awaiting_send {
-                "Cancelar envio pendente"
             } else if stop {
-                "Interromper resposta"
+                "Interromper resposta · Esc"
             } else {
                 "Enviar · Enter"
             })
@@ -700,10 +749,25 @@ impl Render for ChatView {
                     if stop { v.cancel(cx) } else { v.send(w, cx) }
                 },
             ));
+        // While the agent works the round button stops it, so a draft gets its own way out.
+        let enqueue = (active && can_send).then(|| {
+            Button::new("chat-enqueue")
+                .small()
+                .ghost()
+                .h(px(32.))
+                .px(px(10.))
+                .rounded_full()
+                .flex_none()
+                .bg(rgb(palette().selected))
+                .label("Pôr na fila")
+                .accessibility_label("Enviar após este turno")
+                .tooltip("Enviar após este turno · Enter")
+                .on_click(cx.listener(|v, _, w, cx| v.send(w, cx)))
+        });
         let paste_view = cx.weak_entity();
         let footer = div()
             .w_full()
-            .max_w(px(780.))
+            .max_w(px(COLUMN))
             .min_w_0()
             .rounded(px(20.))
             .bg(rgb(palette().raised))
@@ -718,7 +782,8 @@ impl Render for ChatView {
             })
             .when(self.options_open, |d| d.child(self.settings(cx)))
             .when_some(self.attachment_strip(cx), |d, strip| d.child(strip))
-            .when(!self.live && self.has_draft, |d| d.child(
+            .when_some(self.queue_panel(cx), |d, panel| d.child(panel))
+            .when(!self.live && (self.has_draft || !self.queue.is_empty()), |d| d.child(
                 Button::new("recover-chat-draft").small().ghost()
                     .label("Recuperar rascunho em novo chat")
                     .disabled(self.attachments.preparing())
@@ -741,8 +806,7 @@ impl Render for ChatView {
                             .appearance(false)
                             .bordered(false)
                             .aria_label("Mensagem ao agente")
-                            .disabled(!self.live || self.draft_locked())
-                            .h(px(54.)),
+                            .disabled(!self.live),
                     )
                     .child(self.context_meter.render())
             )
@@ -771,6 +835,7 @@ impl Render for ChatView {
                             }),
                     )
                     .child(self.profile_controls(scale, cx))
+                    .children(enqueue)
                     .child(command),
             );
         div()

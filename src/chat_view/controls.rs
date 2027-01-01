@@ -135,7 +135,7 @@ impl ChatView {
     }
 
     pub(super) fn configurable(&self) -> bool {
-        self.live && self.ready && !self.busy && !self.draft_locked() && self.questions.is_empty()
+        self.live && self.ready && !self.busy && !self.awaiting_send && self.questions.is_empty()
     }
 
     pub(super) fn set(&mut self, key: &str, value: String, cx: &mut Context<Self>) {
@@ -490,7 +490,7 @@ impl ChatView {
         } else {
             "Configurações da sessão"
         };
-        let mut fields = div().flex().flex_col().gap(px(5.)).w_full().max_w(px(830.))
+        let mut fields = div().flex().flex_col().gap(px(5.)).w_full()
             .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).child(heading));
         for (index, (setting, _)) in self.options.items.iter().enumerate() {
             if self.options.model == Some(index) || self.options.reasoning == Some(index)
@@ -602,12 +602,20 @@ impl ChatView {
                 actions = actions.child(
                     Button::new(("chat-answer-choice", i))
                         .small()
+                        .ghost()
+                        .h(px(30.))
+                        .px(px(12.))
+                        .rounded(px(8.))
+                        .bg(rgb(palette().selected))
                         .label(c.label.clone())
                         .on_click(cx.listener(move |v, _, _, cx| v.answer(serial, Some(i), cx))),
                 );
             }
         }
         let mut heading = div().flex().items_center().gap(px(10.)).child(
+            svg().path("icons/circle-alert.svg").size(px(16.)).flex_none()
+                .text_color(rgb(palette().git_modified)),
+        ).child(
             div()
                 .id(("chat-question-heading", serial as usize))
                 .min_w_0()
@@ -615,7 +623,7 @@ impl ChatView {
                 .flex_1()
                 .overflow_y_scrollbar()
                 .id(("chat-question-heading-scroll", serial as usize))
-                .text_size(px(13.))
+                .text_size(px(14.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(rgb(palette().text))
                 .child(text.summary.clone()),
@@ -623,7 +631,7 @@ impl ChatView {
         if self.questions.len() > 1 {
             heading = heading.child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().muted))
                     .child(format!("1 de {}", self.questions.len())),
             );
@@ -632,9 +640,8 @@ impl ChatView {
             div()
                 .flex_none()
                 .w_full()
-                .border_t_1()
-                .border_color(rgb(palette().line))
-                .bg(rgb(palette().raised))
+                .px(px(16.))
+                .pt(px(6.))
                 .child(
                     div()
                         .id(("chat-question", serial as usize))
@@ -643,19 +650,18 @@ impl ChatView {
                         .min_w_0()
                         .flex()
                         .justify_center()
-                        .px(px(16.))
-                        .py(px(10.))
                         .child(
                             div()
                                 .w_full()
-                                .max_w(px(830.))
+                                .max_w(px(super::COLUMN))
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .gap(px(8.))
-                                .border_l_2()
-                                .border_color(rgb(palette().git_modified))
-                                .pl(px(12.))
+                                .gap(px(10.))
+                                .rounded(px(16.))
+                                .bg(rgb(palette().raised))
+                                .px(px(14.))
+                                .py(px(12.))
                                 .child(heading)
                                 .when_some(text.details_view(), |panel, details| {
                                     panel.child(details)

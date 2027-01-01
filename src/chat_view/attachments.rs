@@ -120,13 +120,9 @@ impl Attachments {
         })
     }
 
-    pub(super) fn take_previews(&mut self) -> Vec<(usize, Arc<Image>)> {
-        let previews = self
-            .previews()
-            .map(|(id, image)| (id, image.clone()))
-            .collect();
-        self.reset();
-        previews
+    /// Copies for the transcript: the originals return to the composer if the agent refuses.
+    pub(super) fn sent_previews(&self) -> Vec<(usize, Arc<Image>)> {
+        self.previews().map(|(id, image)| (id, image.clone())).collect()
     }
 
     pub(super) fn preparing(&self) -> bool {
@@ -158,7 +154,6 @@ impl ChatView {
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.draft_locked() { return true; }
         let Some(images) = clipboard_images(item) else { return false; };
         let refusal = match self.image_support {
             None => Some("Aguarde a conexão com o agente antes de colar imagens."),
@@ -224,14 +219,12 @@ impl ChatView {
 
     pub(super) fn attachment_strip(&self, cx: &Context<Self>) -> Option<Div> {
         let mut previews = self.attachments.previews().peekable();
-        let removable = !self.draft_locked();
         previews.peek()?;
         let view = cx.weak_entity();
         Some(chat_image::strip(
             previews,
-            removable.then(|| Rc::new(move |id, w: &mut Window, cx: &mut App| {
+            Some(Rc::new(move |id, w: &mut Window, cx: &mut App| {
                 let _ = view.update(cx, |v, cx| {
-                    if v.draft_locked() { return; }
                     v.delete_attachment_token(id, w, cx);
                     v.focus(w, cx);
                 });
@@ -345,7 +338,7 @@ mod tests {
                 if before == "/skill:teste @arquivo 📎 [Imagem #1]: " && Arc::ptr_eq(b, &second) && between == " e "
                     && Arc::ptr_eq(a, &first) && after == "!"
         ));
-        assert!(draft.take_previews().iter().map(|(id, _)| *id).eq([2, 1]));
+        assert!(draft.sent_previews().iter().map(|(id, _)| *id).eq([2, 1]));
     }
 
     #[test]
@@ -389,7 +382,7 @@ mod tests {
         assert!(
             matches!(parts.as_slice(), [PromptPart::Image { bytes, .. }] if Arc::ptr_eq(bytes, &image))
         );
-        assert!(draft.take_previews().iter().map(|(id, _)| *id).eq([2]));
+        assert!(draft.sent_previews().iter().map(|(id, _)| *id).eq([2]));
     }
 
     #[test]

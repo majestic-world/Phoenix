@@ -738,7 +738,11 @@ impl Driver {
             "item/fileChange/patchUpdated" => {
                 self.output.changes(id, &p["changes"], false, io);
             }
-            "item/fileChange/outputDelta" | "item/commandExecution/outputDelta" => text(
+            // The command's own row, which its start left open at a new line.
+            "item/commandExecution/outputDelta" => {
+                text(io, Kind::Tool, id.into(), s(p, "delta").into(), true)
+            }
+            "item/fileChange/outputDelta" => text(
                 io,
                 Kind::Tool,
                 format!("{id}:output"),
@@ -813,6 +817,31 @@ impl Driver {
     }
 }
 
+fn tool_state(item: &Value) -> &str {
+    match s(item, "status") {
+        "inProgress" => "in_progress",
+        "declined" => "cancelled",
+        state => state,
+    }
+}
+
+/// The script inside the shell invocation Codex reports, e.g. `pwsh.exe -Command '…'`.
+fn script(command: &str) -> &str {
+    let Some((shell, script)) = [" -Command ", " -lc ", " -c "].iter().find_map(|flag| command.split_once(flag)) else {
+        return command;
+    };
+    // `grep -c` and `git -c` are commands of their own, not shells.
+    let program = shell.split(" -").next().unwrap_or(shell).trim_matches(['"', ' ']);
+    let program = program.rsplit(['/', '\\']).next().unwrap_or(program).to_ascii_lowercase();
+    if !matches!(program.trim_end_matches(".exe"), "pwsh" | "powershell" | "bash" | "zsh" | "sh") {
+        return command;
+    }
+    let script = script.trim();
+    ['\'', '"'].iter()
+        .find_map(|&quote| script.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(script)
+}
+
 fn render_item(item: &mut Value, io: &mut Wire) {
     if matches!(s(item, "type"), "mcpToolCall" | "dynamicToolCall") {
         output::omit_media(item);
@@ -828,26 +857,17 @@ fn render_item(item: &mut Value, io: &mut Wire) {
             false,
         ),
         "commandExecution" => {
-            let code = item["exitCode"]
-                .as_i64()
-                .map(|v| format!(" (código {v})"))
-                .unwrap_or_default();
-            text(
-                io,
-                Kind::Tool,
-                id.into(),
-                format!("{}{}: {}", s(item, "status"), code, s(item, "command")),
-                false,
-            );
-            text(
-                io,
-                Kind::Tool,
-                format!("{id}:output"),
-                s(item, "aggregatedOutput").into(),
-                false,
-            );
+            let command = s(item, "command");
+            let title = script(command).trim().lines().next().unwrap_or_default();
+            let mut label = format!("Executar {title} [execute] · {}\n$ {command}\n", tool_state(item));
+            if let Some(code) = item["exitCode"].as_i64().filter(|&code| code != 0) {
+                let _ = writeln!(label, "Código de saída: {code}");
+            }
+            label.push_str(s(item, "aggregatedOutput"));
+            text(io, Kind::Tool, id.into(), label, false);
         }
-        "fileChange" => {
+        // The diff shows the change; the row only reports one that was not applied.
+        "fileChange" if matches!(s(item, "status"), "failed" | "declined") => {
             let changes = rows(&item["changes"])
                 .iter()
                 .map(|c| {
@@ -864,17 +884,13 @@ fn render_item(item: &mut Value, io: &mut Wire) {
                 io,
                 Kind::Tool,
                 id.into(),
-                format!("{}: {changes}", s(item, "status")),
+                format!("Alterar arquivos [edit] · {}\n{changes}", tool_state(item)),
                 false,
             );
         }
         "mcpToolCall" | "dynamicToolCall" | "collabAgentToolCall" => {
-            let mut label = format!(
-                "{} {} · {}",
-                s(item, "server"),
-                s(item, "tool"),
-                s(item, "status")
-            );
+            let mut label = format!("{} {}", s(item, "server"), s(item, "tool")).trim().to_owned();
+            let _ = write!(label, " [other] · {}", tool_state(item));
             for key in [
                 "arguments",
                 "result",
@@ -892,7 +908,7 @@ fn render_item(item: &mut Value, io: &mut Wire) {
             io,
             Kind::Tool,
             id.into(),
-            format!("Pesquisa: {}", s(item, "query")),
+            format!("Pesquisar {} [fetch]", s(item, "query")),
             false,
         ),
         "contextCompaction" => text(

@@ -2,6 +2,20 @@
 
 ## 0.26
 
+### Chat
+- As respostas mostram Markdown completo: listas, tabelas, citações, links e código com destaque de sintaxe. Cada bloco de código tem um botão para copiar.
+- O texto de mensagens, respostas, raciocínios e saídas de ferramentas pode ser selecionado e copiado.
+- Links para arquivos do projeto abrem em uma aba do Phoenix, e links da web abrem no navegador.
+- Você pode escrever enquanto o agente trabalha: `Enter` põe a mensagem em uma fila acima do campo, e cada uma sai ao fim de um turno. Dá para editar ou remover as mensagens da fila. Se o turno falhar ou for interrompido, a fila fica em pausa até você clicar em **Enviar agora**.
+- No campo de mensagem, `Esc` interrompe o agente, e `↑` e `↓` percorrem as mensagens já enviadas.
+- Ao enviar, a mensagem entra na conversa na hora, com **Trabalhando há…**, e o campo fica livre para a próxima. Se o agente recusar o envio, ela volta para o campo.
+- Em janelas largas, a conversa e o campo de mensagem ocupam até 1120 px, em vez de 780.
+- O campo de mensagem cresce com o texto, até 12 linhas.
+- Ao rolar para cima, um botão leva de volta ao fim da conversa.
+- No Codex e no Claude Code, cada ferramenta ocupa uma só linha, com o que foi feito e o resultado dentro dela, em vez de linhas separadas com códigos internos.
+- Um chat novo sugere três pontos de partida. Clicar em um preenche o campo, sem enviar.
+- Os pedidos de aprovação aparecem em um cartão alinhado ao campo de mensagem, e as respostas não repetem mais o nome do agente.
+
 ### Skills
 - A nova skill **win-ui-like**, de uso manual, reúne a **gio-win-ui-like** e a **gpui-win-ui-like** em uma só: cria interfaces com a aparência do WinUI 3 no Windows 11 em Go e Gio ou em Rust e GPUI, e identifica a biblioteca pelo projeto. As duas antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.
 - A nova skill **desktop-design** reúne a **gio-design**, a **gpui-design** e a **phoenix-gpui-design** em uma só, para apps em Go e Gio ou em Rust e GPUI. Ela traz as boas práticas comuns às duas bibliotecas e um guia curto para cada uma. As três antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.

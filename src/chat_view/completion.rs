@@ -283,7 +283,7 @@ impl ChatView {
     pub(super) fn sync_completion(&mut self, force: bool, w: &mut Window, cx: &mut Context<Self>) {
         let editor = self.composer.read(cx);
         let selection = editor.selected_range();
-        let caret = (self.live && !self.draft_locked() && self.composer.focus_handle(cx).is_focused(w)
+        let caret = (self.live && self.composer.focus_handle(cx).is_focused(w)
             && selection.is_empty() && !editor.is_composing()).then_some(selection.start);
         if !force && caret == self.completion.caret { return; }
         self.completion.caret = caret;
@@ -361,7 +361,6 @@ impl ChatView {
     }
 
     fn accept_completion(&mut self, ix: usize, revision: u64, w: &mut Window, cx: &mut Context<Self>) {
-        if self.draft_locked() { return; }
         self.sync_completion(true, w, cx);
         if self.completion.revision != revision || self.completion.dismissed { return; }
         let Some(t) = &self.completion.target else { return; };
@@ -411,13 +410,22 @@ impl ChatView {
             }))
             .capture_action(cx.listener(|v, _: &Escape, w, cx| {
                 v.sync_completion(false, w, cx);
-                if v.completion.source().is_some() { v.dismiss_completion(cx); cx.stop_propagation(); }
+                if v.completion.source().is_some() {
+                    v.dismiss_completion(cx);
+                    cx.stop_propagation();
+                } else if (v.busy || v.awaiting_send) && !v.cancelling {
+                    v.cancel(cx);
+                    cx.stop_propagation();
+                }
             }))
     }
 
     fn navigate_completion(&mut self, down: bool, w: &mut Window, cx: &mut Context<Self>) {
         self.sync_completion(false, w, cx);
-        if self.completion.source().is_none() { return; }
+        if self.completion.source().is_none() {
+            if self.recall_prompt(!down, w, cx) { cx.stop_propagation(); }
+            return;
+        }
         cx.stop_propagation();
         let n = self.completion.rows.len();
         if n == 0 { return; }
@@ -435,7 +443,7 @@ impl ChatView {
     }
 
     pub(super) fn completion_panel(&self, w: &Window, cx: &Context<Self>) -> Option<Stateful<Div>> {
-        if !self.live || self.draft_locked() || !self.composer.focus_handle(cx).is_focused(w) { return None; }
+        if !self.live || !self.composer.focus_handle(cx).is_focused(w) { return None; }
         let (title, empty) = match self.completion.source()? {
             Source::Commands => ("Comandos e skills", "Nenhum comando encontrado"),
             Source::Files if self.completion.scan.is_some() || self.completion.rank.is_some() => ("Arquivos do projeto", "Buscando arquivos…"),
