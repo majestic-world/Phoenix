@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27
+
+### Aparência
+- Na barra lateral, **Preferências** mostra a versão do Phoenix no lugar do atalho. `Ctrl+,` continua abrindo as preferências.
+
 ## 0.26
 
 ### Chat

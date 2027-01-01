@@ -774,13 +774,12 @@ fn rail_command(
     id: &'static str,
     label: &'static str,
     glyph: &'static str,
-    shortcut: Option<&'static str>,
+    trailing: Option<&'static str>,
     active: bool,
 ) -> Stateful<Div> {
     let p = palette();
     button(id, label, if active { rgb(p.selected) } else { wash(p.text, 0.06) })
         .aria_selected(active)
-        .when_some(shortcut, |r, keys| r.aria_description(format!("Atalho: {keys}")))
         .w_full()
         .h(px(32.))
         .flex_none()
@@ -791,8 +790,8 @@ fn rail_command(
         .when(active, |r| r.bg(rgb(p.selected)))
         .child(svg().path(glyph).size(px(16.)).flex_none().text_color(rgb(if active { p.text } else { p.muted })))
         .child(div().flex_1().min_w_0().truncate().child(label))
-        .when_some(shortcut, |r, keys| {
-            r.child(div().flex_none().text_size(px(13.)).text_color(rgb(p.faint)).child(keys))
+        .when_some(trailing, |r, text| {
+            r.child(div().flex_none().text_size(px(13.)).text_color(rgb(p.faint)).child(text))
         })
 }
 
@@ -1841,9 +1840,12 @@ impl Phoenix {
             )
             .child(
                 rail_command("project-search", "Pesquisar", "icons/search.svg", Some("F3"), false)
+                    .aria_description("Atalho: F3")
                     .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))),
             );
-        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some("Ctrl+,"), self.settings.is_some())
+        let version = concat!("v", env!("CARGO_PKG_VERSION"));
+        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some(version), self.settings.is_some())
+            .aria_description(concat!("Atalho: Ctrl+, · Versão ", env!("CARGO_PKG_VERSION")))
             .on_click(cx.listener(|v, _, w, cx| v.toggle_settings(w, cx)));
         div()
             .size_full()
