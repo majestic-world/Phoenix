@@ -9,6 +9,7 @@
 - As linhas de projetos e worktrees têm texto maior e ficam mais próximas, e a seleção usa só o fundo, também na árvore de arquivos.
 - A tela de nova sessão pergunta o que criar no projeto aberto e mostra o terminal e os agentes em uma lista compacta.
 - Um chat novo começa com a caixa de mensagem no centro; ela desce para o rodapé depois da primeira mensagem.
+- Em janelas estreitas, o rodapé mantém a pasta e a branch visíveis: os valores de **Limites** saem primeiro e continuam no painel, a um clique.
 - As **Preferências** mostram as seções direto na página, sem cartões em volta, com textos maiores e a opção escolhida destacada pelo fundo.
 - Os diálogos, a pesquisa de projetos e os painéis **Limites de uso** e **Recursos** perderam contornos e faixas: os campos e botões se destacam só pelo fundo.
 - No painel **Git**, a mensagem de commit segue o visual da caixa do chat, as linhas têm cantos arredondados e texto maior, e as seções não têm mais divisórias.

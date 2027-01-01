@@ -590,14 +590,18 @@ impl Render for ChatView {
         let attachment_problem = self.attachments.problem(self.image_support);
         let status = self.status(attachment_problem);
         let scale = w.scale_factor();
-        // A new conversation centers its greeting and composer; the first message docks it.
+        // A new conversation lifts its composer under the greeting; the first message docks it.
+        // The gap below is fixed, so panels opening in the composer push only the greeting up.
         let empty = self.timeline.is_empty();
         let body = if empty {
             div()
-                .flex_none()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
                 .flex()
                 .flex_col()
                 .items_center()
+                .justify_end()
                 .gap(px(8.))
                 .px(px(16.))
                 .pb(px(18.))
@@ -782,7 +786,6 @@ impl Render for ChatView {
             .overflow_hidden()
             .flex()
             .flex_col()
-            .when(empty, |d| d.justify_center())
             .child(body)
             .when_some(self.question(cx), |d, q| d.child(q))
             .child(
@@ -795,5 +798,6 @@ impl Render for ChatView {
                     .pb(px(14.))
                     .child(footer),
             )
+            .when(empty, |d| d.child(div().flex_shrink(1.).h(relative(0.35))))
     }
 }

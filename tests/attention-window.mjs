@@ -47,7 +47,7 @@ export async function verifyAttention(computer, executable, inspect) {
     const openBell = state => click(`Notificações: ${state}`);
 
     await click('Abrir PowerShell'); await ready(alpha);
-    await click('Projeto: Beta'); await click('Abrir: Beta');
+    await click('Abrir: Beta');
     await click('Abrir PowerShell'); await ready(beta);
     await click('notes.txt');
     await until(async () => (await win.ax()).includes('Arquivo: notes.txt'), 'foreground document');

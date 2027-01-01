@@ -1,4 +1,4 @@
-use super::{card, preference_switch};
+use super::{card, group, preference_switch};
 use crate::{
     Phoenix, dialog,
     remote::Access,
@@ -227,7 +227,9 @@ impl Phoenix {
             "Ativar Phoenix Web"
         };
         panel = panel.child(
-            div()
+            group()
+                .px(px(14.))
+                .py(px(8.))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -289,7 +291,9 @@ impl Phoenix {
         };
         let label = "Iniciar automaticamente com o Phoenix";
         panel.child(
-            div()
+            group()
+                .px(px(14.))
+                .py(px(8.))
                 .flex()
                 .items_center()
                 .justify_between()

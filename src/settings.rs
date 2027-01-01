@@ -706,7 +706,7 @@ impl Phoenix {
                 .child(div().text_size(px(26.)).line_height(px(34.)).font_weight(FontWeight::MEDIUM).child("Preferências"))
                 .child(match workspace::Preferences::path() {
                     Ok(path) => div().flex().items_center().justify_between().gap(px(12.))
-                        .child(div().text_size(px(13.)).text_color(rgb(p.muted))
+                        .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(rgb(p.muted))
                             .child("Salvas automaticamente nos dados do Phoenix, em AppData."))
                         .child(action("settings-folder", "Abrir pasta", cx.listener(move |v, _, _, cx| {
                             let folder = path.parent().expect("preferences path has a profile directory");
@@ -718,7 +718,7 @@ impl Phoenix {
                             crate::explorer::show_in_explorer(folder.to_owned(), false, cx, |v: &mut Self, error, _| {
                                 v.notice = format!("Não foi possível abrir o Explorador: {error}");
                             });
-                        }))),
+                        })).flex_none()),
                     Err(error) => div().text_size(px(13.)).text_color(rgb(p.muted))
                         .child(format!("Preferências indisponíveis: {error:#}")),
                 }))

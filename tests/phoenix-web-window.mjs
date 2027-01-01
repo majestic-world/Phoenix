@@ -268,7 +268,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     await click('web-other');
     await click('Nova sessão');
     await tab.fill('form textarea', 'Manter o rascunho');
-    const row = await until(async () => (await win.find({ title: 'Projeto: web-other' }))[0]);
+    const row = await until(async () => (await win.find({ title: 'Abrir: web-other' }))[0]);
     await row.click({ button: 'right' });
     await desktop('Remover da lista');
     await see('O projeto foi removido');

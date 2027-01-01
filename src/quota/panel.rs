@@ -249,7 +249,8 @@ impl Phoenix {
     }
 
     /// The footer button: the tightest window of each enabled provider.
-    pub(crate) fn limits_button(&self, cx: &Context<Self>) -> Option<Stateful<Div>> {
+    /// Without `values` only the name shows; they stay in the accessible label and the panel.
+    pub(crate) fn limits_button(&self, values: bool, cx: &Context<Self>) -> Option<Stateful<Div>> {
         let enabled: Vec<_> = Provider::ALL.into_iter()
             .filter(|&p| *self.quotas.state(p) != State::Disabled).collect();
         if enabled.is_empty() {
@@ -285,7 +286,7 @@ impl Phoenix {
             .hover(|d| d.bg(rgb(palette().selected))).focus_visible(|d| d.bg(rgb(palette().focus)))
             .on_click(cx.listener(|v, _, w, cx| v.open_limits(w, cx)))
             .child(glyph("icons/gauge.svg", palette().muted, 14.)).child("Limites")
-            .children(chips))
+            .when(values, |d| d.children(chips)))
     }
 }
 

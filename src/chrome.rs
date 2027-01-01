@@ -719,7 +719,9 @@ impl Phoenix {
             )
     }
 
-    fn workspace_status(&self, cx: &Context<Self>) -> Stateful<Div> {
+    /// `room` is the card's width: as it narrows, the limits' values and then the name of
+    /// the resources button give way to the folder and the branch.
+    fn workspace_status(&self, room: f32, cx: &Context<Self>) -> Stateful<Div> {
         let directory = self.directory.clone();
         let parent = directory.parent().and_then(|p| p.file_name());
         let folder = div().id("footer-path").min_w_0().flex().items_center().gap(px(5.))
@@ -754,14 +756,15 @@ impl Phoenix {
                     .bg(rgb(palette().accent_soft)).text_color(rgb(palette().text))
                     .child(icon("icons/check.svg", palette().accent, 14.)).child("Elemento copiado"))
             })
-            .children(self.limits_button(cx))
+            .children(self.limits_button(room >= 680., cx))
             .child(div().id("resources").role(Role::Button).aria_label("Gerenciador de recursos")
                 .tab_index(0).cursor_pointer().flex_none().flex().items_center()
                 .gap(px(6.)).h(px(25.)).px(px(6.)).rounded(px(6.))
                 .text_color(rgb(palette().muted))
                 .hover(|d| d.bg(rgb(palette().selected))).focus_visible(|d| d.bg(rgb(palette().focus)))
                 .on_click(cx.listener(|v, _, w, cx| v.open_resources(w, cx)))
-                .child(icon("icons/activity.svg", palette().muted, 14.)).child("Recursos")
+                .child(icon("icons/activity.svg", palette().muted, 14.))
+                .when(room >= 440., |d| d.child("Recursos"))
                 .child(icon("icons/chevron-up.svg", palette().muted, 11.)))
     }
 
@@ -1039,6 +1042,14 @@ impl Phoenix {
                 .p_2()
                 .child(crate::workspace::WorkspacePart::element(&self.terminal_surface, w))
         };
+        // tests/window-timing.ps1 clicks and samples pixels at these rail widths.
+        let rail_width = if width < 1100. { 270. } else { 302. };
+        let inspector_width = (width * 0.25).clamp(275., 355.);
+        let gaps = 8.;
+        let room = width - 2. * gaps
+            - if nav { rail_width + gaps } else { 0. }
+            - if inspect { inspector_width + gaps } else { 0. }
+            - if room_for_rail { ACTIVITY_BUTTON + gaps } else { 0. };
         let center = div()
             .h_full()
             .min_w_0()
@@ -1070,7 +1081,7 @@ impl Phoenix {
                 d.child(div().px_3().child(self.composing.text.clone()))
             })
             .child(body)
-            .child(self.workspace_status(cx));
+            .child(self.workspace_status(room, cx));
         let mut layout = div()
             .flex_1()
             .min_h_0()
@@ -1083,8 +1094,7 @@ impl Phoenix {
         if nav {
             layout = layout.child(
                 div()
-                    // tests/window-timing.ps1 clicks and samples pixels at these rail widths.
-                    .w(px(if width < 1100. { 270. } else { 302. }))
+                    .w(px(rail_width))
                     .flex_none()
                     .h_full()
                     .overflow_hidden()
@@ -1121,7 +1131,7 @@ impl Phoenix {
                 .flex()
                 .flex_col()
                 .h_full()
-                .w(px((width * 0.25).clamp(275., 355.)))
+                .w(px(inspector_width))
                 .flex_none();
             let pane = match (files, git) {
                 (Some(files), Some(git)) => {
