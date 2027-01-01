@@ -1415,28 +1415,15 @@ impl Phoenix {
             (Some(_), None) => format!("Abrir: {name}"),
             (None, _) => format!("Projeto: {name}"),
         };
-        let attention = (pending > 0).then(|| attention_summary(pending));
-        let (description, tip): (Option<SharedString>, Option<SharedString>) = if let Some((path, _)) = sole {
+        let description: Option<SharedString> = if let Some((path, _)) = sole {
             let path = path.display();
             let full = match &branch {
                 Some(branch) => format!("{path}\nBranch: {branch}"),
                 None => path.to_string(),
             };
-            let text: SharedString = SessionCounts { running: live, attention: pending }.describe(&full).into();
-            (Some(text.clone()), Some(text))
+            Some(SessionCounts { running: live, attention: pending }.describe(&full).into())
         } else {
-            let attention = attention.map(SharedString::from);
-            // A renamed project no longer shows its folder; the tooltip does.
-            let tip = if renamed {
-                let path = root.display();
-                Some(match &attention {
-                    Some(summary) => format!("Pasta: {path}\n{summary}").into(),
-                    None => format!("Pasta: {path}").into(),
-                })
-            } else {
-                attention.clone()
-            };
-            (attention, tip)
+            (pending > 0).then(|| attention_summary(pending).into())
         };
         let id = format!("project-{i}");
         let toggle = root.to_path_buf();
@@ -1496,7 +1483,6 @@ impl Phoenix {
                 r.child(svg().path("icons/star.svg").size(px(11.)).flex_none().text_color(rgb(palette().git_modified)))
             })
             .when_some(description, |r, text| r.aria_description(text))
-            .when_some(tip, |r, tip| r.tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx)))
             // Without visible rows to show live sessions, the header carries that total.
             .when((sole.is_some() || !open) && live > 0, |r| r.child(live_count(live)))
             .when(pending > 0, |r| r.child(attention_badge(pending.to_string())))
@@ -1744,11 +1730,10 @@ impl Phoenix {
     ) -> Stateful<Div> {
         let selected = path == self.directory;
         let counts = sessions.get(path).copied().unwrap_or_default();
-        let full: SharedString = match &branch {
+        let full = match &branch {
             Some(branch) => format!("{}\nBranch: {branch}", path.display()),
             None => path.display().to_string(),
-        }
-        .into();
+        };
         let glyph = match place {
             Place::Folder | Place::Root => "icons/folder-closed.svg",
             Place::Primary => "icons/git-branch.svg",
@@ -1778,7 +1763,6 @@ impl Phoenix {
             .when(selected, |r| r.bg(rgb(palette().selected)))
             .aria_description(counts.describe(&full))
             .aria_selected(selected)
-            .tooltip(move |w, cx| Tooltip::new(full.clone()).build(w, cx))
             .on_click(cx.listener(move |v, _, w, cx| v.choose(target.clone(), w, cx)))
             .child(
                 svg()

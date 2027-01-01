@@ -7,6 +7,10 @@
 - A nova skill **desktop-design** reúne a **gio-design**, a **gpui-design** e a **phoenix-gpui-design** em uma só, para apps em Go e Gio ou em Rust e GPUI. Ela traz as boas práticas comuns às duas bibliotecas e um guia curto para cada uma. As três antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.
 - A **desktop-design** proíbe contorno, borda e anel em botões, campos e outros controles, e ensina a remover os que a biblioteca desenha sozinha. Antes, a orientação para GPUI ainda deixava uma linha em volta do controle com foco.
 - O visual do Phoenix na **desktop-design** segue o novo design do app, com captura, cores e medidas atualizadas.
+- Em **Preferências → Skills**, passar o mouse sobre a descrição de uma skill não abre mais uma dica com o texto completo por cima da janela.
+
+### Projetos
+- Na barra lateral, passar o mouse sobre um projeto ou uma worktree não abre mais a dica com a pasta e a branch.
 
 ## 0.25
 

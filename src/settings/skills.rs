@@ -7,7 +7,6 @@ use crate::{
     workspace::{action, pill, primary_action, wash},
 };
 use gpui::{prelude::*, *};
-use gpui_kit::component::tooltip::Tooltip;
 use std::time::{Duration, Instant};
 
 /// Opening the tab again within this time shows what is already known.
@@ -171,7 +170,6 @@ impl Phoenix {
             (_, "") => "Descrição indisponível.".into(),
             (_, text) => text.to_owned().into(),
         };
-        let full = description.clone();
         div().flex().items_center().gap(px(14.)).py(px(12.))
             .child(div().flex_1().min_w_0().flex().flex_col().gap(px(4.))
                 .child(div().flex().flex_wrap().items_center().gap(px(7.))
@@ -181,10 +179,9 @@ impl Phoenix {
                         d.child(tag(if skill.claude { "Só no Claude Code" } else { "Falta no Claude Code" }, p.warning))
                     })
                     .when(skill.manual, |d| d.child(tag("Uso manual", p.muted))))
-                .child(div().id(SharedString::from(format!("skill-about-{name}")))
+                .child(div()
                     .text_size(px(13.)).line_height(px(18.)).text_color(rgb(p.muted)).line_clamp(2).text_ellipsis()
-                    .child(description)
-                    .tooltip(move |w, cx| Tooltip::new(full.clone()).build(w, cx))))
+                    .child(description)))
             .child(div().flex_none().child(buttons))
     }
 
