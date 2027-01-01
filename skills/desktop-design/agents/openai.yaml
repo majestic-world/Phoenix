@@ -1,0 +1,4 @@
+interface:
+  display_name: "Desktop Design"
+  short_description: "Interfaces em Gio ou GPUI sem contornos"
+  default_prompt: "Use $desktop-design para criar ou ajustar esta interface em Gio ou GPUI conforme a tarefa e a identidade do produto."

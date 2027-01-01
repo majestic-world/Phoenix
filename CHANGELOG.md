@@ -4,6 +4,9 @@
 
 ### Skills
 - A nova skill **win-ui-like**, de uso manual, reúne a **gio-win-ui-like** e a **gpui-win-ui-like** em uma só: cria interfaces com a aparência do WinUI 3 no Windows 11 em Go e Gio ou em Rust e GPUI, e identifica a biblioteca pelo projeto. As duas antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.
+- A nova skill **desktop-design** reúne a **gio-design**, a **gpui-design** e a **phoenix-gpui-design** em uma só, para apps em Go e Gio ou em Rust e GPUI. Ela traz as boas práticas comuns às duas bibliotecas e um guia curto para cada uma. As três antigas deixam de ser publicadas: instale a nova e remova as anteriores em **Preferências → Skills**.
+- A **desktop-design** proíbe contorno, borda e anel em botões, campos e outros controles, e ensina a remover os que a biblioteca desenha sozinha. Antes, a orientação para GPUI ainda deixava uma linha em volta do controle com foco.
+- O visual do Phoenix na **desktop-design** segue o novo design do app, com captura, cores e medidas atualizadas.
 
 ## 0.25
 

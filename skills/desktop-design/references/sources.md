@@ -1,6 +1,8 @@
 # Origem das capturas
 
-Os PNGs locais preservam a resolução e os pixels decodificados das imagens aprovadas, sem recortes, retoques ou redimensionamento. Use os arquivos locais para trabalhar offline. Os links identificam os originais e permitem conferir a procedência.
+[phoenix.png](phoenix.png), [patch-builder.png](patch-builder.png) e [geodata-editor.png](geodata-editor.png) são capturas de apps do próprio autor da skill. A do Phoenix é a mesma do README do repositório; atualize as duas juntas quando o visual mudar.
+
+As demais são de terceiros e preservam a resolução e os pixels decodificados dos originais, sem recortes, retoques ou redimensionamento. Use os arquivos locais para trabalhar offline. Os links identificam os originais e permitem conferir a procedência.
 
 | Arquivo local | Página oficial | Imagem publicada | Dimensões |
 | --- | --- | --- | --- |
@@ -12,4 +14,4 @@ O arquivo do Raycast tem “clipboard-history” no endereço e mostra a janela 
 
 ## Uso e redistribuição
 
-As capturas pertencem aos respectivos titulares. Use-as como referência visual, sem incorporar imagens ou marcas à interface criada. Não foi confirmada uma licença de redistribuição para estas três capturas. Antes de publicar uma cópia da skill com os PNGs, verifique as permissões dos titulares.
+As capturas de terceiros pertencem aos respectivos titulares. Use-as como referência visual, sem incorporar imagens ou marcas à interface criada. Não foi confirmada uma licença de redistribuição para estas três capturas. Antes de publicar uma cópia da skill com os PNGs, verifique as permissões dos titulares.
