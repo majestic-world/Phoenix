@@ -13,10 +13,9 @@ use gpui_kit::component::{
     Icon, Sizable,
     button::{Button, ButtonVariants},
     menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem},
-    scroll::ScrollableElement,
     tooltip::Tooltip,
 };
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -37,8 +36,33 @@ const TOOL_TILES: [u32; TOOLS.len()] = [0x1b2536, 0x2b2c33, 0x30231e, 0x272a3d, 
 const INSPECTOR_DIVIDER: f32 = 8.;
 const INSPECTOR_CARD_BASIS: f32 = 240.;
 const ACTIVITY_BUTTON: f32 = 38.;
+const TAB_GAP: f32 = 2.;
+/// Room for the button that lists the tabs the strip has no room for, with its count.
+const TAB_OVERFLOW: f32 = 50.;
 
 struct InspectorDividerDrag;
+
+/// Which tabs fit in `space`, in the order they show. The rest go to the overflow menu,
+/// except the active one, which takes the last place.
+fn fitting_tabs(widths: &[Pixels], active: Option<usize>, space: Pixels) -> Vec<usize> {
+    let gap = px(TAB_GAP);
+    let prefix = |space: Pixels| {
+        let mut end = px(0.);
+        widths.iter().take_while(|&&width| {
+            end += width + gap;
+            end - gap <= space
+        }).count()
+    };
+    if prefix(space) == widths.len() {
+        return (0..widths.len()).collect();
+    }
+    let space = space - px(TAB_OVERFLOW) - gap;
+    let count = prefix(space);
+    match active.filter(|&active| active >= count) {
+        Some(active) => (0..prefix(space - widths[active] - gap)).chain([active]).collect(),
+        None => (0..count).collect(),
+    }
+}
 
 fn inspector_split_share(height: Pixels, pointer_y: Pixels) -> Option<f32> {
     // Keep both cards usable; distribute only the space beyond their common basis.
@@ -255,14 +279,15 @@ pub(crate) fn document_title(title: SharedString, unsaved: bool) -> Div {
         .when(unsaved, |d| d.child(div().flex_none().child("*")))
 }
 
-/// `(index, count)` places the tab in the strip, for the context menu.
-fn workspace_tab(
-    tab: &Tab,
-    selected: bool,
-    (index, count): (usize, usize),
-    scale: f32,
-    cx: &Context<Phoenix>,
-) -> impl IntoElement {
+/// What a tab shows, both in the strip and in the overflow menu.
+struct TabFace {
+    label: String,
+    tip: SharedString,
+    unsaved: bool,
+    body: Div,
+}
+
+fn tab_face(tab: &Tab, scale: f32, cx: &App) -> TabFace {
     let id = tab.id;
     let display_id = tab.as_terminal().map_or(id, |terminal| terminal.primary().id);
     let (title, label, mut tip, glyph, terminal, exited) = match &tab.content {
@@ -328,6 +353,45 @@ fn workspace_tab(
     }
     let tip: SharedString = tip.into();
     let unsaved = matches!(&tab.content, Content::File { view, .. } if view.read(cx).dirty());
+    let body = div()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap(px(7.))
+        .child(glyph)
+        .child(document_title(title, unsaved))
+        .when(exited, |d| {
+            d.child(
+                div()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette().faint))
+                    .child("encerrada"),
+            )
+        })
+        .when(terminal, |d| {
+            d.child(
+                div()
+                    .flex_none()
+                    .text_size(px(11.))
+                    .text_color(rgb(palette().faint))
+                    .child(format!("#{display_id}")),
+            )
+        })
+        .when(pending == 1, |d| d.child(attention_pill()))
+        .when(pending > 1, |d| d.child(attention_badge(pending.to_string())));
+    TabFace { label, tip, unsaved, body }
+}
+
+/// `(index, count)` places the tab in the strip, for the context menu.
+fn workspace_tab(
+    tab: &Tab,
+    selected: bool,
+    (index, count): (usize, usize),
+    scale: f32,
+    cx: &Context<Phoenix>,
+) -> impl IntoElement + use<> {
+    let id = tab.id;
+    let TabFace { label, tip, unsaved, body } = tab_face(tab, scale, cx);
     let tab_radius = px(4.);
     div()
         .id(("tab", id))
@@ -354,34 +418,13 @@ fn workspace_tab(
                 .items_center()
                 .pl(px(10.))
                 .pr(px(6.))
-                .gap(px(7.))
                 .rounded_l(tab_radius)
                 .cursor_pointer()
                 .text_color(rgb(if selected { palette().text } else { palette().muted }))
                 .focus_visible(|d| d.bg(rgb(palette().focus)))
                 .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
                 .on_click(cx.listener(move |v, _, w, cx| v.activate_tab(id, w, cx)))
-                .child(glyph)
-                .child(document_title(title, unsaved))
-                .when(exited, |d| {
-                    d.child(
-                        div()
-                            .text_size(px(11.))
-                            .text_color(rgb(palette().faint))
-                            .child("encerrada"),
-                    )
-                })
-                .when(terminal, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .text_size(px(11.))
-                            .text_color(rgb(palette().faint))
-                            .child(format!("#{display_id}")),
-                    )
-                })
-                .when(pending == 1, |d| d.child(attention_pill()))
-                .when(pending > 1, |d| d.child(attention_badge(pending.to_string()))),
+                .child(body),
         )
         .child(
             div()
@@ -441,6 +484,56 @@ fn workspace_tab(
                     .item(item("Fechar todas", "icons/square-x.svg", Closing::All, true))
             }
         })
+}
+
+/// Lists the tabs the strip has no room for; choosing one brings it into the strip.
+fn tab_overflow(hidden: Vec<u64>, pending: bool, open: Entity<bool>, owner: WeakEntity<Phoenix>) -> AnyElement {
+    let p = palette();
+    let count = hidden.len();
+    let label = if count == 1 { "Mais 1 aba".to_owned() } else { format!("Mais {count} abas") };
+    let color = if pending { p.warning } else { p.muted };
+    Button::new("tab-overflow")
+        .ghost()
+        .with_size(px(HEADER_BUTTON_HEIGHT))
+        .h(px(HEADER_BUTTON_HEIGHT))
+        .w(px(TAB_OVERFLOW))
+        .rounded(px(4.))
+        .accessibility_id("tab-overflow")
+        .accessibility_label(if pending { format!("{label}, com pedido de atenção") } else { label.clone() })
+        .tooltip(label)
+        .cursor_pointer()
+        .child(
+            div().flex().items_center().gap(px(4.)).text_size(px(13.)).text_color(rgb(color))
+                .child(icon("icons/chevron-down.svg", color, 14.))
+                .child(count.to_string()),
+        )
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, cx| {
+            let mut menu = menu.accessibility_label("Outras abas")
+                .min_w(px(220.)).max_w(px(360.)).max_h(px(420.)).scrollable(true);
+            let Some(phoenix) = owner.upgrade() else { return menu };
+            for tab in phoenix.read(cx).tabs.iter().filter(|tab| hidden.contains(&tab.id)) {
+                let id = tab.id;
+                let label = tab_face(tab, 1., cx).label;
+                let (shown, chosen) = (owner.clone(), owner.clone());
+                menu = menu.item(PopupMenuItem::element(move |w, cx| {
+                    let row = div().py(px(4.)).min_w_0().text_size(px(13.));
+                    let Some(phoenix) = shown.upgrade() else { return row };
+                    // It may have closed while the menu was open.
+                    let tab = phoenix.read(cx).tabs.iter().find(|tab| tab.id == id);
+                    row.children(tab.map(|tab| tab_face(tab, w.scale_factor(), cx).body))
+                }).accessibility_label(label).on_click(move |_, w, cx| {
+                    let _ = chosen.update(cx, |v, cx| v.activate_tab(id, w, cx));
+                }));
+            }
+            menu
+        })
+        .on_open_change(move |visible, _, cx| {
+            open.update(cx, |open, cx| {
+                *open = *visible;
+                cx.notify();
+            });
+        })
+        .into_any_element()
 }
 
 impl Phoenix {
@@ -801,31 +894,52 @@ impl Phoenix {
         let showing_terminal = !self.settings && !launchpad && session.is_some();
         // The native browser child sits above GPUI popovers, not behind them.
         let attention_open = w.use_keyed_state("attention-menu-open", cx, |_, _| false);
-        let scroll_state = w.use_state(cx, |_, _| (ScrollHandle::new(), Cell::new(None)));
-        let (scroll, revealed) = scroll_state.read(cx);
-        let mut strip = div()
-            .id("workspace-tabs")
-            .role(Role::Group)
-            .aria_label("Abas do projeto")
-            .h_full()
-            .min_w_0()
-            .flex_1()
-            .flex()
-            .items_center()
-            .gap(px(2.))
-            .overflow_x_scroll()
-            .track_scroll(scroll);
-        for (index, tab) in self.tabs.iter().enumerate() {
-            let id = tab.id;
-            let selected = id == self.active;
-            // Reveal a new selection or adapt to a resized strip, but never undo manual scrolling.
-            let selection = Some((id, index, width, nav, inspect));
-            if selected && revealed.replace(selection) != selection {
-                scroll.scroll_to_item(index);
-            }
+        let overflow_open = w.use_keyed_state("tab-overflow-open", cx, |_, _| false);
+        let active = self.tabs.iter().position(|tab| tab.id == self.active);
+        let mut tabs: Vec<(u64, bool, AnyElement)> = self.tabs.iter().enumerate().map(|(index, tab)| {
             let place = (index, self.tabs.len());
-            strip = strip.child(workspace_tab(tab, selected, place, w.scale_factor(), cx));
-        }
+            let element = workspace_tab(tab, active == Some(index), place, w.scale_factor(), cx);
+            (tab.id, tab.attention(cx).next().is_some(), element.into_any_element())
+        }).collect();
+        // Measure every tab against the room this frame gives the strip, then place the ones
+        // that fit. Deciding from the previous frame would flash the wrong tabs on a resize.
+        let strip = canvas(
+            {
+                let (owner, open) = (cx.weak_entity(), overflow_open.clone());
+                move |bounds, w, cx| {
+                    let room = size(AvailableSpace::MaxContent, AvailableSpace::Definite(bounds.size.height));
+                    let sizes: Vec<_> = tabs.iter_mut().map(|(_, _, tab)| tab.layout_as_root(room, w, cx)).collect();
+                    let widths: Vec<_> = sizes.iter().map(|size| size.width).collect();
+                    let shown = fitting_tabs(&widths, active, bounds.size.width);
+                    let mut placed = Vec::with_capacity(shown.len() + 1);
+                    let (mut hidden, mut pending) = (Vec::new(), false);
+                    let mut x = bounds.left();
+                    for (index, (id, attention, mut tab)) in tabs.into_iter().enumerate() {
+                        if !shown.contains(&index) {
+                            hidden.push(id);
+                            pending |= attention;
+                            continue;
+                        }
+                        let y = bounds.top() + (bounds.size.height - sizes[index].height) / 2.;
+                        tab.prepaint_at(point(x, y), w, cx);
+                        x += widths[index] + px(TAB_GAP);
+                        placed.push(tab);
+                    }
+                    if !hidden.is_empty() {
+                        let mut more = tab_overflow(hidden, pending, open, owner);
+                        let y = bounds.top() + (bounds.size.height - px(HEADER_BUTTON_HEIGHT)) / 2.;
+                        // Against the right edge, so it stays put while tabs change places.
+                        let x = bounds.right() - px(TAB_OVERFLOW);
+                        more.prepaint_as_root(point(x, y), size(px(TAB_OVERFLOW), px(HEADER_BUTTON_HEIGHT)).into(), w, cx);
+                        placed.push(more);
+                    }
+                    placed
+                }
+            },
+            |_, placed, w, cx| {
+                for mut element in placed { element.paint(w, cx); }
+            },
+        ).size_full();
         let header = div()
             .flex()
             .tab_group()
@@ -853,16 +967,17 @@ impl Phoenix {
                     })),
                 ),
             )
-            // The strip scrolls its own content; the scrollbar overlays it from outside.
             .child(
                 div()
-                    .relative()
+                    .id("workspace-tabs")
+                    .role(Role::Group)
+                    .aria_label("Abas do projeto")
                     .h_full()
                     .min_w_0()
                     .flex_1()
-                    .flex()
-                    .child(strip)
-                    .horizontal_scrollbar(scroll),
+                    .mr(px(10.))
+                    .overflow_hidden()
+                    .child(strip),
             )
             .child(
                 toolbar()
@@ -929,7 +1044,7 @@ impl Phoenix {
             .overflow_hidden();
         let update_notice = self.render_update_notice(cx);
         let obscured = crate::modal::is_open(cx) || self.creator.is_some() || self.footer_popover.is_some()
-            || update_notice.is_some() || *attention_open.read(cx)
+            || update_notice.is_some() || *attention_open.read(cx) || *overflow_open.read(cx)
             || (nav && self.browser.is_some() && self.project_palette_open(cx));
         if let Some(browser) = &self.browser {
             if self.settings || launchpad {
@@ -1197,7 +1312,23 @@ impl Phoenix {
 
 #[cfg(test)]
 mod tests {
-    use super::{inspector_split_share, px};
+    use super::{fitting_tabs, inspector_split_share, px};
+
+    #[test]
+    fn tabs_without_room_leave_the_strip_but_never_the_active_one() {
+        let fit = |widths: &[f32], active, space| {
+            fitting_tabs(&widths.iter().map(|&w| px(w)).collect::<Vec<_>>(), active, px(space))
+        };
+        // 3 tabs and 2 gaps take 304 exactly, without room reserved for the menu.
+        assert_eq!(fit(&[100.; 3], Some(0), 304.), [0, 1, 2]);
+        assert_eq!(fit(&[100.; 3], Some(0), 303.), [0, 1]);
+        assert_eq!(fit(&[100.; 5], None, 303.), [0, 1]);
+        // A hidden active tab takes the last place, even if it needs more than one.
+        assert_eq!(fit(&[100.; 5], Some(4), 303.), [0, 4]);
+        assert_eq!(fit(&[60., 60., 60., 150.], Some(3), 303.), [0, 3]);
+        assert_eq!(fit(&[100.; 3], Some(2), 40.), [2]);
+        assert_eq!(fit(&[], None, 0.), [0; 0]);
+    }
 
     #[test]
     fn inspector_split_stops_before_either_card_loses_its_reserved_height() {

@@ -8,6 +8,10 @@
 ### Arquivos e Git
 - **Arquivos**, **Git** e **Split** agora são ícones na lateral direita da janela, sempre visíveis, no lugar dos botões no topo do painel. Clique em um ícone para abrir o painel e clique de novo para recolhê-lo. O ícone do Git mostra quantas alterações ainda não foram commitadas.
 
+### Abas
+- As abas que não cabem na barra ficam em um menu à direita, com a quantidade, no lugar da barra de rolagem. Escolha uma para trazê-la de volta; a aba ativa está sempre visível. O botão fica âmbar se alguma aba do menu pede atenção.
+- As abas mantêm distância dos botões do cabeçalho.
+
 ### Executar
 - O novo painel **Tarefas**, na lateral direita, lista as tarefas de Make, Cargo, npm, Gradle, Maven e Ant encontradas na pasta, além das configurações que você salvou. Clique duas vezes para executar; pela linha ou pelo botão direito você também para, vê a saída, edita, remove ou salva a tarefa como configuração. Cada ferramenta tem ícone e cor próprios. No Gradle, **Carregar todas as tarefas** traz a lista completa do projeto, separada por grupo.
 - O botão de executar mostra o nome do que vai rodar, sem a ferramenta (`build` em vez de `make build`), e ele e o `F1` repetem a última tarefa executada, inclusive as iniciadas pelo editor de Makefile. Adicionar uma configuração não troca mais o que o `F1` executa.
