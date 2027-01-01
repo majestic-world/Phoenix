@@ -45,7 +45,7 @@ Na raiz do projeto, escolha as [skills](skills/) que deseja instalar:
 npx skills add majestic-world/Phoenix
 ```
 
-Para atualizar, use `npx skills update`.
+Para atualizar, use `npx skills update`. Para instalar em todos os projetos, atualizar e remover pela IDE, abra **Preferências → Skills**.
 
 ### Extensões do Oh My Pi
 

@@ -67,7 +67,7 @@ fn select(release: Release, current: &Version) -> Option<Update> {
     Some(Update { version: version.to_string(), size: asset.size, url: asset.browser_download_url, sha256 })
 }
 
-fn agent(timeout: Duration) -> Agent {
+pub(crate) fn agent(timeout: Duration) -> Agent {
     Agent::config_builder()
         .https_only(true)
         .tls_config(TlsConfig::builder()

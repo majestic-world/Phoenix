@@ -1,6 +1,6 @@
 # Preferências
 
-- **Preferências** (ou `Ctrl+,`) abre uma página no painel central, dividida nas abas **Geral**, **Agentes**, **Terminal**, **Aparência** e **Acesso remoto**. A página volta à última aba usada enquanto o Phoenix estiver aberto, e cada aba guarda a própria rolagem.
+- **Preferências** (ou `Ctrl+,`) abre uma página no painel central, dividida nas abas **Geral**, **Agentes**, **Skills**, **Terminal**, **Aparência** e **Acesso remoto**. A página volta à última aba usada enquanto o Phoenix estiver aberto, e cada aba guarda a própria rolagem.
 - **Geral**
   - **Interface dos agentes**: **Terminal** é o padrão. **Chat** abre novas sessões do Codex, Claude Code, Oh My Pi e OpenCode com uma conversa nativa na pasta do projeto. A escolha é global, não converte abas abertas nem afeta o PowerShell.
   - **Retomar sessões de agentes** vem desligado. Ao sair normalmente, o Phoenix lembra os agentes em execução e o modo de cada aba. Na próxima abertura, retoma apenas os do último projeto selecionado. Os outros aguardam até você abrir a pasta ou worktree, mesmo que reinicie a IDE mais uma vez. Desligar a opção limpa as retomadas pendentes sem encerrar as abas abertas.
@@ -13,6 +13,11 @@
     O acesso completo vem desligado e vale para novas sessões do agente em todos os projetos. No OpenCode, aplica-se apenas ao terminal. Quando ativado, o agente pode executar comandos e acessar arquivos e rede com as permissões da sua conta. Trocar o acesso pelo chat abre uma nova conversa; para revogá-lo em um processo já aberto, encerre a aba.
   - **Limites de uso**: **Consultar limites do Claude** e **Consultar limites do Codex** vêm ligadas. O Codex CLI usa o login do ChatGPT. Para consultar `api.anthropic.com`, o Phoenix prefere o login do Claude Code. Se estiver ausente ou vencido, lê o login válido mais recente da Anthropic no Oh My Pi, sem alterar o banco de dados. O plano do Claude Code só é reaproveitado se as duas contas tiverem o mesmo identificador.
     Desligar um provedor remove o indicador e os dados dele, interrompe as consultas e ignora atualizações do chat. Religar não cancela uma pausa exigida pelo provedor. Com os dois desligados, o botão **Limites** some do rodapé.
+- **Skills**
+  - Lista as [skills do Phoenix](../skills/) e o estado de cada uma: **Instalada**, **Atualização disponível** ou **Não instalada**. O Phoenix consulta o GitHub ao abrir a aba, no máximo a cada 5 minutos; **Verificar agora** repete a consulta. Sem conexão, aparecem só as instaladas.
+  - **Instalar**, **Atualizar** e **Remover** usam a CLI `skills` pelo `npx` e exigem o Node.js. A instalação é global: os arquivos ficam em `%USERPROFILE%\.agents\skills`, lida por Codex, OpenCode e Oh My Pi, com uma ligação em `%USERPROFILE%\.claude\skills` para o Claude Code. As skills instaladas antes com `npx skills add -g` aparecem na lista, e as instaladas pelo Phoenix podem ser gerenciadas pela CLI.
+  - **Falta no Claude Code** ou **Só no Claude Code** indicam uma instalação incompleta; **Completar** corrige. **De outra origem** indica uma skill com o mesmo nome que não veio do Phoenix: **Substituir** troca os arquivos dela, com confirmação. **Fora do catálogo** indica uma skill que o Phoenix deixou de publicar.
+  - Atualizar substitui os arquivos da skill, inclusive alterações feitas neles. Sessões de agentes abertas podem precisar ser reiniciadas.
 - **Terminal**
   - **PowerShell**: ao abrir esta aba, o Phoenix procura o PowerShell 7 e o Windows PowerShell 5.1 e mostra a versão e o caminho de cada um. A escolha é pela família e o executável é procurado a cada nova aba de terminal, então atualizar de 7.5 para 7.6 não exige nada. Sem o 7 instalado, um alerta oferece o download e o comando `winget`; sem escolha, o Phoenix usa o 7 quando existe. Se a família escolhida sumir, a aba abre com a outra e avisa.
   - **Histórico do terminal**: quantas linhas cada terminal guarda para rolar de volta: 1.000, 5.000, 10.000 (padrão) ou 20.000.

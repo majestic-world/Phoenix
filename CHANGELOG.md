@@ -15,6 +15,9 @@
 ### Aparência
 - O rodapé acompanha os cantos arredondados da área central, sem pontas para fora da borda.
 
+### Skills
+- **Preferências** tem a nova aba **Skills**, que mostra as skills publicadas pelo Phoenix, quais estão instaladas, quais têm atualização e quais faltam. Instale, atualize e remova por lá, uma a uma ou todas de uma vez. A instalação é global e inclui o Claude Code; se uma skill já instalada estiver faltando nele, a lista avisa e **Completar** resolve.
+
 ### Executar
 - O novo painel **Tarefas**, na lateral direita, lista as tarefas de Make, Cargo, npm, Gradle, Maven e Ant encontradas na pasta, além das configurações que você salvou. Clique duas vezes para executar; pela linha ou pelo botão direito você também para, vê a saída, edita, remove ou salva a tarefa como configuração. Cada ferramenta tem ícone e cor próprios. No Gradle, **Carregar todas as tarefas** traz a lista completa do projeto, separada por grupo.
 - O botão de executar mostra o nome do que vai rodar, sem a ferramenta (`build` em vez de `make build`), e ele e o `F1` repetem a última tarefa executada, inclusive as iniciadas pelo editor de Makefile. Adicionar uma configuração não troca mais o que o `F1` executa.

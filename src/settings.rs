@@ -1,5 +1,6 @@
 //! Application preferences displayed in the center panel.
 pub(crate) mod fonts;
+pub(crate) mod skills;
 mod tools;
 mod remote;
 
@@ -152,6 +153,7 @@ impl Phoenix {
         self.prepare_font_picker(w, cx);
         self.sync_accent_picker(w, cx);
         self.survey_settings_shells(cx);
+        self.open_skills(cx);
         cx.notify();
     }
 
@@ -695,6 +697,7 @@ impl Phoenix {
                     .on_click(cx.listener(move |v, _, _, cx| {
                         v.settings_tab = tab;
                         v.survey_settings_shells(cx);
+                        v.open_skills(cx);
                         cx.notify();
                     }))
                     .child(svg().path(tab.icon()).size(px(14.)).flex_none()
@@ -735,6 +738,7 @@ impl Phoenix {
             SettingsTab::Agents => cards
                 .child(self.tools_card(scale, cx))
                 .child(self.limits_card(cx)),
+            SettingsTab::Skills => cards.child(self.skills_card(cx)),
             SettingsTab::Terminal => cards
                 .child(self.powershell_card(cx))
                 .child(self.terminal_history_card(cx)),
@@ -763,18 +767,21 @@ pub(crate) enum SettingsTab {
     #[default]
     General,
     Agents,
+    Skills,
     Terminal,
     Appearance,
     Remote,
 }
 
 impl SettingsTab {
-    const ALL: [Self; 5] = [Self::General, Self::Agents, Self::Terminal, Self::Appearance, Self::Remote];
+    pub(crate) const ALL: [Self; 6] =
+        [Self::General, Self::Agents, Self::Skills, Self::Terminal, Self::Appearance, Self::Remote];
 
     fn label(self) -> &'static str {
         match self {
             Self::General => "Geral",
             Self::Agents => "Agentes",
+            Self::Skills => "Skills",
             Self::Terminal => "Terminal",
             Self::Appearance => "Aparência",
             Self::Remote => "Acesso remoto",
@@ -785,6 +792,7 @@ impl SettingsTab {
         match self {
             Self::General => "icons/settings-2.svg",
             Self::Agents => "icons/bot.svg",
+            Self::Skills => "icons/sparkles.svg",
             Self::Terminal => "icons/square-terminal.svg",
             Self::Appearance => "icons/palette.svg",
             Self::Remote => "icons/globe.svg",

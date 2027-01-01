@@ -32,6 +32,7 @@ mod search;
 mod session;
 mod settings;
 mod shell;
+mod skills;
 mod surface;
 mod tabs;
 mod theme;
@@ -104,7 +105,8 @@ struct Phoenix {
     settings: bool,
     /// The preferences section shown, kept while the app runs.
     settings_tab: settings::SettingsTab,
-    settings_scroll: [ScrollHandle; 5],
+    settings_scroll: [ScrollHandle; settings::SettingsTab::ALL.len()],
+    skills: settings::skills::SkillsPage,
     remote: remote::Access,
     font_picker: settings::fonts::FontPicker,
     accent_pickers: Option<[Entity<ColorPickerState>; 2]>,
@@ -626,6 +628,7 @@ fn main() {
                         settings: false,
                         settings_tab: settings::SettingsTab::default(),
                         settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
+                        skills: Default::default(),
                         remote: Default::default(),
                         font_picker,
                         accent_pickers: None,
