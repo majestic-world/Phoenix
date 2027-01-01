@@ -59,6 +59,8 @@ Name: "webview"; Description: "{cm:RuntimeTask}"; Check: NeedsWebView; Flags: un
 
 [Files]
 Source: "{#SourcePath}target\release\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+; Names the functions in crash reports. It only matches the executable of the same build.
+Source: "{#SourcePath}target\release\phoenix.pdb"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourcePath}target\release\conpty\conpty.dll"; DestDir: "{app}\conpty"; Flags: ignoreversion; OnlyBelowVersion: 10.0.22000
 Source: "{#SourcePath}target\release\conpty\OpenConsole.exe"; DestDir: "{app}\conpty"; Flags: ignoreversion; OnlyBelowVersion: 10.0.22000
 Source: "{#SourcePath}target\release\conpty\LICENSE.txt"; DestDir: "{app}\conpty"; Flags: ignoreversion; OnlyBelowVersion: 10.0.22000

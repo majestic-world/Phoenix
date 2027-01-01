@@ -29,7 +29,7 @@
 
 Se um erro interno fechar o Phoenix, a tela **Erro crítico** mostra a mensagem, o local no código e a pilha de chamadas. O relatório fica na pasta `crashes` do perfil, ao lado de `projects.json`. Revise-o antes de compartilhar: ele pode conter caminhos do seu computador.
 
-Os nomes das funções só aparecem na pilha quando o `phoenix.pdb` da mesma build está disponível. Sem ele, subtraia o **Endereço base** do endereço de cada chamada para localizar o código com o PDB correspondente. Falhas fora do Rust, como um acesso inválido à memória em um driver, não abrem essa tela; procure-as no Visualizador de Eventos do Windows.
+Os nomes das funções na pilha vêm do `phoenix.pdb`, que o instalador coloca ao lado do executável. Se você copiar só o `phoenix.exe`, a pilha mostra apenas endereços. Falhas fora do Rust, como um acesso inválido à memória em um driver, não abrem essa tela; procure-as no Visualizador de Eventos do Windows.
 
 ## Phoenix Web
 
