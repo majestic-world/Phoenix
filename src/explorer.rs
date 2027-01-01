@@ -9,7 +9,7 @@ use crate::{
     files::{self, Kind, guard_folders, invalid_name, reason},
     repository::{Side, Snapshot},
     theme::{git_status, palette},
-    workspace::{copy_with_check, copyable, icon_tile, wash},
+    workspace::{copy_with_check, copyable, icon_tile},
 };
 use gpui::{prelude::*, *};
 use gpui_kit::base::Disableable;
@@ -830,19 +830,8 @@ impl Explorer {
         }
         let target = entry.clone();
         let indent = 4. + depth.min(10) as f32 * 12.;
-        // One guide per ancestor folder, under the center of its chevron.
-        let guides = (0..depth.min(10)).map(|level| {
-            div()
-                .absolute()
-                .top(px(-1.))
-                .left(px(4. + level as f32 * 12. + 5.))
-                .w(px(1.))
-                .h(px(30.))
-                .bg(wash(palette().faint, 0.45))
-        });
         let line = div()
             .id(("explorer-row", index))
-            .relative()
             .h(px(28.))
             .w_full()
             .min_w_0()
@@ -861,7 +850,6 @@ impl Explorer {
             .when(selected, |d| d.bg(rgb(palette().accent_soft)))
             .when(!selected, |d| d.hover(|s| s.bg(rgb(palette().raised))))
             .cursor_pointer()
-            .children(guides)
             .child(
                 div()
                     .flex_none()

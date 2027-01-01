@@ -13,6 +13,9 @@
 - O menu de contexto de um workspace tem **Mudar cor dos projetos…**, que aplica a mesma cor a todos os projetos dele de uma vez, e **Restaurar cores padrão**, que volta todos à cor do tema.
 - Na barra lateral, passar o mouse sobre um projeto ou uma worktree não abre mais a dica com a pasta e a branch.
 
+### Arquivos
+- A árvore de arquivos não mostra mais as linhas verticais nas pastas expandidas; o recuo indica o que está dentro de cada uma.
+
 ## 0.25
 
 ### Aparência
