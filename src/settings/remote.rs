@@ -34,14 +34,12 @@ impl Phoenix {
             .flex()
             .flex_col()
             .gap(px(8.))
-            .p(px(12.))
-            .rounded(px(8.))
-            .border_1();
+            .p(px(14.))
+            .rounded(px(12.));
         let mut buttons = actions();
         if remote.url.is_empty() {
             section = section
                 .bg(rgb(colors.warning_fill))
-                .border_color(rgb(colors.warning_border))
                 .child(status(
                     "Tailscale · Acesso privado pendente",
                     colors.warning,
@@ -77,8 +75,7 @@ impl Phoenix {
             let url = remote.url.clone();
             let open = url.clone();
             section
-                .bg(rgb(colors.panel))
-                .border_color(rgb(colors.line))
+                .bg(rgb(colors.raised))
                 .child(
                     div()
                         .text_color(rgb(colors.git_added))
@@ -150,10 +147,8 @@ impl Phoenix {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(rgb(colors.git_added))
-                    .bg(rgb(colors.panel))
+                    .rounded(px(12.))
+                    .bg(rgb(colors.raised))
                     .p(px(14.))
                     .child(
                         div()

@@ -198,7 +198,7 @@ impl Phoenix {
 
 fn button(id: &'static str, label: &'static str) -> Stateful<Div> {
     div().id(id).role(Role::Button).aria_label(label).focusable().tab_stop(true)
-        .border_1().border_color(transparent_black()).focus_visible(|s| s.border_color(rgb(palette().ring)))
+        .focus_visible(|s| s.bg(rgb(palette().focus)))
         .cursor_pointer().flex().items_center().justify_center().rounded(px(8.))
 }
 
@@ -217,7 +217,7 @@ fn card(version: &str, total: u64, phase: &Phase,
     };
     let mut panel = div().id("update-notice").role(Role::Group).aria_label(title).occlude()
         .w_full().max_w(px(360.)).flex().flex_col().gap(px(10.)).p(px(14.))
-        .rounded(px(13.)).border_1().border_color(rgb(if p.light { p.line } else { p.graph_line }))
+        .rounded(px(16.)).border_1().border_color(p.edge())
         .bg(rgb(if p.light { p.panel } else { p.selected })).shadow_lg().text_color(rgb(p.text))
         .child(div().flex().items_center().gap(px(8.)).child(div().min_w_0().flex_1()
             .text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(title))
@@ -234,19 +234,19 @@ fn card(version: &str, total: u64, phase: &Phase,
             .child(div().h(px(5.)).w_full().rounded_full().overflow_hidden().bg(rgb(if p.light { p.track } else { p.panel }))
                 .child(div().h_full().w(relative(percent as f32 / 100.)).bg(rgb(p.accent))))
             .child(div().id("update-progress").role(Role::Status).aria_label(status.clone())
-                .text_size(px(12.)).text_color(rgb(p.muted)).child(status)));
+                .text_size(px(13.)).text_color(rgb(p.muted)).child(status)));
     }
     if let Phase::Failed { reason, .. } = phase {
         panel = panel.child(div().id("update-error").max_h(px(84.)).overflow_y_scrollbar()
-            .text_size(px(12.)).line_height(px(17.)).text_color(rgb(p.danger_ink)).child(reason.clone()));
+            .text_size(px(13.)).line_height(px(17.)).text_color(rgb(p.danger_ink)).child(reason.clone()));
     }
-    panel = panel.child(div().text_size(px(12.)).line_height(px(18.)).text_color(rgb(p.muted))
+    panel = panel.child(div().text_size(px(13.)).line_height(px(18.)).text_color(rgb(p.muted))
         .child("A instalação fecha o Phoenix IDE. Salve seu trabalho antes de continuar."));
     if let Some(label) = action {
         panel = panel.child(button("update-action", label).w_full().h(px(32.))
             .bg(rgb(p.primary)).text_color(rgb(p.button_text())).font_weight(FontWeight::MEDIUM)
             .text_size(px(13.)).hover(|s| s.bg(rgb(palette().primary_hover)))
-            .focus_visible(|s| s.border_color(rgb(palette().button_text())))
+            .focus_visible(|s| s.bg(rgb(palette().primary_hover)))
             .child(label).on_click(act));
     }
     // Only the card occludes input; the strip used for responsive positioning does not.

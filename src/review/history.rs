@@ -1,6 +1,6 @@
 //! The Commits pane at the bottom of the Git panel: the branch history, newest first, like
 //! VS Code's graph. Opening a commit lists its files, each opening the usual comparison.
-use super::{Review, Section};
+use super::{Review, Section, inset};
 use crate::{
     repository::{self, Commit, Snapshot},
     theme::*,
@@ -114,7 +114,7 @@ impl Review {
                         .pl(px(34.))
                         .flex()
                         .items_center()
-                        .text_size(px(12.))
+                        .text_size(px(13.))
                         .text_color(rgb(palette().faint))
                         .child(text)
                         .into_any_element(),
@@ -177,13 +177,13 @@ impl Review {
                 .truncate()
                 .px(px(6.))
                 .rounded_full()
-                .text_size(px(11.))
+                .text_size(px(13.))
                 .bg(rgb(if remote { palette().raised } else { palette().accent_soft }))
                 .text_color(rgb(if remote { palette().muted } else { palette().accent }))
                 .child(name.clone())
         });
         let (sha, subject) = (commit.sha.clone(), commit.subject.clone());
-        div()
+        inset(div()
             .id(("git-commit", index))
             .role(Role::Button)
             .aria_label(format!("Commit {}: {}. {status}", commit.short(), commit.subject))
@@ -192,7 +192,8 @@ impl Review {
             .w_full()
             .h(px(28.))
             .pl(px(30.))
-            .pr(px(10.))
+            .pr(px(16.))
+            .rounded(px(6.))
             .flex()
             .items_center()
             .gap(px(6.))
@@ -217,7 +218,7 @@ impl Review {
                     .flex_shrink(1.)
                     .max_w(relative(0.35))
                     .truncate()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().faint))
                     .child(commit.author.clone()),
             )
@@ -245,8 +246,7 @@ impl Review {
                             },
                         ),
                     )
-            })
-            .into_any_element()
+            }))
     }
 
     /// The pane under the changes: a header that folds it and the commit list.
@@ -268,12 +268,11 @@ impl Review {
             .flex_none()
             .w_full()
             .h(px(32.))
-            .px(px(10.))
+            .px(px(6.))
+            .rounded(px(6.))
             .flex()
             .items_center()
             .gap(px(6.))
-            .border_t_1()
-            .border_color(rgb(palette().line))
             .cursor_pointer()
             .hover(|s| s.bg(rgb(palette().raised)))
             .on_click(cx.listener(|v, _, _, cx| {
@@ -296,7 +295,7 @@ impl Review {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette().muted))
                     .child(Section::History.title()),
@@ -304,11 +303,8 @@ impl Review {
             .when(repo.history_loaded, |d| {
                 d.child(
                     div()
-                        .px(px(6.))
-                        .rounded_full()
-                        .bg(rgb(palette().selected))
-                        .text_size(px(11.))
-                        .text_color(rgb(palette().muted))
+                        .text_size(px(13.))
+                        .text_color(rgb(palette().faint))
                         .child(match repo.history.len() {
                             n if n >= repository::HISTORY_LIMIT => format!("{n}+"),
                             n => n.to_string(),
@@ -331,7 +327,7 @@ impl Review {
                         .child(local.to_string()),
                 )
             });
-        let pane = div().flex().flex_col().min_h_0().child(header);
+        let pane = div().flex().flex_col().min_h_0().py(px(6.)).child(inset(header));
         if collapsed {
             return Some(pane.flex_none());
         }

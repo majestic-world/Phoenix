@@ -1,10 +1,10 @@
 //! The parts every in-app dialog is built from, so all of them share one look: a header
-//! led by the action's glyph, labelled fields on quiet wells, and a footer for the buttons.
+//! led by the action's glyph, labelled fields on quiet wells, and the buttons below.
 use crate::theme::palette;
 use gpui::{prelude::*, *};
 use gpui_kit::component::input::{Input, InputState};
 
-/// The dialog's frame, on the panel color with a hairline edge.
+/// The dialog's frame: the panel color over the scrim, without an outline.
 pub(crate) fn surface(width: Pixels) -> Div {
     let p = palette();
     div()
@@ -12,9 +12,9 @@ pub(crate) fn surface(width: Pixels) -> Div {
         .max_w(width)
         .flex()
         .flex_col()
-        .rounded(px(12.))
+        .rounded(px(16.))
         .border_1()
-        .border_color(rgb(p.line))
+        .border_color(p.edge())
         .bg(rgb(p.panel))
         .text_color(rgb(p.text))
         .text_size(px(13.))
@@ -61,21 +61,22 @@ pub(crate) fn header(
     div()
         .flex()
         .items_start()
-        .gap(px(14.))
+        .gap(px(10.))
         .px(px(20.))
         .pt(px(20.))
         .pb(px(18.))
-        .child(badge(glyph, tone))
+        .child(svg().path(glyph).size(px(18.)).flex_none().mt(px(2.)).text_color(rgb(match tone {
+            Tone::Accent => p.muted,
+            Tone::Danger => p.danger_ink,
+        })))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
-                .min_h(px(34.))
                 .flex()
                 .flex_col()
-                .justify_center()
-                .gap(px(2.))
-                .child(div().text_size(px(16.)).line_height(px(20.)).font_weight(FontWeight::SEMIBOLD).child(title.into()))
+                .gap(px(4.))
+                .child(div().text_size(px(16.)).line_height(px(22.)).font_weight(FontWeight::SEMIBOLD).child(title.into()))
                 .when(!detail.is_empty(), |d| {
                     d.child(div().text_size(px(13.)).line_height(px(18.)).text_color(rgb(p.muted)).child(detail))
                 }),
@@ -86,6 +87,8 @@ pub(crate) fn header(
                     .id("dialog-close")
                     .role(Role::Button)
                     .aria_label("Fechar")
+                    .tab_index(0)
+                    .focus_visible(|s| s.bg(rgb(palette().focus)))
                     .size(px(26.))
                     .flex_none()
                     .flex()
@@ -118,7 +121,7 @@ pub(crate) fn field(label: &'static str, control: impl IntoElement) -> Div {
 /// A quiet well behind an input or select, visible on the dialog's panel color.
 pub(crate) fn well<E: Styled>(control: E) -> E {
     let p = palette();
-    control.min_h(px(36.)).bg(rgb(p.raised)).border_1().border_color(rgb(p.line)).rounded(px(8.))
+    control.min_h(px(36.)).bg(rgb(p.raised)).border_1().border_color(p.edge()).rounded(px(10.))
 }
 
 /// A text input on a well. Focus lifts the fill instead of drawing the kit's ring, which
@@ -147,19 +150,13 @@ pub(crate) fn error(text: impl Into<SharedString>) -> Div {
         .child(text.into())
 }
 
-/// The buttons, right-aligned on a slightly sunken strip.
+/// The buttons, right-aligned under the content.
 pub(crate) fn footer() -> Div {
-    let p = palette();
     div()
         .flex()
         .justify_end()
         .items_center()
         .gap(px(8.))
         .px(px(20.))
-        .py(px(14.))
-        // GPUI clips to the surface's box, not its curve: follow the inside of its border.
-        .rounded_b(px(11.))
-        .border_t_1()
-        .border_color(rgb(p.line))
-        .bg(if p.light { rgb(p.raised) } else { rgba(0x00000033) })
+        .pb(px(20.))
 }

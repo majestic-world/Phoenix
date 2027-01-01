@@ -138,12 +138,17 @@ fn grouped(n: u32) -> String {
     out
 }
 
+/// A list row whose fill stops short of the panel's edges, as in the file tree.
+fn inset(row: impl IntoElement) -> AnyElement {
+    div().w_full().px(px(6.)).child(row).into_any_element()
+}
+
 fn stat_label(stat: Stat) -> Div {
     div()
         .flex_none()
         .flex()
         .gap(px(4.))
-        .text_size(px(12.))
+        .text_size(px(13.))
         .when(stat.added > 0, |d| {
             d.child(div().text_color(rgb(palette().git_added)).child(format!("+{}", grouped(stat.added))))
         })
@@ -1039,15 +1044,16 @@ impl Review {
         let base = (section == Section::Branch)
             .then(|| self.repo.as_ref()?.base.as_ref().map(|b| b.name.clone()))
             .flatten();
-        div()
+        inset(div()
             .id(("git-section", section as usize))
             .role(Role::Button)
             .aria_label(format!("{} ({count})", section.title()))
             .aria_expanded(!collapsed)
             .w_full()
             .h(px(32.))
-            .pl(px(10.))
-            .pr(px(22.))
+            .pl(px(6.))
+            .pr(px(16.))
+            .rounded(px(6.))
             .flex()
             .items_center()
             .gap(px(6.))
@@ -1070,25 +1076,22 @@ impl Review {
             )
             .child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette().muted))
                     .child(section.title()),
             )
             .child(
                 div()
-                    .px(px(6.))
-                    .rounded_full()
-                    .bg(rgb(palette().selected))
-                    .text_size(px(11.))
-                    .text_color(rgb(palette().muted))
+                    .text_size(px(13.))
+                    .text_color(rgb(palette().faint))
                     .child(count.to_string()),
             )
             .child(div().flex_1())
             .when_some(base, |d, base| {
                 d.child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(px(13.))
                         .text_color(rgb(palette().faint))
                         .child(format!("desde {base}")),
                 )
@@ -1114,8 +1117,7 @@ impl Review {
                         }))
                         .child(svg().path(glyph).size(px(14.)).text_color(rgb(palette().muted))),
                 )
-            })
-            .into_any_element()
+            }))
     }
 
     fn change_row(
@@ -1170,7 +1172,7 @@ impl Review {
                 }))
                 .child(svg().path(glyph).size(px(14.)).text_color(rgb(palette().text)))
         });
-        div()
+        inset(div()
             .id(("git-file", row))
             .group(group)
             .role(Role::Button)
@@ -1178,8 +1180,9 @@ impl Review {
             .aria_selected(selected)
             .w_full()
             .h(px(30.))
-            .pl(px(28.))
-            .pr(px(22.))
+            .pl(px(22.))
+            .pr(px(16.))
+            .rounded(px(6.))
             .flex()
             .items_center()
             .gap(px(6.))
@@ -1195,7 +1198,7 @@ impl Review {
                 div()
                     .flex_none()
                     .max_w(relative(0.6))
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .truncate()
                     .text_color(rgb(if change.code == 'D' { palette().muted } else { palette().text }))
                     .when(change.code == 'D', |d| d.line_through())
@@ -1206,7 +1209,7 @@ impl Review {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().faint))
                     .children(folder),
             )
@@ -1215,14 +1218,13 @@ impl Review {
             .child(
                 div()
                     .flex_none()
-                    .w(px(12.))
-                    .text_size(px(12.))
+                    .w(px(14.))
+                    .text_size(px(13.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(tint))
                     .child(letter.to_string()),
             )
-            .context_menu(Self::menu(cx.weak_entity(), section, change.clone()))
-            .into_any_element()
+            .context_menu(Self::menu(cx.weak_entity(), section, change.clone())))
     }
 
     fn menu(
@@ -1325,12 +1327,14 @@ impl Review {
         let totals = repo.totals();
         let sync: Option<AnyElement> = match (&repo.upstream, repo.ahead, repo.behind) {
             (None, _, _) => Some(
-                pill(Some("icons/cloud-off.svg"), p.faint, rgb(p.selected))
-                    .child("Sem upstream")
+                pill(Some("icons/cloud-off.svg"), p.muted, rgb(p.raised))
+                    .min_w_0()
+                    .flex_shrink(1.)
+                    .child(div().min_w_0().truncate().child("Sem upstream"))
                     .into_any_element(),
             ),
             (Some(upstream), 0, 0) => Some(
-                pill(Some("icons/check.svg"), p.faint, rgb(p.selected))
+                pill(Some("icons/check.svg"), p.muted, rgb(p.raised))
                     .min_w_0()
                     .flex_shrink(1.)
                     .child(div().min_w_0().truncate().child(upstream.clone()))
@@ -1353,7 +1357,7 @@ impl Review {
                     (a, b) => format!("{a} para enviar, {b} para receber"),
                 };
                 Some(
-                    pill(None, p.text, rgb(p.selected))
+                    pill(None, p.text, rgb(p.raised))
                         .gap(px(8.))
                         .id("git-sync")
                         .aria_label(label.clone())
@@ -1377,7 +1381,7 @@ impl Review {
                     .flex()
                     .items_center()
                     .gap(px(6.))
-                    .child(svg().path("icons/git-branch.svg").size(px(15.)).flex_none().text_color(rgb(p.accent)))
+                    .child(svg().path("icons/git-branch.svg").size(px(15.)).flex_none().text_color(rgb(p.muted)))
                     .child(
                         div()
                             .flex_1()
@@ -1419,21 +1423,21 @@ impl Review {
                                 v.cancel_new_branch(cx);
                             }
                         }))
-                        .child(Input::new(&state).small()),
+                        .child(crate::dialog::well(Input::new(&state).focus_bordered(false))),
                 )
             })
     }
 
-    /// The commit message and the actions that use it, framed as one control.
+    /// The commit message and the actions that use it, on one fill like the chat composer.
     fn composer(&self, hint: bool, actions: impl IntoElement) -> Div {
         let p = palette();
         div().flex_none().px(px(12.)).pb(px(12.)).child(
             div()
                 .flex()
                 .flex_col()
-                .rounded(px(10.))
+                .rounded(px(14.))
                 .border_1()
-                .border_color(rgb(p.line))
+                .border_color(p.edge())
                 .bg(rgb(p.raised))
                 .child(Input::new(&self.message).appearance(false))
                 .child(
@@ -1442,14 +1446,14 @@ impl Review {
                         .items_center()
                         .gap(px(6.))
                         .pl(px(12.))
-                        .pr(px(6.))
-                        .pb(px(6.))
+                        .pr(px(8.))
+                        .pb(px(8.))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .truncate()
-                                .text_size(px(11.))
+                                .text_size(px(13.))
                                 .text_color(rgb(p.faint))
                                 .when(hint, |d| d.child("Enter para commitar")),
                         )
@@ -1470,7 +1474,7 @@ impl Review {
                 .items_center()
                 .rounded(px(7.))
                 .bg(rgb(palette().selected))
-                .text_size(px(12.))
+                .text_size(px(13.))
                 .text_color(rgb(palette().faint))
                 .child("Nada para commitar");
             return self.composer(false, idle);
@@ -1494,10 +1498,10 @@ impl Review {
                 primary_action("commit", "Commit", cx.listener(|v, _, w, cx| v.commit(w, cx)))
                     .aria_description(scope)
                     .tooltip(move |w, cx| Tooltip::new(scope).build(w, cx))
-                    .h(px(24.))
-                    .px(px(10.))
+                    .h(px(28.))
+                    .px(px(12.))
                     .py_0()
-                    .text_size(px(12.)),
+                    .rounded(px(8.)),
             )
             .when(repo.has_commits(), |d| {
                 let this = cx.weak_entity();
@@ -1509,7 +1513,7 @@ impl Review {
                         .accessibility_label("Mais opções de commit")
                         .tooltip("Mais opções de commit")
                         .cursor_pointer()
-                        .h(px(24.))
+                        .h(px(28.))
                         .w(px(24.))
                         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                             let this = this.clone();
@@ -1566,19 +1570,20 @@ impl Review {
             .aria_description(description.clone())
             .px(px(12.))
             .h_full()
+            .rounded_l(px(8.))
             .flex()
             .items_center()
             .justify_center()
             .gap(px(7.))
             .text_size(px(13.))
-            // The 26px interior minus an even line box leaves whole pixels on both sides;
+            // An even line box in the 28px control leaves whole pixels on both sides;
             // the default 21px box sat half a pixel high and its text read off-center.
             .line_height(px(20.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(rgb(if enabled { palette().text } else { palette().faint }))
             .when(enabled, |d| {
                 d.cursor_pointer()
-                    .hover(|s| s.bg(rgb(palette().selected)))
+                    .hover(|s| s.bg(rgb(palette().selected_hover)))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if pulls { v.pull(cx) } else { v.push(cx) }
                     }))
@@ -1594,7 +1599,7 @@ impl Review {
             .when(tracked && repo.ahead > 0, |d| {
                 d.child(
                     div()
-                        .text_size(px(12.))
+                        .text_size(px(13.))
                         .text_color(rgb(if enabled { palette().unpushed } else { palette().faint }))
                         .child(format!("↑{}", repo.ahead)),
                 )
@@ -1632,16 +1637,13 @@ impl Review {
                         })
                 })
         };
-        // One bordered control as tall as the Commit button: the action and its menu.
+        // One control as tall as the Commit button: the action and its menu.
         let split = div()
             .flex_none()
             .h(px(28.))
             .flex()
-            .rounded(px(7.))
-            .border_1()
-            .border_color(rgb(palette().line))
-            .bg(rgb(palette().panel))
-            .overflow_hidden()
+            .rounded(px(8.))
+            .bg(rgb(palette().selected))
             .child(main)
             .child(
                 Button::new("sync-menu")
@@ -1651,10 +1653,8 @@ impl Review {
                     .accessibility_label("Mais ações de sincronização")
                     .cursor_pointer()
                     .h_full()
-                    .w(px(30.))
-                    .border_l_1()
-                    .border_color(rgb(palette().line))
-                    .rounded_none()
+                    .w(px(28.))
+                    .rounded(px(8.))
                     .dropdown_menu_with_anchor(Anchor::TopRight, menu),
             );
         self.composer(false, split)
@@ -1855,7 +1855,7 @@ impl Render for Review {
                     .flex_shrink_0()
                     .px(px(12.))
                     .pb(px(8.))
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().muted))
                     .child(self.info.clone()),
             );
@@ -1898,15 +1898,13 @@ impl Render for Review {
                         .child(svg().path("icons/check.svg").size(px(16.)).text_color(rgb(p.git_added))),
                 )
                 .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                .child(div().text_size(px(12.)).text_color(rgb(p.faint)).child(detail))
+                .child(div().text_size(px(13.)).text_color(rgb(p.faint)).child(detail))
                 .into_any_element()
         } else {
             div()
                 .relative()
                 .flex()
                 .w_full()
-                .border_t_1()
-                .border_color(rgb(palette().line))
                 .min_w_0()
                 .min_h(px(90.))
                 .flex_1()

@@ -65,8 +65,8 @@ pub struct Palette {
     pub ring: u32,
     pub selected_hover: u32,
     pub graph_line: u32,
-    /// Outline of the main cards: invisible unless the theme needs one to tell them from the frame.
-    pub card_edge: u32,
+    /// Surfaces need an outline to tell them apart; see [`Palette::edge`].
+    outlined: bool,
     pub scrim: u32,
     pub track: u32,
     pub thumb: u32,
@@ -94,7 +94,7 @@ const DARK: Palette = Palette {
     danger_ink: 0xf0907f, unpushed: 0xe8a35a, compare: 0x9bc6b4,
     commit_pushed: 0x77bafa, commit_unpushed: 0xb995f4,
     input: 0x2e2f37, ring: 0x4a4c58,
-    selected_hover: 0x2f3038, graph_line: 0x3b3c48, card_edge: 0x141519,
+    selected_hover: 0x2f3038, graph_line: 0x3b3c48, outlined: false,
     scrim: 0x05050799,
     track: 0x42434b, thumb: 0xffffff, tick_on: 0x777880, tick_off: 0xa4a5ae,
     effort_border: 0x35363e, terminal_text: 0xe6e5eb, cursor: 0xd0c8ea,
@@ -121,7 +121,7 @@ const CONTRAST: Palette = {
         git_added: 0x93f2ac, git_modified: 0xffda85, git_deleted: 0xff9a9a,
         git_renamed: 0x8ddaff, git_conflict: 0xffb0f2, ..DARK
     });
-    p.card_edge = p.line;
+    p.outlined = true;
     p
 };
 const ATLANTIC: Palette = harmonize(Palette {
@@ -169,11 +169,11 @@ const fn harmonize(mut p: Palette) -> Palette {
     p.danger_ink = p.git_deleted;
     p.unpushed = p.warning;
     p.compare = p.git_added;
-    p.input = p.line;
+    // Edges of kit controls without a fill of their own: checkboxes and the color select.
+    p.input = blend(p.panel, p.text, 32);
     p.ring = p.accent;
     p.selected_hover = p.focus;
     p.graph_line = p.line;
-    p.card_edge = p.panel;
     p.scrim = if p.light { p.text << 8 | 0x70 } else { 0x000000b0 };
     p.track = p.line;
     p.thumb = p.text;
@@ -210,6 +210,12 @@ fn contrast_ratio(a: f64, b: f64) -> f64 {
 }
 
 impl Palette {
+    /// The border of cards, fields and dialogs: transparent, so their fill reaches the
+    /// corner, except in themes whose fills are too close to tell apart.
+    pub fn edge(&self) -> gpui::Rgba {
+        if self.outlined { rgb(self.line) } else { rgba(0) }
+    }
+
     pub fn button_text(&self) -> u32 {
         self.button_text_override.unwrap_or(self.primary_foreground)
     }

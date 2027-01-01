@@ -180,9 +180,6 @@ fn button(id: &'static str, label: SharedString) -> Stateful<Div> {
         .role(Role::Button)
         .aria_label(label.clone())
         .tab_index(0)
-        .border_1()
-        .border_color(transparent_black())
-        .focus_visible(|s| s.border_color(rgb(palette().ring)))
         .h(px(34.))
         .px(px(14.))
         .flex_none()
@@ -209,21 +206,25 @@ fn confirmation(pending: &Question, focus: &FocusHandle) -> Stateful<Div> {
                 b.bg(rgb(p.danger_fill))
                     .text_color(rgb(0xffffff))
                     .hover(|s| s.bg(rgb(palette().danger_hover)))
+                    .focus_visible(|s| s.bg(rgb(palette().danger_hover)))
             } else {
                 b.bg(rgb(p.primary))
                     .text_color(rgb(p.button_text()))
                     .hover(|s| s.bg(rgb(palette().primary_hover)))
+                    .focus_visible(|s| s.bg(rgb(palette().primary_hover)))
             }
         });
     let cancel = button("modal-cancel", "Cancelar".into())
         .text_color(rgb(p.text))
         .hover(|s| s.bg(rgb(palette().raised)))
+        .focus_visible(|s| s.bg(rgb(palette().focus)))
         .on_click(|_, w, cx| close(Choice::Cancel, w, cx));
     let alternate = pending.alternate.as_ref().map(|(label, _)| {
         button("modal-alternate", label.clone())
             .bg(rgb(p.danger_fill))
             .text_color(rgb(0xffffff))
             .hover(|s| s.bg(rgb(palette().danger_hover)))
+            .focus_visible(|s| s.bg(rgb(palette().danger_hover)))
             .on_click(|_, w, cx| close(Choice::Alternate, w, cx))
     });
     let close_button: Box<dyn Fn(&ClickEvent, &mut Window, &mut App)> = Box::new(|_, w, cx| close(Choice::Cancel, w, cx));
@@ -259,7 +260,7 @@ fn confirmation(pending: &Question, focus: &FocusHandle) -> Stateful<Div> {
                 .child(div().id("modal-confirm-detail").min_h_0().flex().flex_col()
                     .overflow_y_scroll().lock_scroll_axis().track_scroll(detail_scroll)
                     .child(div().flex_none().px(px(20.)).pb(px(18.))
-                        .text_size(px(12.5)).line_height(px(DETAIL_LINE_HEIGHT)).text_color(rgb(p.muted))
+                        .text_size(px(13.)).line_height(px(DETAIL_LINE_HEIGHT)).text_color(rgb(p.muted))
                         .child(pending.detail.clone())))
                 .vertical_scrollbar(detail_scroll),
         )

@@ -305,7 +305,7 @@ impl LimitsPanel {
         };
         let refresh = div().id("limits-refresh").role(Role::Button).aria_label(label.clone())
             .tab_index(0).flex_none().flex().items_center().gap(px(6.)).h(px(28.)).px(px(8.))
-            .rounded(px(7.)).border_1().border_color(rgb(p.selected)).text_color(rgb(p.muted))
+            .rounded(px(8.)).bg(rgb(p.raised)).text_color(rgb(p.muted))
             .focus_visible(|s| s.bg(rgb(palette().focus)))
             .child(glyph("icons/refresh-cw.svg", p.muted, 13.)).child(label)
             .when(idle, |b| b.cursor_pointer()
@@ -324,25 +324,23 @@ impl LimitsPanel {
                 let _ = v.owner.update(cx, |app, cx| app.close_footer_popover(w, cx));
             }));
         let header = div().flex_none().flex().items_center().px(px(18.)).py(px(13.)).gap(px(8.))
-            .border_b_1().border_color(rgb(p.line))
-            .child(div().size(px(30.)).rounded(px(8.)).bg(rgb(p.accent_soft))
-                .flex().items_center().justify_center().child(glyph("icons/gauge.svg", p.accent, 17.)))
+            .child(glyph("icons/gauge.svg", p.muted, 18.))
             .child(div().flex_1().min_w_0().truncate().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD)
                 .child("Limites de uso"))
             .child(refresh).child(close);
         let scale = w.scale_factor();
         let list = div().id("limits-list").min_h_0().overflow_y_scrollbar().flex().flex_col()
-            .children(rows.iter().enumerate().map(|(i, &provider)| Self::row(quotas, i, provider, scale, clock)));
+            .children(rows.iter().map(|&provider| Self::row(quotas, provider, scale, clock)));
         let max_height = (w.viewport_size().height - px(72.)).min(px(574.));
         div().w_full().max_h(max_height).flex().flex_col().overflow_hidden()
-            .bg(rgb(p.panel)).text_color(rgb(p.text)).text_size(px(13.))
+            .text_color(rgb(p.text)).text_size(px(13.))
             .child(header).child(list)
-            .child(div().flex_none().border_t_1().border_color(rgb(p.line)).px(px(20.)).py(px(9.))
+            .child(div().flex_none().px(px(20.)).pt(px(6.)).pb(px(14.))
                 .text_color(rgb(p.muted))
                 .child("Números informados pelos provedores; podem divergir do site."))
     }
 
-    fn row(quotas: &Quotas, index: usize, provider: Provider, scale: f32, clock: &mut PanelClock) -> Div {
+    fn row(quotas: &Quotas, provider: Provider, scale: f32, clock: &mut PanelClock) -> Div {
         let p = palette();
         let state = quotas.state(provider);
         let (plan, fallback) = match state {
@@ -372,13 +370,13 @@ impl LimitsPanel {
                     ("Fora de pico", p.git_added, blend(p.panel, p.git_added, 12))
                 };
                 d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(fill))
-                    .text_size(px(12.)).text_color(rgb(ink)).child(text))
+                    .text_size(px(13.)).text_color(rgb(ink)).child(text))
             })
             .when_some(plan, |d, plan| d.child(div().px(px(6.)).rounded(px(5.)).bg(rgb(p.accent_soft))
-                .text_size(px(12.)).text_color(rgb(p.accent)).child(plan)))
-            .when(fallback, |d| d.child(div().text_size(px(12.)).text_color(rgb(p.muted)).child("Login do OMP")))
+                .text_size(px(13.)).text_color(rgb(p.accent)).child(plan)))
+            .when(fallback, |d| d.child(div().text_size(px(13.)).text_color(rgb(p.muted)).child("Login do OMP")))
             .child(div().flex_1())
-            .when_some(status, |d, status| d.child(div().text_size(px(12.)).text_color(rgb(p.muted)).child(status)));
+            .when_some(status, |d, status| d.child(div().text_size(px(13.)).text_color(rgb(p.muted)).child(status)));
         let note = |text: String, tint: u32| div().text_color(rgb(tint)).child(text);
         let body = match state {
             State::Disabled => div(),
@@ -418,7 +416,6 @@ impl LimitsPanel {
                 .tooltip(|w, cx| Tooltip::new(PEAK_TIP).build(w, cx))
         });
         div().flex().flex_col().gap(px(10.)).px(px(20.)).py(px(14.))
-            .when(index > 0, |d| d.border_t_1().border_color(rgb(p.line)))
             .child(title).child(body).children(peak_line).children(retry)
     }
 }

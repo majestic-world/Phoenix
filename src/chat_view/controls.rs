@@ -425,7 +425,8 @@ impl ChatView {
                     div()
                         .min_w_0()
                         .flex_1()
-                        .child(Input::new(&input).small().aria_label(setting.label.clone())),
+                        .child(Input::new(&input).small()
+                            .border_color(rgb(palette().line)).aria_label(setting.label.clone())),
                 )
                 .child(action(
                     "chat-save-option",
@@ -586,6 +587,7 @@ impl ChatView {
                     div().flex_1().min_w(px(80.)).child(
                         Input::new(input)
                             .small()
+                            .border_color(rgb(palette().line))
                             .aria_label("Resposta à solicitação"),
                     ),
                 )

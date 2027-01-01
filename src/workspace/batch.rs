@@ -225,7 +225,7 @@ impl Render for BatchForm {
                                     })),
                             )
                             .when(candidate.listed, |row| {
-                                row.child(div().text_size(px(11.)).text_color(rgb(p.faint)).child("já na lista"))
+                                row.child(div().text_size(px(13.)).text_color(rgb(p.faint)).child("já na lista"))
                             }),
                     );
                 }
@@ -234,10 +234,6 @@ impl Render for BatchForm {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .p(px(12.))
-                    .rounded(px(8.))
-                    .border_1()
-                    .border_color(rgb(p.line))
                     .child(toggle_all)
                     .child(div().h(px(1.)).bg(rgb(p.line)))
                     .child(rows)

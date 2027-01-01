@@ -1,4 +1,4 @@
-use super::{card, preference_switch};
+use super::{card, group, preference_switch};
 use crate::{Phoenix, TOOLS, chat::Agent, chrome::agent_logo, theme::palette};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{IconName, Sizable, button::{Button, ButtonVariants}, tooltip::Tooltip};
@@ -10,8 +10,7 @@ const ACCESS_COLUMN: f32 = 112.;
 impl Phoenix {
     pub(super) fn tools_card(&self, scale: f32, cx: &Context<Self>) -> Div {
         let p = palette();
-        let mut rows = div().flex().flex_col().rounded(px(9.)).border_1()
-            .border_color(rgb(p.line)).bg(rgb(p.panel));
+        let mut rows = group().flex().flex_col();
         for (row, i) in (1..TOOLS.len()).chain(std::iter::once(0)).enumerate() {
             let (name, command) = TOOLS[i];
             let agent = Agent::for_command(command);
@@ -24,14 +23,14 @@ impl Phoenix {
             let pick_label: SharedString = format!("Escolher executável: {name}").into();
             let mut line = div().flex().items_center().gap(px(9.)).px(px(12.)).py(px(9.))
                 .when(row > 0, |d| d.border_t_1().border_color(rgb(p.line)))
-                .child(div().size(px(33.)).flex_none().flex().items_center().justify_center()
-                    .rounded(px(8.)).bg(rgb(p.raised)).child(agent_logo(name, 18., scale)))
+                .child(div().size(px(28.)).flex_none().flex().items_center().justify_center()
+                    .child(agent_logo(name, 18., scale)))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
                     .child(div().flex().items_center().gap(px(7.)).flex_wrap()
                         .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(name))
                         .when(agent.is_some_and(|a| !a.supports_full_chat()), |d| d.child(
-                            div().text_size(px(11.)).text_color(rgb(p.muted)).child("Acesso só no terminal"))))
-                    .child(div().id(("cli-path", i)).truncate().text_size(px(12.)).text_color(rgb(p.muted))
+                            div().text_size(px(13.)).text_color(rgb(p.muted)).child("Acesso só no terminal"))))
+                    .child(div().id(("cli-path", i)).truncate().text_size(px(13.)).text_color(rgb(p.muted))
                         .child(path.clone())
                         .tooltip(move |w, cx| Tooltip::new(path.clone()).build(w, cx))))
                 .when(custom.is_some(), |d| {
@@ -73,7 +72,7 @@ impl Phoenix {
         }
         card("Agentes e ferramentas", "Escolha o executável de cada ferramenta. O acesso completo vale para novas sessões do agente em todos os projetos.")
             .child(div().flex().flex_col().gap(px(5.))
-                .child(div().flex().items_center().justify_between().px(px(12.)).text_size(px(12.)).text_color(rgb(p.muted))
+                .child(div().flex().items_center().justify_between().px(px(12.)).text_size(px(13.)).text_color(rgb(p.muted))
                     .child("Ferramenta / executável")
                     .child(div().w(px(ACCESS_COLUMN)).flex_none().text_center().whitespace_nowrap().child("Acesso completo")))
                 .child(rows))

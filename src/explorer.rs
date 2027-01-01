@@ -779,7 +779,7 @@ impl Explorer {
             .pl(px(18. + depth.min(10) as f32 * 12.))
             .pr_2()
             .child(icon)
-            .child(div().flex_1().min_w_0().child(Input::new(&edit.input).small()))
+            .child(div().flex_1().min_w_0().child(Input::new(&edit.input).small().border_color(rgb(palette().line))))
     }
 
     fn row(&self, index: usize, row: &Row, scale: f32, cx: &Context<Self>) -> AnyElement {

@@ -1,5 +1,5 @@
 use super::card;
-use crate::{Phoenix, theme::set_app_font};
+use crate::{Phoenix, dialog, theme::set_app_font};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
     ActiveTheme, Theme,
@@ -110,7 +110,7 @@ impl Phoenix {
     pub(super) fn font_settings(&mut self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let mut section = card("Fonte do app", "A fonte vale para a interface e o código. O terminal mantém a própria fonte para alinhar as colunas.");
         if let FontPicker::Ready(state) = &self.font_picker {
-            section = section.child(Select::new(state)
+            section = section.child(dialog::well(Select::new(state))
                 .accessibility_label("Fonte do app")
                 .search_placeholder("Buscar fonte")
                 .menu_max_h(px(290.)));
@@ -119,7 +119,7 @@ impl Phoenix {
         }
         let effective = &cx.theme().font_family;
         if !self.prefs.ui_font.is_empty() && !effective.eq_ignore_ascii_case(&self.prefs.ui_font) {
-            section = section.child(div().text_size(px(12.)).text_color(cx.theme().muted_foreground)
+            section = section.child(div().text_size(px(13.)).text_color(cx.theme().muted_foreground)
                 .child(format!("A fonte {} não está disponível. Usando {effective}.", self.prefs.ui_font)));
         }
         section

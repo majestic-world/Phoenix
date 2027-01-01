@@ -1047,7 +1047,7 @@ impl Phoenix {
             .flex_col()
             .rounded(px(12.))
             .border_1()
-            .border_color(rgb(palette().card_edge))
+            .border_color(palette().edge())
             .bg(rgb(palette().panel))
             .overflow_hidden()
             .child(header)
@@ -1103,7 +1103,7 @@ impl Phoenix {
                     .bg(rgb(palette().panel))
                     .rounded(px(12.))
                     .border_1()
-                    .border_color(rgb(palette().card_edge))
+                    .border_color(palette().edge())
                     .overflow_hidden()
             };
             // Cached: terminal output re-renders the window every frame, and these

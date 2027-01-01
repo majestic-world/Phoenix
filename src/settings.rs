@@ -11,7 +11,7 @@ use crate::{
     shell::{self, Family},
     theme::*,
     update_notice::Checked,
-    workspace::{self, action, primary_action},
+    workspace::{self, action, primary_action, wash},
     quota::Provider,
 };
 use gpui::{prelude::*, *};
@@ -30,16 +30,12 @@ const WINGET: &str = "winget install --id Microsoft.PowerShell --source winget";
 #[derive(Clone, Copy, PartialEq)]
 enum AccentPart { Fill, Label }
 
+/// A section straight on the page; only its controls sit on a fill.
 fn card(title: &'static str, description: &'static str) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(14.))
-        .p(px(20.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(rgb(palette().line))
-        .bg(rgb(palette().raised))
+        .gap(px(12.))
         .child(
             div()
                 .flex()
@@ -60,7 +56,13 @@ fn card(title: &'static str, description: &'static str) -> Div {
         )
 }
 
-/// A radio-style option: a ring that fills with the accent when chosen.
+/// The fill that holds related rows or a single control of a section.
+fn group() -> Div {
+    let p = palette();
+    div().rounded(px(12.)).border_1().border_color(p.edge()).bg(rgb(p.raised))
+}
+
+/// A radio-style option: a disc that fills with the accent when chosen.
 fn choice(
     id: &'static str,
     title: &'static str,
@@ -79,10 +81,11 @@ fn choice(
         .gap(px(12.))
         .px(px(14.))
         .py(px(12.))
-        .rounded(px(10.))
+        .rounded(px(12.))
         .border_1()
-        .border_color(rgb(if selected { palette().accent } else { palette().line }))
-        .bg(rgb(if selected { palette().accent_soft } else { palette().panel }))
+        .border_color(palette().edge())
+        .bg(rgb(if selected { palette().selected } else { palette().raised }))
+        .focus_visible(|d| d.bg(rgb(palette().focus)))
         .when(enabled, |d| d.cursor_pointer())
         .when(enabled && !selected, |d| d.hover(|d| d.bg(rgb(palette().selected))))
         .child(
@@ -93,10 +96,9 @@ fn choice(
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .border_2()
-                .border_color(rgb(if selected { palette().accent } else { palette().faint }))
+                .bg(if selected { rgb(palette().accent) } else { wash(palette().text, 0.22) })
                 .when(selected, |d| {
-                    d.child(div().size(px(6.)).rounded_full().bg(rgb(palette().accent)))
+                    d.child(div().size(px(6.)).rounded_full().bg(rgb(palette().panel)))
                 }),
         )
         .child(
@@ -115,8 +117,8 @@ fn choice(
                 .child(
                     div()
                         .truncate()
-                        .text_size(px(12.))
-                        .text_color(rgb(palette().faint))
+                        .text_size(px(13.))
+                        .text_color(rgb(palette().muted))
                         .child(detail),
                 ),
         )
@@ -133,10 +135,10 @@ fn preference_switch(
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
         .tab_index(0).cursor_pointer().px(px(5.)).py(px(5.)).rounded(px(7.))
         .flex().items_center()
-        .hover(|s| s.bg(rgb(palette().raised))).focus_visible(|s| s.bg(rgb(palette().focus)))
+        .hover(|s| s.bg(wash(palette().text, 0.07))).focus_visible(|s| s.bg(wash(palette().text, 0.18)))
         .child(div().w(px(30.)).h(px(17.)).flex_none().rounded_full().px(px(3.))
             .flex().items_center().when(on, |s| s.justify_end())
-            .bg(rgb(if on { active_color } else { p.selected }))
+            .bg(if on { rgb(active_color) } else { wash(p.text, 0.22) })
             .child(div().size(px(11.)).rounded_full().bg(rgb(if on { p.panel } else { p.muted }))))
 }
 
@@ -195,11 +197,10 @@ impl Phoenix {
         }
         let label = "Retomar sessões de agentes";
         let on = self.prefs.resume_agents;
-        modes.child(div().flex().items_center().gap(px(12.))
-            .border_t_1().border_color(rgb(palette().line)).pt(px(12.))
+        modes.child(group().flex().items_center().gap(px(12.)).px(px(14.)).py(px(12.))
             .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.))
                 .child(div().text_size(px(14.)).child(label))
-                .child(div().text_size(px(12.)).text_color(rgb(palette().muted))
+                .child(div().text_size(px(13.)).text_color(rgb(palette().muted))
                     .child("Retoma os agentes do último projeto ao iniciar e os demais ao abrir cada projeto.")))
             .child(preference_switch("resume-agents", label, on, palette().accent)
                 .on_click(cx.listener(move |v, _, _, cx| {
@@ -216,13 +217,13 @@ impl Phoenix {
             let selected = self.prefs.frame_rate == rate;
             div().id(label).role(Role::RadioButton).aria_label(label).aria_selected(selected)
                 .tab_index(0).cursor_pointer().flex().items_center().justify_center()
-                .px(px(12.)).h(px(34.)).rounded(px(4.))
+                .px(px(12.)).h(px(34.)).rounded(px(8.))
                 .text_size(px(13.)).line_height(px(18.)).pt(px(2.))
                 .text_color(rgb(if selected { p.text } else { p.muted }))
-                .border_1().border_color(rgb(p.line))
-                .bg(rgb(if selected { p.selected } else { p.panel }))
+                .border_1().border_color(p.edge())
+                .bg(rgb(if selected { p.selected } else { p.raised }))
                 .when(!selected, |d| d.hover(|s| s.bg(rgb(palette().accent_soft)).text_color(rgb(palette().text))))
-                .focus_visible(|s| s.border_color(rgb(palette().ring)))
+                .focus_visible(|s| s.bg(rgb(palette().focus)).text_color(rgb(palette().text)))
                 .on_click(cx.listener(move |v, _, w, cx| {
                     if v.prefs.frame_rate == rate { return; }
                     match rate.apply(w) {
@@ -265,10 +266,12 @@ impl Phoenix {
         let idle = !notice.checking() && wait == 0;
         card("Atualizações", "O Phoenix procura versões novas ao abrir. Entre duas verificações há um intervalo de 10 segundos.")
             .child(
-                div()
+                group()
                     .flex()
                     .items_center()
                     .gap(px(12.))
+                    .px(px(14.))
+                    .py(px(12.))
                     .child(
                         div()
                             .flex_1()
@@ -283,7 +286,7 @@ impl Phoenix {
                                     .child(concat!("Versão instalada: ", env!("CARGO_PKG_VERSION"))),
                             )
                             .child(div().id("update-status").role(Role::Status).aria_label(status.clone())
-                                .text_size(px(12.)).text_color(rgb(tone)).child(status)),
+                                .text_size(px(13.)).text_color(rgb(tone)).child(status)),
                     )
                     .when(available, |row| {
                         row.child(primary_action("update-install", "Atualizar", cx.listener(|v, _, w, cx| {
@@ -356,9 +359,7 @@ impl Phoenix {
                     .flex_col()
                     .gap(px(10.))
                     .p(px(14.))
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(rgb(palette().warning_border))
+                    .rounded(px(12.))
                     .bg(rgb(palette().warning_fill))
                     .child(
                         div()
@@ -403,7 +404,7 @@ impl Phoenix {
         if self.prefs.programs[0].is_some() {
             card = card.child(
                 div()
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().warning))
                     .child("O executável escolhido em Agentes → Agentes e ferramentas tem prioridade sobre a família de PowerShell."),
             );
@@ -442,7 +443,7 @@ impl Phoenix {
 
     fn limits_card(&self, cx: &Context<Self>) -> Div {
         let p = palette();
-        let mut rows = div().flex().flex_col().rounded(px(9.)).border_1().border_color(rgb(p.line)).bg(rgb(p.panel));
+        let mut rows = group().flex().flex_col();
         for (row, (provider, on, detail)) in [
             (Provider::Claude, self.prefs.claude_limits,
                 "Usa o login do Claude Code (ou o do Oh My Pi, se ele vencer) e consulta api.anthropic.com a cada 15 minutos com a janela ativa."),
@@ -452,11 +453,11 @@ impl Phoenix {
                 "Usa a chave que o Oh My Pi guarda e consulta api.deepseek.com para mostrar o saldo da conta."),
         ].into_iter().enumerate() {
             let label = format!("Consultar limites do {}", provider.name());
-            rows = rows.child(div().flex().items_center().gap(px(12.)).px(px(12.)).py(px(10.))
+            rows = rows.child(div().flex().items_center().gap(px(12.)).px(px(14.)).py(px(12.))
                 .when(row > 0, |d| d.border_t_1().border_color(rgb(p.line)))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
                     .child(div().text_size(px(14.)).child(label.clone()))
-                    .child(div().text_size(px(12.)).text_color(rgb(p.muted)).child(detail)))
+                    .child(div().text_size(px(13.)).text_color(rgb(p.muted)).child(detail)))
                 .child(preference_switch(("limits-provider", row), label, on, p.accent)
                     .on_click(cx.listener(move |v, _, _, cx| v.set_limits(provider, !on, cx)))));
         }
@@ -475,16 +476,12 @@ impl Phoenix {
             "Pasta onde novas worktrees são criadas, como <pasta>\\<projeto>\\<nome>. Cada worktree ainda pode ir para outro lugar na hora de criar.",
         )
         .child(
-            div()
+            group()
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .px(px(12.))
-                .py(px(9.))
-                .rounded(px(8.))
-                .border_1()
-                .border_color(rgb(palette().line))
-                .bg(rgb(palette().panel))
+                .px(px(14.))
+                .py(px(10.))
                 .child(
                     svg()
                         .path("icons/folder.svg")
@@ -504,7 +501,7 @@ impl Phoenix {
                     d.child(
                         div()
                             .flex_none()
-                            .text_size(px(12.))
+                            .text_size(px(13.))
                             .text_color(rgb(palette().faint))
                             .child("padrão"),
                     )
@@ -611,7 +608,7 @@ impl Phoenix {
         };
         card("Cor primária", "Personalize os botões e destaques. A cor escolhida acompanha você ao trocar de tema.")
             .child(row(AccentPart::Fill, &pickers[0], "Escolher cor primária", "apply-accent", "Aplicar cor", "reset-accent", "Restaurar original"))
-            .child(div().pt(px(10.)).border_t_1().border_color(rgb(palette().line))
+            .child(div().pt(px(6.))
                 .text_size(px(13.)).child("Texto dos botões primários"))
             .child(row(AccentPart::Label, &pickers[1], "Escolher cor do texto dos botões primários", "apply-button-text", "Aplicar ao texto", "reset-button-text", "Usar automático"))
     }
@@ -647,11 +644,11 @@ impl Phoenix {
                 .role(Role::RadioButton).aria_label(theme.name()).aria_selected(selected)
                 .tab_index(0).cursor_pointer().flex().flex_col().flex_grow(1.)
                 .flex_basis(relative(0.30)).min_w(px(126.))
-                .p(px(6.)).gap(px(4.)).rounded(px(9.)).border_1()
-                .bg(rgb(palette().panel)).border_color(rgb(if selected { palette().accent } else { palette().line }))
+                .p(px(6.)).gap(px(4.)).rounded(px(12.)).border_1().border_color(palette().edge())
+                .bg(rgb(if selected { palette().selected } else { palette().raised }))
                 .hover(|s| s.bg(rgb(palette().selected)))
-                .focus_visible(|s| s.border_color(rgb(palette().accent)))
-                .child(div().flex().h(px(46.)).gap(px(5.)).p(px(5.)).rounded(px(5.)).bg(rgb(frame))
+                .focus_visible(|s| s.bg(rgb(palette().focus)))
+                .child(div().flex().h(px(46.)).gap(px(5.)).p(px(5.)).rounded(px(8.)).bg(rgb(frame))
                     .child(div().w(px(25.)).rounded(px(3.)).bg(rgb(panel)).p(px(4.))
                         .child(stroke(0.75, muted)))
                     .child(div().flex_1().flex().flex_col().justify_center().gap(px(4.))
@@ -682,14 +679,13 @@ impl Phoenix {
         let p = palette();
         let current = self.settings_tab;
         let tabs = div().id("settings-tabs").role(Role::TabList).aria_label("Seções das preferências")
-            .flex().items_center().gap(px(2.)).p(px(3.)).rounded(px(8.)).bg(rgb(p.frame))
+            .flex().flex_wrap().items_center().gap(px(2.))
             .children(SettingsTab::ALL.map(|tab| {
                 let on = tab == current;
                 div().id(tab.label()).role(Role::Tab).aria_label(tab.label()).aria_selected(on)
                     .tab_index(0).focus_visible(|d| d.bg(rgb(palette().focus)))
-                    .flex_1().flex().items_center().justify_center().gap(px(7.)).h(px(32.)).px(px(12.))
-                    .rounded(px(6.)).border_1().cursor_pointer().text_size(px(13.))
-                    .border_color(rgb(if on { p.line } else { p.frame }))
+                    .flex_none().flex().items_center().gap(px(7.)).h(px(32.)).px(px(11.))
+                    .rounded(px(8.)).cursor_pointer().text_size(px(13.))
                     .text_color(rgb(if on { p.text } else { p.muted }))
                     .when(on, |d| d.bg(rgb(palette().selected)))
                     .when(!on, |d| d.hover(|d| d.bg(rgb(palette().raised)).text_color(rgb(palette().text))))
@@ -701,13 +697,13 @@ impl Phoenix {
                         cx.notify();
                     }))
                     .child(svg().path(tab.icon()).size(px(14.)).flex_none()
-                        .text_color(rgb(if on { p.accent } else { p.muted })))
+                        .text_color(rgb(if on { p.text } else { p.muted })))
                     .child(tab.label())
             }));
         let header = div().w_full().max_w(px(760.)).mx_auto().flex().flex_col().gap(px(14.))
             .px(px(28.)).pt(px(28.)).pb(px(12.))
             .child(div().flex().flex_col().gap(px(4.))
-                .child(div().text_size(px(24.)).font_weight(FontWeight::SEMIBOLD).child("Preferências"))
+                .child(div().text_size(px(26.)).line_height(px(34.)).font_weight(FontWeight::MEDIUM).child("Preferências"))
                 .child(match workspace::Preferences::path() {
                     Ok(path) => div().flex().items_center().justify_between().gap(px(12.))
                         .child(div().text_size(px(13.)).text_color(rgb(p.muted))
@@ -727,8 +723,8 @@ impl Phoenix {
                         .child(format!("Preferências indisponíveis: {error:#}")),
                 }))
             .child(tabs);
-        let cards = div().w_full().max_w(px(760.)).mx_auto().flex().flex_col().gap(px(16.))
-            .px(px(28.)).pt(px(4.)).pb(px(28.));
+        let cards = div().w_full().max_w(px(760.)).mx_auto().flex().flex_col().gap(px(36.))
+            .px(px(28.)).pt(px(12.)).pb(px(36.));
         let cards = match current {
             SettingsTab::General => cards
                 .child(self.agent_mode_card(cx))

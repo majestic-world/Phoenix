@@ -453,7 +453,7 @@ impl Render for Search {
             .flex_col()
             .child(div().px(px(14.)).pt(px(14.)).pb(px(10.)).child(tabs))
             .child(div().px(px(14.)).pb(px(14.)).child(field))
-            .child(div().border_t_1().border_color(rgb(p.line)).p(px(8.)).child(list))
+            .child(div().px(px(8.)).pb(px(8.)).child(list))
             .child(
                 div()
                     .flex()
@@ -461,12 +461,8 @@ impl Render for Search {
                     .justify_between()
                     .gap(px(12.))
                     .px(px(16.))
-                    .py(px(10.))
-                    // The dialog clips to its box, not its curve: follow the inside of its border.
-                    .rounded_b(px(11.))
-                    .border_t_1()
-                    .border_color(rgb(p.line))
-                    .bg(rgb(p.raised))
+                    .pt(px(4.))
+                    .pb(px(14.))
                     .text_size(px(13.))
                     .text_color(rgb(p.muted))
                     .child(

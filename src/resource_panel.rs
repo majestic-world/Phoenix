@@ -45,7 +45,7 @@ fn usage_row(label: impl IntoElement, usage: Usage) -> Div {
     let cpu = usage.cpu.map_or_else(|| "—".to_owned(), |v| format!("{v:.1}%").replace('.', ","));
     columns().child(name_cell().child(label))
         .child(number_cell(51.).child(cpu))
-        .child(number_cell(87.).child(memory(usage.bytes)))
+        .child(number_cell(96.).child(memory(usage.bytes)))
 }
 
 fn memory_summary(snapshot: &Snapshot) -> Div {
@@ -82,13 +82,11 @@ impl Render for ResourceManager {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let max_height = (window.viewport_size().height - px(72.)).min(px(574.));
         let mut panel = div().w_full().max_h(max_height).flex().flex_col().overflow_hidden()
-            .bg(rgb(palette().panel)).text_color(rgb(palette().text)).text_size(px(12.))
+            .text_color(rgb(palette().text)).text_size(px(13.))
             .child(div().flex_none().flex().items_center().px(px(18.)).py(px(13.)).gap(px(8.))
-                .border_b_1().border_color(rgb(palette().line))
-                .child(div().size(px(30.)).rounded(px(8.)).bg(rgb(palette().accent_soft))
-                    .flex().items_center().justify_center().child(glyph("icons/activity.svg", palette().accent, 17.)))
+                .child(glyph("icons/activity.svg", palette().muted, 18.))
                 .child(name_cell().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child("Gerenciador de recursos"))
-                .child(button("resources-refresh", "Atualizar").px(px(8.)).border_1().border_color(rgb(palette().selected))
+                .child(button("resources-refresh", "Atualizar").px(px(8.)).bg(rgb(palette().raised))
                     .child(glyph("icons/refresh-cw.svg", palette().muted, 13.)).child("Atualizar")
                     .when(self.loading, |b| b.aria_description("Atualização em andamento"))
                     .when(!self.loading, |b| b.on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))))
@@ -103,9 +101,8 @@ impl Render for ResourceManager {
             }
             return panel;
         };
-        panel = panel.child(memory_summary(snapshot)).child(columns().h(px(28.)).bg(rgb(palette().raised))
-            .border_b_1().border_color(rgb(palette().line)).text_size(px(11.)).text_color(rgb(palette().muted))
-            .child(name_cell().child("Processo / sessão")).child(number_cell(51.).child("CPU")).child(number_cell(87.).child("Memória (WS)")));
+        panel = panel.child(memory_summary(snapshot)).child(columns().h(px(28.)).text_color(rgb(palette().muted))
+            .child(name_cell().child("Processo / sessão")).child(number_cell(51.).child("CPU")).child(number_cell(96.).child("Memória (WS)")));
         let mut rows = div().id("resources-list").min_h_0().overflow_y_scrollbar()
             .child(usage_row(div().flex().gap(px(8.)).items_center()
                 .child(glyph("icons/cpu.svg", palette().accent, 14.)).child("Phoenix IDE"), snapshot.app));
@@ -137,7 +134,7 @@ impl Render for ResourceManager {
             let label = div().flex().items_center().gap(px(8.))
                 .child(glyph(arrow, palette().muted, 12.)).child(glyph("icons/folder.svg", palette().muted, 14.))
                 .child(div().min_w_0().truncate().font_weight(FontWeight::MEDIUM).child(folder_name(folder)))
-                .child(div().flex_none().text_size(px(11.)).text_color(rgb(palette().muted)).child(format!("{count} {noun}")));
+                .child(div().flex_none().text_color(rgb(palette().muted)).child(format!("{count} {noun}")));
             rows = rows.child(usage_row(label, subtotal)
                 .id(SharedString::from(format!("resource-folder-{folder:?}")))
                 .role(Role::Button).aria_expanded(expanded)
@@ -158,7 +155,7 @@ impl Render for ResourceManager {
                 }
             }
         }
-        panel.child(rows).child(div().flex_none().border_t_1().border_color(rgb(palette().line))
+        panel.child(rows).child(div().flex_none().pb(px(5.))
             .child(message(if snapshot.app.cpu.is_none() || snapshot.browser.is_some_and(|u| u.cpu.is_none())
                 || snapshot.sessions.iter().any(|(_, u)| u.cpu.is_none()) {
                 "CPU: aguardando a próxima amostra (—)."

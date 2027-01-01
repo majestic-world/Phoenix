@@ -125,7 +125,7 @@ impl Phoenix {
             Status::Withdrawn => ("Fora do catálogo", p.warning),
             Status::Foreign => ("De outra origem", p.warning),
         };
-        let tag = |label: &'static str, ink: u32| pill(None, ink, wash(ink, 0.12)).text_size(px(12.)).h(px(20.)).child(label);
+        let tag = |label: &'static str, ink: u32| pill(None, ink, wash(ink, 0.12)).text_size(px(13.)).h(px(20.)).child(label);
         let install = |label: &'static str| {
             let chosen = name.clone();
             let run = cx.listener(move |v, _: &ClickEvent, _, cx| {
@@ -230,7 +230,7 @@ impl Phoenix {
                 .child(action("skills-repository", "Ver no GitHub", |_, _, cx| cx.open_url(REPOSITORY))))
             .children(problem.map(dialog::error))
             .when(!all.is_empty(), |d| {
-                d.child(div().flex().flex_col().rounded(px(9.)).border_1().border_color(rgb(p.line)).bg(rgb(p.panel))
+                d.child(super::group().flex().flex_col()
                     .children(all.iter().enumerate().map(|(ix, skill)| self.skill_row(skill, ix == 0, cx))))
             })
             .child(div().text_size(px(13.)).text_color(rgb(p.muted))

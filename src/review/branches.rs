@@ -76,7 +76,7 @@ fn badge(label: impl Into<SharedString>, ink: u32) -> Div {
         .py(px(1.))
         .rounded(px(4.))
         .bg(wash(ink, 0.14))
-        .text_size(px(12.))
+        .text_size(px(13.))
         .line_height(px(16.))
         .text_color(rgb(ink))
         .child(label.into())
@@ -254,10 +254,8 @@ impl BranchManager {
             BranchRef::Local(_) => format!("Excluir a branch local {name}?"),
         };
         div()
-            .rounded(px(8.))
-            .border_1()
-            .border_color(rgb(p.danger_ink))
-            .bg(wash(p.danger_ink, 0.06))
+            .rounded(px(10.))
+            .bg(wash(p.danger_ink, 0.1))
             .child(row)
             .child(
                 div()
@@ -361,7 +359,7 @@ impl Render for BranchManager {
             )
             .child(
                 dialog::footer()
-                    .child(div().flex_1().text_size(px(12.)).text_color(rgb(p.faint)).child(count))
+                    .child(div().flex_1().text_size(px(13.)).text_color(rgb(p.faint)).child(count))
                     .child(
                         Button::new("branches-close")
                             .ghost()

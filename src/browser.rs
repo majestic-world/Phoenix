@@ -352,7 +352,9 @@ impl Browser {
                 div()
                     .flex_1()
                     .min_w_0()
-                    .child(Input::new(&self.address).aria_label("Endereço do navegador")),
+                    .child(Input::new(&self.address)
+                        .border_color(rgb(crate::theme::palette().line))
+                        .aria_label("Endereço do navegador")),
             )
             .child(
                 crate::chrome::tool_frame("go", "Abrir endereço")
