@@ -767,6 +767,8 @@ impl Phoenix {
         let repo = self.review.as_ref().and_then(|review| review.read(cx).repo.as_ref());
         div().id("workspace-status").role(Role::Group).aria_label("Status do projeto")
             .flex_none().flex().items_center().h(px(34.)).px(px(9.)).gap(px(10.))
+            // GPUI clips to the card's box, not its curve: follow the inside of its 12 px border.
+            .rounded_b(px(11.))
             .border_t_1().border_color(rgb(palette().line)).bg(rgb(palette().raised)).text_size(px(12.))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(9.)).overflow_hidden()
                 .child(folder)
