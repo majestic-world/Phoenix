@@ -210,6 +210,20 @@ fn preview_bytes(mut bytes: Vec<u8>, path: &Path, theme: &HighlightTheme) -> io:
 }
 
 
+/// Decode a picture the user picked anywhere on disk, raster or SVG. Run on a worker.
+pub(crate) fn load_picture(path: &Path) -> io::Result<raster::Preview> {
+    let mut bytes = Vec::new();
+    // One byte past the limit is enough for the decoder to refuse the file.
+    fs::File::open(path)?.take(raster::MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
+    if let Some(picture) = raster::load_blob(&bytes, path)? {
+        return Ok(picture);
+    }
+    Ok(match std::str::from_utf8(&bytes) {
+        Ok(source) => svg::render(source),
+        Err(_) => Err("O arquivo não é uma imagem com suporte."),
+    })
+}
+
 enum Loaded {
     Edit(String, Format),
     Read(DocumentBody),

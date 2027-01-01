@@ -26,6 +26,7 @@
 
 ### Projetos
 - O menu de contexto de um workspace tem **Mudar cor dos projetos…**, que aplica a mesma cor a todos os projetos dele de uma vez, e **Restaurar cores padrão**, que volta todos à cor do tema.
+- O menu de contexto de um projeto tem **Mudar ícone…**, que troca a letra por uma imagem (ICO, PNG, JPG, SVG, WebP e outros formatos), e **Restaurar ícone padrão**, que volta à letra. O Phoenix guarda uma cópia da imagem, então mover ou apagar o arquivo original não afeta o ícone.
 - Na barra lateral, passar o mouse sobre um projeto ou uma worktree não abre mais a dica com a pasta e a branch.
 
 ### Arquivos

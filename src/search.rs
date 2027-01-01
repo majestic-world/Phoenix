@@ -75,6 +75,8 @@ pub(crate) struct Place {
     /// The folder the place opens.
     pub path: PathBuf,
     pub tint: u32,
+    /// The picture the user gave the project.
+    pub icon: Option<PathBuf>,
     pub sessions: usize,
 }
 
@@ -271,7 +273,7 @@ impl Search {
             svg().path(glyph).size(px(16.)).text_color(rgb(if current { place.tint } else { p.muted })).into_any_element()
         };
         let icon = match place.kind {
-            PlaceKind::Project => project_tile(&place.name, place.tint).size(px(22.)).rounded(px(6.)).text_size(px(13.)).into_any_element(),
+            PlaceKind::Project => project_tile(&place.name, place.tint, place.icon.clone()).size(px(22.)).rounded(px(6.)).text_size(px(13.)).into_any_element(),
             PlaceKind::Primary => branch("icons/git-branch.svg"),
             PlaceKind::Linked => branch("icons/git-fork.svg"),
         };

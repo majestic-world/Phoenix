@@ -29,6 +29,7 @@ use std::{
 
 mod batch;
 mod groups;
+mod icons;
 mod resume;
 
 /// Cache expensive workspace regions independently of sibling views such as the limits popover.
@@ -100,6 +101,10 @@ pub struct Preferences {
     /// Colors the user picked for projects, as `0xRRGGBB`; others use the theme's accent.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub project_colors: BTreeMap<PathBuf, u32>,
+    /// Pictures the user picked as project icons, as file names in the profile's
+    /// `project-icons` folder; others show their initial.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub project_icons: BTreeMap<PathBuf, String>,
     /// Names the user gave projects in the rail; their folders keep their own.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub project_names: BTreeMap<PathBuf, String>,
@@ -148,6 +153,7 @@ impl Default for Preferences {
             worktree_root: None,
             powershell: None,
             project_colors: BTreeMap::new(),
+            project_icons: BTreeMap::new(),
             project_names: BTreeMap::new(),
             workspaces: Vec::new(),
             project_workspaces: BTreeMap::new(),
@@ -300,6 +306,7 @@ impl Preferences {
             worktree_root,
             powershell,
             project_colors,
+            project_icons,
             project_names,
             workspaces,
             project_workspaces,
@@ -340,6 +347,7 @@ impl Preferences {
         field(worktree_root, &base.worktree_root, &mut latest.worktree_root);
         field(powershell, &base.powershell, &mut latest.powershell);
         entries(project_colors, &base.project_colors, &mut latest.project_colors);
+        entries(project_icons, &base.project_icons, &mut latest.project_icons);
         entries(project_names, &base.project_names, &mut latest.project_names);
         list(workspaces, &base.workspaces, &mut latest.workspaces);
         entries(project_workspaces, &base.project_workspaces, &mut latest.project_workspaces);
@@ -677,8 +685,21 @@ fn tile_ink(color: u32) -> u32 {
     if brightness > 150. { 0x1a1a1a } else { 0xffffff }
 }
 
-/// A project's initial on a tile of its color, as the rail and the project search show it.
-pub(crate) fn project_tile(name: &str, tint: u32) -> Div {
+/// A project's picture, else its initial on a tile of its color, as the rail and the
+/// project search show it.
+pub(crate) fn project_tile(name: &str, tint: u32, icon: Option<PathBuf>) -> Div {
+    let Some(icon) = icon else { return initial_tile(name, tint) };
+    let name = name.to_owned();
+    div().child(
+        img(icon)
+            .size_full()
+            .rounded(px(4.))
+            .object_fit(ObjectFit::Contain)
+            .with_fallback(move || initial_tile(&name, tint).size_full().into_any_element()),
+    )
+}
+
+fn initial_tile(name: &str, tint: u32) -> Div {
     let initial: String = name.chars().find(|c| c.is_alphanumeric()).into_iter().flat_map(char::to_uppercase).collect();
     div()
         .flex()
@@ -901,6 +922,7 @@ impl Phoenix {
 
     fn forget_projects(&mut self, roots: &[PathBuf], folders: &HashSet<PathBuf>, w: &mut Window, cx: &mut Context<Self>) {
         let still_owned = exclusive_contexts(roots, &self.prefs.folders, &self.project_trees);
+        let icons: Vec<String> = roots.iter().filter_map(|root| self.prefs.project_icons.remove(root)).collect();
         let inside = |dir: &Path| folders.contains(dir) && still_owned.contains(dir);
         self.prefs.folders.retain(|f| !roots.contains(f));
         for root in roots {
@@ -932,6 +954,7 @@ impl Phoenix {
             self.persist();
             cx.notify();
         }
+        self.prefs.discard_icons(icons);
     }
 
     pub(crate) fn persist(&mut self) {
@@ -1335,6 +1358,7 @@ impl Phoenix {
                         root: root.clone(),
                         path: path.to_owned(),
                         tint,
+                        icon: None,
                         sessions: live,
                     });
                 }
@@ -1347,6 +1371,7 @@ impl Phoenix {
                 root: root.clone(),
                 path: root.clone(),
                 tint,
+                icon: self.prefs.project_icon(root),
                 sessions,
             });
             places.extend(trees);
@@ -1450,7 +1475,7 @@ impl Phoenix {
                 }
                 cx.notify();
             }))
-            // The project's initial on a tile of its color; clicking it picks another color.
+            // The project's picture or initial; clicking it picks another color.
             .children(self.project_pickers.get(root).map(|picker| {
                 div()
                     .id(format!("project-color-{i}"))
@@ -1468,7 +1493,7 @@ impl Phoenix {
                                 .accessibility_label(format!("Cor do projeto {name}")),
                         ),
                     )
-                    .child(project_tile(&name, tint).absolute().inset_0())
+                    .child(project_tile(&name, tint, self.prefs.project_icon(root)).absolute().inset_0())
             }))
             .child(
                 div()
@@ -1535,6 +1560,7 @@ impl Phoenix {
         let header = header.context_menu({
             let (this, root, git) = (cx.weak_entity(), root.to_path_buf(), trees.is_some());
             let custom = self.prefs.project_colors.contains_key(root.as_path());
+            let pictured = self.prefs.project_icons.contains_key(root.as_path());
             let current = self.prefs.workspace_of(&root).map(str::to_owned);
             let targets: Vec<String> =
                 self.prefs.workspaces.iter().filter(|w| Some(*w) != current.as_ref()).cloned().collect();
@@ -1628,6 +1654,20 @@ impl Phoenix {
                                 cx.notify();
                             }
                         }),
+                    ))
+                })
+                .item(item(
+                    "Mudar ícone…",
+                    "icons/image.svg",
+                    Entry::Normal,
+                    Box::new(|v, root, w, cx| v.pick_project_icon(root.to_path_buf(), w, cx)),
+                ))
+                .when(pictured, |menu| {
+                    menu.item(item(
+                        "Restaurar ícone padrão",
+                        "icons/rotate-ccw.svg",
+                        Entry::Normal,
+                        Box::new(|v, root, _, cx| v.restore_project_icon(root, cx)),
                     ))
                 })
                 .separator()
