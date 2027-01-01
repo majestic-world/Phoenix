@@ -1,5 +1,5 @@
 //! The footer's limits button, its panel and the glue that runs the scheduled queries.
-use super::{Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, deepseek, local_time, remaining, renewal, wait_label};
+use super::{Credits, Provider, Query, Quotas, Reading, State, TimedLabel, Window as QuotaWindow, age, claude, clock, codex, deepseek, local_time, remaining, renewal, wait_label};
 use crate::{Phoenix, TOOLS, chrome::{agent_logo, deepseek_logo}, resources::FooterPanel, theme::*};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{scroll::ScrollableElement, tooltip::Tooltip};
@@ -57,7 +57,17 @@ fn tone(used: f32) -> u32 {
     } else if used >= 80. {
         palette().git_modified
     } else {
-        palette().accent
+        palette().git_added
+    }
+}
+
+/// Green while there is something left to spend; money shown as zero is critical. Plans
+/// without extra credits report a zero count, which is nothing to warn about.
+fn credits_tone(credits: Credits) -> u32 {
+    match credits {
+        Credits::Money { amount, .. } if amount < 0.005 => palette().git_deleted,
+        Credits::Balance(0.) => palette().text,
+        _ => palette().git_added,
     }
 }
 
@@ -260,7 +270,7 @@ impl Phoenix {
         let chips = enabled.into_iter().map(|provider| {
             let shown = match self.quotas.state(provider) {
                 State::Ready { reading, .. } => match reading.footer_credits() {
-                    Some(credits) => Some((credits.label(), palette().accent)),
+                    Some(credits) => Some((credits.label(), credits_tone(credits))),
                     None => reading.tightest().map(|w| (format!("{}%", w.percent()), tone(w.used))),
                 },
                 _ => None,
@@ -392,7 +402,7 @@ impl LimitsPanel {
                     d.child(div().id(SharedString::from(format!("limit-{}-credits", provider.name()))).role(Role::Group).aria_label(format!("Saldo: {label}"))
                         .flex().items_center().gap(px(10.))
                         .child(div().w(px(104.)).text_color(rgb(p.muted)).child("Saldo"))
-                        .child(div().font_weight(FontWeight::MEDIUM).child(label)))
+                        .child(div().font_weight(FontWeight::MEDIUM).text_color(rgb(credits_tone(credits))).child(label)))
                 }),
             State::SignedOut(hint) => note(match hint {
                 Some(hint) => format!("Não conectado. {hint}"),
