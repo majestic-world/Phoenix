@@ -218,8 +218,9 @@ impl Palette {
         if self.outlined { rgb(self.line) } else { rgba(0) }
     }
 
-    /// The sidebar's edge: softer than `line`, since the change of surface already marks it.
-    pub fn sidebar_edge(&self) -> gpui::Rgba {
+    /// Softer than `line`, for the sidebar's edge and between rows: the change of surface
+    /// or the spacing already marks them.
+    pub fn soft_line(&self) -> gpui::Rgba {
         rgb(if self.outlined { self.line } else { blend(self.panel, self.line, 50) })
     }
 

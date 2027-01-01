@@ -54,7 +54,7 @@ impl Phoenix {
     }
 
     fn visible_attention_source(&self, w: &Window, cx: &App) -> Option<Source> {
-        if !w.is_window_active() || self.settings || self.launcher_open || self.creator.is_some() || modal::is_open(cx) {
+        if !w.is_window_active() || self.settings.is_some() || self.launcher_open || self.creator.is_some() || modal::is_open(cx) {
             return None;
         }
         if let Some(terminal) = self.current_terminal() {

@@ -296,7 +296,7 @@ impl Phoenix {
     }
 
     pub(crate) fn sync_terminal_focus(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let next = (window.is_window_active() && self.focus.is_focused(window) && !self.settings && !self.launcher_open)
+        let next = (window.is_window_active() && self.focus.is_focused(window) && self.settings.is_none() && !self.launcher_open)
             .then(|| self.current_terminal().map(|terminal| terminal.focused().id))
             .flatten();
         if self.terminal_drag.is_some_and(|drag| next.is_none()
@@ -320,7 +320,7 @@ impl Phoenix {
     pub(crate) fn restore_terminal_focus(&mut self, window: &mut Window, cx: &mut App) {
         let unclaimed = self.terminal_focus_on_return
             || window.focused(cx).is_none_or(|focused| focused == self.workspace_focus);
-        let visible = self.session().is_some() && !self.settings && !self.launcher_open
+        let visible = self.session().is_some() && self.settings.is_none() && !self.launcher_open
             && self.creator.is_none() && self.footer_popover.is_none() && !crate::modal::is_open(cx);
         if unclaimed && visible {
             window.focus(&self.focus, cx);
@@ -502,7 +502,7 @@ impl Phoenix {
         }
         self.browser = next_browser;
         self.launcher_open = false;
-        self.settings = false;
+        self.settings = None;
         self.notice.clear();
         if let Some(view) = self.active_chat().cloned() {
             view.update(cx, |chat, cx| chat.focus(w, cx));

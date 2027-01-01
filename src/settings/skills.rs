@@ -1,5 +1,5 @@
 //! Preferences → Skills: what Phoenix publishes, what is installed, and the changes to it.
-use super::{SettingsTab, card};
+use super::{page::Section, rows, section};
 use crate::{
     Phoenix, dialog, modal,
     skills::{self, Change, Skill, Status, Survey},
@@ -35,7 +35,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 impl Phoenix {
     /// Read the skills when their tab shows, unless a recent answer is at hand.
     pub(super) fn open_skills(&mut self, cx: &mut Context<Self>) {
-        if self.settings_tab == SettingsTab::Skills && self.skills.checked.is_none_or(|at| at.elapsed() > FRESH) {
+        if self.shows_setting(Section::Skills) && self.skills.checked.is_none_or(|at| at.elapsed() > FRESH) {
             self.check_skills(cx);
         }
     }
@@ -112,7 +112,7 @@ impl Phoenix {
         });
     }
 
-    fn skill_row(&self, skill: &Skill, first: bool, cx: &Context<Self>) -> Div {
+    fn skill_row(&self, skill: &Skill, cx: &Context<Self>) -> Div {
         let p = palette();
         let name = &skill.name;
         let idle = self.skills.busy.is_none() && !self.skills.checking;
@@ -172,11 +172,10 @@ impl Phoenix {
             (_, text) => text.to_owned().into(),
         };
         let full = description.clone();
-        div().flex().items_center().gap(px(14.)).px(px(14.)).py(px(12.))
-            .when(!first, |d| d.border_t_1().border_color(rgb(p.line)))
+        div().flex().items_center().gap(px(14.)).py(px(12.))
             .child(div().flex_1().min_w_0().flex().flex_col().gap(px(4.))
                 .child(div().flex().flex_wrap().items_center().gap(px(7.))
-                    .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(name.clone()))
+                    .child(div().text_size(px(14.)).child(name.clone()))
                     .child(tag(label, ink))
                     .when(skill.partial(), |d| {
                         d.child(tag(if skill.claude { "Só no Claude Code" } else { "Falta no Claude Code" }, p.warning))
@@ -189,7 +188,7 @@ impl Phoenix {
             .child(div().flex_none().child(buttons))
     }
 
-    pub(super) fn skills_card(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn skills_section(&self, cx: &Context<Self>) -> Div {
         let p = palette();
         let page = &self.skills;
         let all = page.survey.as_ref().map_or(&[][..], |survey| &survey.skills);
@@ -215,7 +214,7 @@ impl Phoenix {
             let survey = page.survey.as_ref()?;
             survey.problem.as_ref().map(|problem| format!("Catálogo não verificado. {problem}"))
         });
-        card("Skills do Phoenix", "Instruções prontas para agentes, publicadas no repositório do Phoenix. A instalação é global: vale para todos os projetos, no Claude Code e nos agentes que leem a pasta .agents, como Codex, OpenCode e Oh My Pi.")
+        section("Skills do Phoenix", "Instruções prontas para agentes, publicadas no repositório do Phoenix. A instalação é global: vale para todos os projetos, no Claude Code e nos agentes que leem a pasta .agents, como Codex, OpenCode e Oh My Pi.")
             .child(div().id("skills-summary").role(Role::Status).aria_label(summary.clone())
                 .text_size(px(13.)).font_weight(FontWeight::MEDIUM).child(summary))
             .child(div().flex().flex_wrap().items_center().gap(px(8.))
@@ -230,8 +229,7 @@ impl Phoenix {
                 .child(action("skills-repository", "Ver no GitHub", |_, _, cx| cx.open_url(REPOSITORY))))
             .children(problem.map(dialog::error))
             .when(!all.is_empty(), |d| {
-                d.child(super::group().flex().flex_col()
-                    .children(all.iter().enumerate().map(|(ix, skill)| self.skill_row(skill, ix == 0, cx))))
+                d.child(rows(all.iter().map(|skill| self.skill_row(skill, cx))))
             })
             .child(div().text_size(px(13.)).text_color(rgb(p.muted))
                 .child("Instalar, atualizar e remover usa a CLI skills pelo npx e requer o Node.js. Sessões de agentes já abertas podem precisar ser reiniciadas."))

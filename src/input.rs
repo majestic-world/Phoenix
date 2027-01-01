@@ -64,7 +64,7 @@ impl PaneInput {
     }
 
     fn session<'a>(&self, host: &'a Phoenix, window: &Window) -> Option<&'a Session> {
-        if !window.is_window_active() || !host.focus.is_focused(window) || host.settings || host.launcher_open {
+        if !window.is_window_active() || !host.focus.is_focused(window) || host.settings.is_some() || host.launcher_open {
             return None;
         }
         let pane = host.current_terminal()?.focused();

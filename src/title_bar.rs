@@ -141,7 +141,7 @@ impl Phoenix {
                     .w(px(width))
                     .bg(rgb(palette().frame))
                     .border_r_1()
-                    .border_color(palette().sidebar_edge())
+                    .border_color(palette().soft_line())
             }))
             .child(caption)
             .child(control(

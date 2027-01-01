@@ -799,7 +799,7 @@ impl Phoenix {
     }
 
     fn terminal_links_visible(&self, cx: &App) -> bool {
-        !self.settings && !self.launcher_open && self.creator.is_none() && !crate::modal::is_open(cx)
+        self.settings.is_none() && !self.launcher_open && self.creator.is_none() && !crate::modal::is_open(cx)
     }
 
     fn link_owner(&self, cell: &LinkCell) -> Option<&Pane> {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { closePreferences } from './window-controls.mjs';
 
 async function until(check, label, ms = 15000) {
   const end = Date.now() + ms;
@@ -60,7 +61,7 @@ export async function verifyAgentAccess(computer, executable) {
     await click('Abrir Oh My Pi','button');
   };
   const settingsPage = async tab => { await click('Preferências','button'); await click(tab,'tab'); };
-  const openIn = async mode => { await settingsPage('Geral'); await click(mode,'radiobutton'); };
+  const openIn = async mode => { await settingsPage('Geral'); await click(mode,'radiobutton'); await closePreferences(win); };
   const toggle = () => click('Acesso completo: Oh My Pi');
   const full = ['--approval-mode','yolo'];
   try {
@@ -80,7 +81,7 @@ export async function verifyAgentAccess(computer, executable) {
     assert.deepEqual(await logged(), children, 'changing the preference must not start a session');
     await toggle();
     await until(async () => (await prefs()).full_access_agents?.length === 0, 'settings switch reset');
-    await click('Geral','tab'); await click('Chat','radiobutton'); await observeChild(openOmp,['acp']); await get('Acesso: padrão do agente');
+    await click('Geral','tab'); await click('Chat','radiobutton'); await closePreferences(win); await observeChild(openOmp,['acp']); await get('Acesso: padrão do agente');
     await click('Acesso: padrão do agente');
     await observeChild(()=>click('Acesso completo'),['acp',...full]);
     await get('Acesso: completo');

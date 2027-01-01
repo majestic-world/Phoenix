@@ -88,7 +88,7 @@ impl Phoenix {
             loop {
                 cx.background_executor().timer(Duration::from_secs(1)).await;
                 let Ok(waiting) = this.update(cx, |app, cx| {
-                    if app.settings && app.settings_tab == crate::settings::SettingsTab::General {
+                    if app.shows_setting(crate::settings::page::Section::Updates) {
                         cx.notify();
                     }
                     !app.update_notice.wait().is_zero()

@@ -1,5 +1,6 @@
-//! Application preferences displayed in the center panel.
+//! Application preferences: the controls and sections of the dialog in [`page`].
 pub(crate) mod fonts;
+pub(crate) mod page;
 pub(crate) mod skills;
 mod tools;
 mod remote;
@@ -14,12 +15,10 @@ use crate::{
     workspace::{self, action, primary_action, wash},
     quota::Provider,
 };
+use anyhow::Context as _;
 use gpui::{prelude::*, *};
-use gpui_kit::base::InteractiveElementExt as _;
-use gpui_kit::component::{
-    color_picker::{ColorPickerState, ColorSelect},
-    scroll::ScrollableElement,
-};
+use gpui_kit::component::color_picker::{ColorPickerState, ColorSelect};
+use page::Section;
 use rfd::AsyncFileDialog;
 use std::fs;
 
@@ -30,39 +29,112 @@ const WINGET: &str = "winget install --id Microsoft.PowerShell --source winget";
 #[derive(Clone, Copy, PartialEq)]
 enum AccentPart { Fill, Label }
 
-/// A section straight on the page; only its controls sit on a fill.
-fn card(title: &'static str, description: &'static str) -> Div {
+/// A titled part of the dialog. An empty `description` leaves the title alone.
+fn section(title: &'static str, description: &'static str) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(12.))
+        .gap(px(8.))
         .child(
             div()
                 .flex()
                 .flex_col()
                 .gap(px(4.))
-                .child(
-                    div()
-                        .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
-                .child(
-                    div()
-                        .text_size(px(13.))
-                        .text_color(rgb(palette().muted))
-                        .child(description),
-                ),
+                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(title))
+                .when(!description.is_empty(), |d| {
+                    d.child(div().text_size(px(13.)).line_height(px(19.)).text_color(rgb(palette().muted)).child(description))
+                }),
         )
 }
 
-/// The fill that holds related rows or a single control of a section.
-fn group() -> Div {
-    let p = palette();
-    div().rounded(px(12.)).border_1().border_color(p.edge()).bg(rgb(p.raised))
+/// Rows one under the other, with a hairline between them.
+fn rows<E: IntoElement>(items: impl IntoIterator<Item = E>) -> Div {
+    div().flex().flex_col().children(items.into_iter().enumerate().map(|(index, item)| {
+        div().when(index > 0, |d| d.border_t_1().border_color(palette().soft_line())).child(item)
+    }))
 }
 
-/// A radio-style option: a disc that fills with the accent when chosen.
+/// One preference: its name over an optional explanation, and its control at the right, or
+/// below when they do not fit side by side.
+fn row(title: impl Into<SharedString>, detail: impl Into<SharedString>, control: impl IntoElement) -> Div {
+    let detail = detail.into();
+    div()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(px(20.))
+        .gap_y(px(8.))
+        .min_h(px(52.))
+        .py(px(10.))
+        .child(
+            div()
+                .flex_1()
+                .min_w(px(220.))
+                .flex()
+                .flex_col()
+                .gap(px(3.))
+                .child(div().text_size(px(14.)).child(title.into()))
+                .when(!detail.is_empty(), |d| {
+                    d.child(div().text_size(px(13.)).line_height(px(19.)).text_color(rgb(palette().muted)).child(detail))
+                }),
+        )
+        .child(div().flex_none().max_w_full().child(control))
+}
+
+/// A choice among a few short options, side by side on one fill.
+fn segments(id: &'static str, label: &'static str, options: impl IntoIterator<Item = Stateful<Div>>) -> Stateful<Div> {
+    let p = palette();
+    div()
+        .id(id)
+        .role(Role::RadioGroup)
+        .aria_label(label)
+        .flex()
+        .flex_wrap()
+        .rounded(px(8.))
+        .border_1()
+        .border_color(p.edge())
+        .bg(wash(p.text, 0.06))
+        .children(options)
+}
+
+/// An option of [`segments`]; `name` is what assistive technology reads.
+fn segment(id: &'static str, label: &'static str, name: &'static str, selected: bool) -> Stateful<Div> {
+    let p = palette();
+    div()
+        .id(id)
+        .role(Role::RadioButton)
+        .aria_label(name)
+        .aria_selected(selected)
+        .tab_index(0)
+        .cursor_pointer()
+        .h(px(28.))
+        .px(px(12.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(7.))
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(rgb(if selected { p.text } else { p.muted }))
+        .map(|d| {
+            if selected { d.bg(rgb(p.selected)) } else { d.hover(|s| s.text_color(rgb(palette().text))) }
+        })
+        .focus_visible(|s| s.bg(rgb(palette().focus)).text_color(rgb(palette().text)))
+        .child(label)
+}
+
+/// Show the folder that holds the preferences in Explorer, creating it if needed.
+fn preferences_folder(cx: &mut Context<Phoenix>) -> anyhow::Result<()> {
+    let path = workspace::Preferences::path()?;
+    let folder = path.parent().context("caminho sem pasta")?;
+    fs::create_dir_all(folder)?;
+    crate::explorer::show_in_explorer(folder.to_owned(), false, cx, |v: &mut Phoenix, error, _| {
+        v.notice = format!("Não foi possível abrir o Explorador: {error}");
+    });
+    Ok(())
+}
+
+/// A radio-style row: a disc that fills with the accent when chosen.
 fn choice(
     id: &'static str,
     title: &'static str,
@@ -79,15 +151,10 @@ fn choice(
         .flex()
         .items_center()
         .gap(px(12.))
-        .px(px(14.))
-        .py(px(12.))
-        .rounded(px(12.))
-        .border_1()
-        .border_color(palette().edge())
-        .bg(rgb(if selected { palette().selected } else { palette().raised }))
+        .min_h(px(52.))
+        .py(px(10.))
         .focus_visible(|d| d.bg(rgb(palette().focus)))
-        .when(enabled, |d| d.cursor_pointer())
-        .when(enabled && !selected, |d| d.hover(|d| d.bg(rgb(palette().selected))))
+        .when(enabled, |d| d.tab_index(0).cursor_pointer())
         .child(
             div()
                 .size(px(16.))
@@ -133,34 +200,18 @@ fn preference_switch(
     let p = palette();
     div().id(id).role(Role::Switch).aria_label(label)
         .aria_toggled(if on { Toggled::True } else { Toggled::False })
-        .tab_index(0).cursor_pointer().px(px(5.)).py(px(5.)).rounded(px(7.))
+        .tab_index(0).cursor_pointer().p(px(3.)).rounded_full()
         .flex().items_center()
-        .hover(|s| s.bg(wash(palette().text, 0.07))).focus_visible(|s| s.bg(wash(palette().text, 0.18)))
-        .child(div().w(px(30.)).h(px(17.)).flex_none().rounded_full().px(px(3.))
+        .focus_visible(|s| s.bg(wash(palette().text, 0.25)))
+        .child(div().w(px(36.)).h(px(20.)).flex_none().rounded_full().px(px(2.))
             .flex().items_center().when(on, |s| s.justify_end())
             .bg(if on { rgb(active_color) } else { wash(p.text, 0.22) })
-            .child(div().size(px(11.)).rounded_full().bg(rgb(if on { p.panel } else { p.muted }))))
+            .child(div().size(px(16.)).rounded_full().bg(rgb(if on || p.light { p.panel } else { p.text }))))
 }
 
 impl Phoenix {
-    pub fn open_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if !self.settings {
-            // Dropping the UI task prevents an older survey from updating a new opening.
-            self.settings_shell_survey = None;
-            self.shells = None;
-        }
-        self.settings = true;
-        self.launcher_open = false;
-        w.focus(&self.workspace_focus, cx);
-        self.prepare_font_picker(w, cx);
-        self.sync_accent_picker(w, cx);
-        self.survey_settings_shells(cx);
-        self.open_skills(cx);
-        cx.notify();
-    }
-
     fn survey_settings_shells(&mut self, cx: &mut Context<Self>) {
-        if self.settings_tab != SettingsTab::Terminal
+        if !self.shows_setting(Section::PowerShell)
             || self.shells.is_some()
             || self.settings_shell_survey.is_some()
         {
@@ -171,7 +222,7 @@ impl Phoenix {
             let found = task.await;
             let _ = this.update(cx, |v, cx| {
                 v.settings_shell_survey = None;
-                if v.settings {
+                if v.settings.is_some() {
                     v.shells = Some(found);
                     cx.notify();
                 }
@@ -179,51 +230,43 @@ impl Phoenix {
         }));
     }
 
-    fn agent_mode_card(&self, cx: &Context<Self>) -> Div {
-        let mut modes = card("Interface dos agentes", "Escolha como abrir novas sessões. As abas abertas não mudam e o PowerShell continua como terminal.");
-        for (id, title, detail, chat) in [
-            ("mode-terminal", "Terminal", "Interface original da CLI (padrão).", false),
-            ("mode-chat", "Chat", "Conversa com controles do agente, raciocínio e ferramentas.", true),
-        ] {
-            modes = modes.child(choice(id, title, detail.into(), self.prefs.agent_chat == chat, true)
-                .tab_index(0)
+    fn sessions_section(&self, cx: &Context<Self>) -> Div {
+        let modes = [("mode-terminal", "Terminal", false), ("mode-chat", "Chat", true)].map(|(id, title, chat)| {
+            segment(id, title, title, self.prefs.agent_chat == chat)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     if v.prefs.agent_chat != chat {
                         v.prefs.agent_chat = chat;
                         v.persist();
                         cx.notify();
                     }
-                })));
-        }
-        let label = "Retomar sessões de agentes";
+                }))
+        });
+        let resume = "Retomar sessões de agentes";
         let on = self.prefs.resume_agents;
-        modes.child(group().flex().items_center().gap(px(12.)).px(px(14.)).py(px(12.))
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(px(3.))
-                .child(div().text_size(px(14.)).child(label))
-                .child(div().text_size(px(13.)).text_color(rgb(palette().muted))
-                    .child("Retoma os agentes do último projeto ao iniciar e os demais ao abrir cada projeto.")))
-            .child(preference_switch("resume-agents", label, on, palette().accent)
-                .on_click(cx.listener(move |v, _, _, cx| {
-                    v.prefs.resume_agents = !on;
-                    if on { v.prefs.pending_agents.clear(); }
-                    v.persist();
-                    cx.notify();
-                }))))
+        section("Sessões de agentes", "").child(rows([
+            row(
+                "Interface dos agentes",
+                "Terminal é a interface original da CLI. Chat é uma conversa com controles do agente, raciocínio e ferramentas. As abas abertas não mudam.",
+                segments("agent-mode", "Interface dos agentes", modes),
+            ),
+            row(
+                resume,
+                "Retoma os agentes do último projeto ao iniciar e os demais ao abrir cada projeto.",
+                preference_switch("resume-agents", resume, on, palette().accent)
+                    .on_click(cx.listener(move |v, _, _, cx| {
+                        v.prefs.resume_agents = !on;
+                        if on { v.prefs.pending_agents.clear(); }
+                        v.persist();
+                        cx.notify();
+                    })),
+            ),
+        ]))
     }
 
-    fn frame_rate_card(&self, cx: &Context<Self>) -> Div {
-        let p = palette();
-        let options = FrameRate::OPTIONS.map(|(rate, label)| {
-            let selected = self.prefs.frame_rate == rate;
-            div().id(label).role(Role::RadioButton).aria_label(label).aria_selected(selected)
-                .tab_index(0).cursor_pointer().flex().items_center().justify_center()
-                .px(px(12.)).h(px(34.)).rounded(px(8.))
-                .text_size(px(13.)).line_height(px(18.)).pt(px(2.))
-                .text_color(rgb(if selected { p.text } else { p.muted }))
-                .border_1().border_color(p.edge())
-                .bg(rgb(if selected { p.selected } else { p.raised }))
-                .when(!selected, |d| d.hover(|s| s.bg(rgb(palette().accent_soft)).text_color(rgb(palette().text))))
-                .focus_visible(|s| s.bg(rgb(palette().focus)).text_color(rgb(palette().text)))
+    fn performance_section(&self, cx: &Context<Self>) -> Div {
+        let options = FrameRate::OPTIONS.map(|(rate, name)| {
+            // The row's title already says what the numbers count.
+            segment(name, name.trim_end_matches(" FPS"), name, self.prefs.frame_rate == rate)
                 .on_click(cx.listener(move |v, _, w, cx| {
                     if v.prefs.frame_rate == rate { return; }
                     match rate.apply(w) {
@@ -235,16 +278,16 @@ impl Phoenix {
                     }
                     cx.notify();
                 }))
-                .child(label)
         });
-        card(
-            "Limite de quadros por segundo",
-            "O padrão é 60 FPS. Um limite menor reduz o uso da GPU. Automático segue o monitor e o modo de energia do sistema.",
-        ).child(div().id("frame-rate").role(Role::RadioGroup).aria_label("Limite de quadros por segundo")
-            .flex().flex_wrap().gap(px(8.)).children(options))
+        let title = "Limite de quadros por segundo";
+        section("Desempenho", "").child(row(
+            title,
+            "O padrão é 60. Um limite menor reduz o uso da GPU. Automático segue o monitor e o modo de energia do sistema.",
+            segments("frame-rate", title, options),
+        ))
     }
 
-    fn update_card(&self, cx: &Context<Self>) -> Div {
+    fn update_section(&self, cx: &Context<Self>) -> Div {
         let p = palette();
         let notice = &self.update_notice;
         let (status, tone): (String, u32) = match notice.checked() {
@@ -264,14 +307,14 @@ impl Phoenix {
         };
         let available = matches!(notice.checked(), Some(Checked::Available(_)));
         let idle = !notice.checking() && wait == 0;
-        card("Atualizações", "O Phoenix procura versões novas ao abrir. Entre duas verificações há um intervalo de 10 segundos.")
+        section("Atualizações", "O Phoenix procura versões novas ao abrir. Entre duas verificações há um intervalo de 10 segundos.")
             .child(
-                group()
+                div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
-                    .px(px(14.))
-                    .py(px(12.))
+                    .gap(px(8.))
+                    .min_h(px(52.))
+                    .py(px(10.))
                     .child(
                         div()
                             .flex_1()
@@ -281,8 +324,7 @@ impl Phoenix {
                             .gap(px(3.))
                             .child(
                                 div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_size(px(14.))
                                     .child(concat!("Versão instalada: ", env!("CARGO_PKG_VERSION"))),
                             )
                             .child(div().id("update-status").role(Role::Status).aria_label(status.clone())
@@ -312,7 +354,7 @@ impl Phoenix {
         cx.notify();
     }
 
-    fn powershell_card(&self, cx: &Context<Self>) -> Div {
+    fn powershell_section(&self, cx: &Context<Self>) -> Div {
         let scanning = self.shells.is_none();
         let found = |family: Family| {
             self.shells
@@ -326,11 +368,7 @@ impl Phoenix {
                 let chosen = self.prefs.powershell.filter(|f| found(*f).is_some());
                 chosen.or_else(|| all.first().map(|s| s.family))
             });
-        let mut card = card(
-            "PowerShell",
-            "Versão usada pelas abas de PowerShell. A escolha vale para a família: atualizações como 7.5 → 7.6 continuam funcionando sem mudar nada aqui.",
-        );
-        for (id, family) in [("shell-7", Family::Core), ("shell-5", Family::Windows)] {
+        let families = [("shell-7", Family::Core), ("shell-5", Family::Windows)].map(|(id, family)| {
             let installed = found(family);
             let detail = match installed {
                 _ if scanning => "Procurando…".to_owned(),
@@ -339,27 +377,29 @@ impl Phoenix {
                 None => "Não instalado".to_owned(),
             };
             let enabled = installed.is_some();
-            card = card.child(
-                choice(id, family.title(), detail, effective == Some(family), enabled).when(
-                    enabled,
-                    |d| {
-                        d.on_click(cx.listener(move |v, _, _, cx| {
-                            v.prefs.powershell = Some(family);
-                            v.persist();
-                            cx.notify();
-                        }))
-                    },
-                ),
-            );
-        }
+            choice(id, family.title(), detail, effective == Some(family), enabled).when(
+                enabled,
+                |d| {
+                    d.on_click(cx.listener(move |v, _, _, cx| {
+                        v.prefs.powershell = Some(family);
+                        v.persist();
+                        cx.notify();
+                    }))
+                },
+            )
+        });
+        let mut section = section(
+            "PowerShell",
+            "Versão usada pelas abas de PowerShell. A escolha vale para a família: atualizações como 7.5 → 7.6 continuam funcionando sem mudar nada aqui.",
+        ).child(rows(families));
         if !scanning && found(Family::Core).is_none() {
-            card = card.child(
+            section = section.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(10.))
                     .p(px(14.))
-                    .rounded(px(12.))
+                    .rounded(px(10.))
                     .bg(rgb(palette().warning_fill))
                     .child(
                         div()
@@ -402,33 +442,24 @@ impl Phoenix {
             );
         }
         if self.prefs.programs[0].is_some() {
-            card = card.child(
+            section = section.child(
                 div()
                     .text_size(px(13.))
                     .text_color(rgb(palette().warning))
                     .child("O executável escolhido em Agentes → Agentes e ferramentas tem prioridade sobre a família de PowerShell."),
             );
         }
-        card
+        section
     }
 
-    fn terminal_history_card(&self, cx: &Context<Self>) -> Div {
-        let mut card = card(
-            "Histórico do terminal",
-            "Linhas que cada terminal guarda para rolar de volta, inclusive nas abas já abertas. Menos linhas usam menos memória e deixam o redimensionamento mais leve; ao reduzir, as linhas mais antigas são descartadas.",
-        );
-        for (id, title, lines) in [
-            ("history-1000", "1.000 linhas", 1_000),
-            ("history-5000", "5.000 linhas", 5_000),
-            ("history-10000", "10.000 linhas", crate::session::DEFAULT_HISTORY),
-            ("history-20000", "20.000 linhas", 20_000),
-        ] {
-            // 24-byte cells: an estimate for a full history at 200 columns.
-            let megabytes = (lines * 200 * 24).div_ceil(1_000_000);
-            let default = if lines == crate::session::DEFAULT_HISTORY { "Padrão. " } else { "" };
-            let detail = format!("{default}Até ~{megabytes} MB por terminal cheio com 200 colunas.");
-            card = card.child(choice(id, title, detail, self.prefs.terminal_history == lines, true)
-                .tab_index(0)
+    fn terminal_history_section(&self, cx: &Context<Self>) -> Div {
+        let options = [
+            ("history-1000", "1.000", "1.000 linhas", 1_000),
+            ("history-5000", "5.000", "5.000 linhas", 5_000),
+            ("history-10000", "10.000", "10.000 linhas", crate::session::DEFAULT_HISTORY),
+            ("history-20000", "20.000", "20.000 linhas", 20_000),
+        ].map(|(id, label, name, lines)| {
+            segment(id, label, name, self.prefs.terminal_history == lines)
                 .on_click(cx.listener(move |v, _, _, cx| {
                     if v.prefs.terminal_history != lines {
                         v.prefs.terminal_history = lines;
@@ -436,78 +467,50 @@ impl Phoenix {
                         v.persist();
                         cx.notify();
                     }
-                })));
-        }
-        card
+                }))
+        });
+        // 24-byte cells: an estimate for a full history at 200 columns.
+        let megabytes = (self.prefs.terminal_history * 200 * 24).div_ceil(1_000_000);
+        section(
+            "Histórico do terminal",
+            "Menos linhas usam menos memória e deixam o redimensionamento mais leve. A escolha vale também para as abas já abertas; ao reduzir, as linhas mais antigas são descartadas.",
+        ).child(row(
+            "Linhas guardadas para rolar de volta",
+            format!("O padrão é 10.000. A escolha atual usa até ~{megabytes} MB por terminal cheio com 200 colunas."),
+            segments("terminal-history", "Histórico do terminal", options),
+        ))
     }
 
-    fn limits_card(&self, cx: &Context<Self>) -> Div {
-        let p = palette();
-        let mut rows = group().flex().flex_col();
-        for (row, (provider, on, detail)) in [
+    fn limits_section(&self, cx: &Context<Self>) -> Div {
+        let providers = [
             (Provider::Claude, self.prefs.claude_limits,
                 "Usa o login do Claude Code (ou o do Oh My Pi, se ele vencer) e consulta api.anthropic.com a cada 15 minutos com a janela ativa."),
             (Provider::Codex, self.prefs.codex_limits,
                 "Abre o Codex CLI por alguns segundos e pergunta os limites com o login do ChatGPT."),
             (Provider::DeepSeek, self.prefs.deepseek_limits,
                 "Usa a chave que o Oh My Pi guarda e consulta api.deepseek.com para mostrar o saldo da conta."),
-        ].into_iter().enumerate() {
+        ].into_iter().enumerate().map(|(index, (provider, on, detail))| {
             let label = format!("Consultar limites do {}", provider.name());
-            rows = rows.child(div().flex().items_center().gap(px(12.)).px(px(14.)).py(px(12.))
-                .when(row > 0, |d| d.border_t_1().border_color(rgb(p.line)))
-                .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
-                    .child(div().text_size(px(14.)).child(label.clone()))
-                    .child(div().text_size(px(13.)).text_color(rgb(p.muted)).child(detail)))
-                .child(preference_switch(("limits-provider", row), label, on, p.accent)
-                    .on_click(cx.listener(move |v, _, _, cx| v.set_limits(provider, !on, cx)))));
-        }
-        card(
+            row(label.clone(), detail, preference_switch(("limits-provider", index), label, on, palette().accent)
+                .on_click(cx.listener(move |v, _, _, cx| v.set_limits(provider, !on, cx))))
+        });
+        section(
             "Limites de uso",
             "Mostra no rodapé quanto do plano de cada agente já foi usado e quando a janela renova. Desligar interrompe as consultas e apaga os dados guardados do provedor.",
         )
-        .child(rows)
+        .child(rows(providers))
     }
 
-    fn worktree_card(&self, cx: &Context<Self>) -> Div {
+    fn worktree_section(&self, cx: &Context<Self>) -> Div {
         let base = self.prefs.worktree_base();
         let custom = self.prefs.worktree_root.is_some();
-        card(
+        section(
             "Worktrees",
             "Pasta onde novas worktrees são criadas, como <pasta>\\<projeto>\\<nome>. Cada worktree ainda pode ir para outro lugar na hora de criar.",
         )
-        .child(
-            group()
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .px(px(14.))
-                .py(px(10.))
-                .child(
-                    svg()
-                        .path("icons/folder.svg")
-                        .size(px(15.))
-                        .flex_none()
-                        .text_color(rgb(palette().muted)),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(13.))
-                        .child(base.display().to_string()),
-                )
-                .when(!custom, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .text_size(px(13.))
-                            .text_color(rgb(palette().faint))
-                            .child("padrão"),
-                    )
-                }),
-        )
-        .child(
+        .child(row(
+            if custom { "Pasta das worktrees" } else { "Pasta das worktrees (padrão)" },
+            base.display().to_string(),
             div()
                 .flex()
                 .gap(px(8.))
@@ -541,7 +544,7 @@ impl Phoenix {
                         }),
                     ))
                 }),
-        )
+        ))
     }
 
     fn sync_accent_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -591,11 +594,11 @@ impl Phoenix {
         cx.notify();
     }
 
-    fn accent_settings(&self, pickers: &[Entity<ColorPickerState>; 2], cx: &Context<Self>) -> Div {
-        let row = |part, picker: &Entity<ColorPickerState>, name, apply_id, apply_label, reset_id, reset_label| {
+    fn accent_section(&self, cx: &Context<Self>) -> Div {
+        let color = |part, picker: &Entity<ColorPickerState>, name, apply_id, apply_label, reset_id, reset_label| {
             let picker = picker.clone();
             div().flex().flex_wrap().items_center().gap(px(8.))
-                .child(div().flex_1().min_w(px(130.)).child(
+                .child(div().w(px(140.)).child(
                     ColorSelect::new(&picker).accessibility_label(name)))
                 .child(primary_action(apply_id, apply_label, cx.listener(move |v, _, w, cx| {
                     if let Some(color) = picker.read(cx).value() {
@@ -606,21 +609,21 @@ impl Phoenix {
                     v.set_accent_part(part, None, w, cx);
                 })))
         };
-        card("Cor primária", "Personalize os botões e destaques. A cor escolhida acompanha você ao trocar de tema.")
-            .child(row(AccentPart::Fill, &pickers[0], "Escolher cor primária", "apply-accent", "Aplicar cor", "reset-accent", "Restaurar original"))
-            .child(div().pt(px(6.))
-                .text_size(px(13.)).child("Texto dos botões primários"))
-            .child(row(AccentPart::Label, &pickers[1], "Escolher cor do texto dos botões primários", "apply-button-text", "Aplicar ao texto", "reset-button-text", "Usar automático"))
+        section("Cor primária", "A cor escolhida acompanha você ao trocar de tema.")
+            .children(self.accent_pickers.as_ref().map(|[fill, label]| rows([
+                row("Botões e destaques", "", color(AccentPart::Fill, fill, "Escolher cor primária",
+                    "apply-accent", "Aplicar cor", "reset-accent", "Restaurar original")),
+                row("Texto dos botões primários", "", color(AccentPart::Label, label, "Escolher cor do texto dos botões primários",
+                    "apply-button-text", "Aplicar ao texto", "reset-button-text", "Usar automático")),
+            ])))
     }
 
-    fn file_icons_card(&self, cx: &Context<Self>) -> Div {
-        let mut options = card("Ícones de arquivos e pastas", "Escolha o estilo usado na árvore, nas abas de arquivos e no painel Git.");
-        for (id, title, detail, style) in [
-            ("icons-by-type", "Por tipo (padrão)", "Ícones coloridos conforme o nome ou a extensão.", FileIconStyle::ByType),
-            ("icons-classic", "Clássico", "Um ícone de arquivo e pastas em contorno.", FileIconStyle::Classic),
-        ] {
-            options = options.child(choice(id, title, detail.into(), self.prefs.file_icon_style == style, true)
-                .tab_index(0)
+    fn interface_section(&self, cx: &Context<Self>) -> Div {
+        let styles = [
+            ("icons-by-type", "Por tipo", "Por tipo (padrão)", FileIconStyle::ByType),
+            ("icons-classic", "Clássico", "Clássico", FileIconStyle::Classic),
+        ].map(|(id, label, name, style)| {
+            segment(id, label, name, self.prefs.file_icon_style == style)
                 .on_click(cx.listener(move |v, _, window, cx| {
                     if v.prefs.file_icon_style != style {
                         v.prefs.file_icon_style = style;
@@ -629,12 +632,17 @@ impl Phoenix {
                         window.refresh();
                         cx.notify();
                     }
-                })));
-        }
-        options
+                }))
+        });
+        let icons = "Ícones de arquivos e pastas";
+        section("Interface", "").child(rows([
+            row(icons, "Coloridos conforme o nome ou a extensão, ou só em contorno. Vale para a árvore, as abas de arquivos e o painel Git.",
+                segments("file-icons", icons, styles)),
+            self.font_row(cx),
+        ]))
     }
 
-    fn theme_card(&self, cx: &Context<Self>) -> Div {
+    fn theme_section(&self, cx: &Context<Self>) -> Div {
         let tiles = AppearanceTheme::ALL.into_iter().enumerate().map(|(index, theme)| {
             let selected = theme == self.prefs.theme;
             let [frame, panel, accent, muted] = theme.preview();
@@ -644,7 +652,7 @@ impl Phoenix {
                 .role(Role::RadioButton).aria_label(theme.name()).aria_selected(selected)
                 .tab_index(0).cursor_pointer().flex().flex_col().flex_grow(1.)
                 .flex_basis(relative(0.30)).min_w(px(126.))
-                .p(px(6.)).gap(px(4.)).rounded(px(12.)).border_1().border_color(palette().edge())
+                .p(px(6.)).gap(px(4.)).rounded(px(10.)).border_1().border_color(palette().edge())
                 .bg(rgb(if selected { palette().selected } else { palette().raised }))
                 .hover(|s| s.bg(rgb(palette().selected)))
                 .focus_visible(|s| s.bg(rgb(palette().focus)))
@@ -670,128 +678,8 @@ impl Phoenix {
                     }
                 }))
         });
-        card("Tema", "Paleta da janela, dos painéis e do terminal.").child(
+        section("Tema", "Paleta da janela, dos painéis e do terminal.").child(
             div().flex().flex_wrap().gap(px(8.)).children(tiles),
         )
-    }
-
-    pub fn settings_page(&mut self, scale: f32, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = palette();
-        let current = self.settings_tab;
-        let tabs = div().id("settings-tabs").role(Role::TabList).aria_label("Seções das preferências")
-            .flex().flex_wrap().items_center().gap(px(2.))
-            .children(SettingsTab::ALL.map(|tab| {
-                let on = tab == current;
-                div().id(tab.label()).role(Role::Tab).aria_label(tab.label()).aria_selected(on)
-                    .tab_index(0).focus_visible(|d| d.bg(rgb(palette().focus)))
-                    .flex_none().flex().items_center().gap(px(7.)).h(px(32.)).px(px(11.))
-                    .rounded(px(8.)).cursor_pointer().text_size(px(13.))
-                    .text_color(rgb(if on { p.text } else { p.muted }))
-                    .when(on, |d| d.bg(rgb(palette().selected)))
-                    .when(!on, |d| d.hover(|d| d.bg(rgb(palette().raised)).text_color(rgb(palette().text))))
-                    .on_mouse_down(MouseButton::Left, |_, w, _| w.prevent_default())
-                    .on_click(cx.listener(move |v, _, _, cx| {
-                        v.settings_tab = tab;
-                        v.survey_settings_shells(cx);
-                        v.open_skills(cx);
-                        cx.notify();
-                    }))
-                    .child(svg().path(tab.icon()).size(px(14.)).flex_none()
-                        .text_color(rgb(if on { p.text } else { p.muted })))
-                    .child(tab.label())
-            }));
-        let header = div().w_full().max_w(px(760.)).mx_auto().flex().flex_col().gap(px(14.))
-            .px(px(28.)).pt(px(28.)).pb(px(12.))
-            .child(div().flex().flex_col().gap(px(4.))
-                .child(div().text_size(px(26.)).line_height(px(34.)).font_weight(FontWeight::MEDIUM).child("Preferências"))
-                .child(match workspace::Preferences::path() {
-                    Ok(path) => div().flex().items_center().justify_between().gap(px(12.))
-                        .child(div().flex_1().min_w_0().text_size(px(13.)).text_color(rgb(p.muted))
-                            .child("Salvas automaticamente nos dados do Phoenix, em AppData."))
-                        .child(action("settings-folder", "Abrir pasta", cx.listener(move |v, _, _, cx| {
-                            let folder = path.parent().expect("preferences path has a profile directory");
-                            if let Err(error) = fs::create_dir_all(folder) {
-                                v.notice = format!("Não foi possível criar a pasta das preferências: {error}");
-                                cx.notify();
-                                return;
-                            }
-                            crate::explorer::show_in_explorer(folder.to_owned(), false, cx, |v: &mut Self, error, _| {
-                                v.notice = format!("Não foi possível abrir o Explorador: {error}");
-                            });
-                        })).flex_none()),
-                    Err(error) => div().text_size(px(13.)).text_color(rgb(p.muted))
-                        .child(format!("Preferências indisponíveis: {error:#}")),
-                }))
-            .child(tabs);
-        let cards = div().w_full().max_w(px(760.)).mx_auto().flex().flex_col().gap(px(36.))
-            .px(px(28.)).pt(px(12.)).pb(px(36.));
-        let cards = match current {
-            SettingsTab::General => cards
-                .child(self.agent_mode_card(cx))
-                .child(self.frame_rate_card(cx))
-                .child(self.update_card(cx))
-                .child(self.worktree_card(cx)),
-            SettingsTab::Agents => cards
-                .child(self.tools_card(scale, cx))
-                .child(self.limits_card(cx)),
-            SettingsTab::Skills => cards.child(self.skills_card(cx)),
-            SettingsTab::Terminal => cards
-                .child(self.powershell_card(cx))
-                .child(self.terminal_history_card(cx)),
-            SettingsTab::Remote => cards.child(self.remote_card(cx)),
-            SettingsTab::Appearance => cards
-                .child(self.theme_card(cx))
-                .child(self.file_icons_card(cx))
-                .when_some(self.accent_pickers.as_ref(), |d, pickers| d.child(self.accent_settings(pickers, cx)))
-                .child(self.font_settings(cx)),
-        };
-        let scroll = &self.settings_scroll[current as usize];
-        div().id("settings-page").role(Role::Group).aria_label("Preferências")
-            .flex_1().min_h_0().flex().flex_col()
-            .child(header)
-            .child(div().id(("settings-section", current as usize)).role(Role::TabPanel).aria_label(current.label())
-                .relative().flex_1().min_h_0()
-                .child(div().id("settings-section-scroll").size_full()
-                    .overflow_y_scroll().lock_scroll_axis().track_scroll(scroll).child(cards))
-                .vertical_scrollbar(scroll))
-    }
-}
-
-/// The sections of the preferences page; the page opens on the one used last.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum SettingsTab {
-    #[default]
-    General,
-    Agents,
-    Skills,
-    Terminal,
-    Appearance,
-    Remote,
-}
-
-impl SettingsTab {
-    pub(crate) const ALL: [Self; 6] =
-        [Self::General, Self::Agents, Self::Skills, Self::Terminal, Self::Appearance, Self::Remote];
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::General => "Geral",
-            Self::Agents => "Agentes",
-            Self::Skills => "Skills",
-            Self::Terminal => "Terminal",
-            Self::Appearance => "Aparência",
-            Self::Remote => "Acesso remoto",
-        }
-    }
-
-    fn icon(self) -> &'static str {
-        match self {
-            Self::General => "icons/settings-2.svg",
-            Self::Agents => "icons/bot.svg",
-            Self::Skills => "icons/sparkles.svg",
-            Self::Terminal => "icons/square-terminal.svg",
-            Self::Appearance => "icons/palette.svg",
-            Self::Remote => "icons/globe.svg",
-        }
     }
 }

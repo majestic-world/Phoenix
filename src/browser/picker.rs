@@ -305,7 +305,7 @@ impl Browser {
             cx.notify();
             return;
         }
-        if host.launcher_open || host.settings {
+        if host.launcher_open || host.settings.is_some() {
             return;
         }
         let Some(web) = self.web() else {
@@ -336,7 +336,7 @@ impl Browser {
                     || !v.browser.as_ref().is_some_and(|b| Rc::ptr_eq(b, &browser))
                     || tab != v.active
                     || v.launcher_open
-                    || v.settings
+                    || v.settings.is_some()
                     || document != browser.document.get()
                 {
                     return;

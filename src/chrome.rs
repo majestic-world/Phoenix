@@ -621,7 +621,7 @@ impl Phoenix {
             self.activate_tab(self.active, w, cx);
         } else {
             self.launcher_open = true;
-            self.settings = false;
+            self.settings = None;
             w.focus(&self.workspace_focus, cx);
             cx.notify();
         }
@@ -801,7 +801,7 @@ impl Phoenix {
         let compact = width < 780.;
         // A split terminal needs a usable viewport even if both rails were pinned
         // while the window was wider. Do not overwrite either visibility preference.
-        let split_terminal = !self.settings && !self.launcher_open
+        let split_terminal = !self.launcher_open
             && self.current_terminal().is_some_and(|terminal| terminal.split_count() > 1);
         let room_for_rail = !split_terminal || width >= 480.;
         let nav = self.show_nav.unwrap_or(!compact) && room_for_rail;
@@ -861,7 +861,7 @@ impl Phoenix {
         let document = self.active_document();
         let launchpad = self.showing_launcher();
         let session = self.session();
-        let showing_terminal = !self.settings && !launchpad && session.is_some();
+        let showing_terminal = !launchpad && session.is_some();
         // The native browser child sits above GPUI popovers, not behind them.
         let attention_open = w.use_keyed_state("attention-menu-open", cx, |_, _| false);
         let overflow_open = w.use_keyed_state("tab-overflow-open", cx, |_, _| false);
@@ -958,11 +958,11 @@ impl Phoenix {
                             .aria_description("Atalho: F3")
                             .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))))
                         .child(tool_button("header-session-chooser", "Nova sessão", "icons/square-pen.svg",
-                            launchpad && !self.settings)
+                            launchpad)
                             .aria_description("Escolher PowerShell, Codex, Claude Code, Oh My Pi ou OpenCode")
                             .on_click(cx.listener(|v, _, w, cx| v.toggle_launcher(w, cx)))))
                     .child(tool_button("browser", "Navegador do projeto", "icons/globe.svg",
-                        self.browser_tab().is_some() && !launchpad && !self.settings)
+                        self.browser_tab().is_some() && !launchpad)
                         .on_click(cx.listener(|v, _, w, cx| v.open_browser(w, cx))))
                     .child(
                         tool_button(
@@ -983,7 +983,7 @@ impl Phoenix {
         let body = div()
             .id(if showing_terminal {
                 "console-area"
-            } else if self.browser_tab().is_some() && !self.settings && !launchpad {
+            } else if self.browser_tab().is_some() && !launchpad {
                 "project-browser"
             } else {
                 "workspace-content"
@@ -996,19 +996,17 @@ impl Phoenix {
             .bg(rgb(palette().panel))
             .overflow_hidden();
         let update_notice = self.render_update_notice(cx);
-        let obscured = crate::modal::is_open(cx) || self.creator.is_some() || self.footer_popover.is_some()
+        let obscured = crate::modal::is_open(cx) || self.settings.is_some() || self.creator.is_some() || self.footer_popover.is_some()
             || update_notice.is_some() || *attention_open.read(cx) || *overflow_open.read(cx)
             || (nav && self.browser.is_some() && self.project_palette_open(cx));
         if let Some(browser) = &self.browser {
-            if self.settings || launchpad {
+            if launchpad {
                 browser.hide();
             } else if obscured {
                 browser.cancel_selection();
             }
         }
-        let body = if self.settings {
-            body.child(self.settings_page(w.scale_factor(), cx))
-        } else if launchpad {
+        let body = if launchpad {
             body.child(self.launchpad(w.scale_factor(), cx))
         } else if let Some(tab) = self.browser_tab() {
             let body = body.role(Role::Group).aria_label("Navegador");
@@ -1062,7 +1060,8 @@ impl Phoenix {
             .bg(rgb(palette().panel))
             .overflow_hidden()
             .child(header)
-            .when(!self.notice.is_empty(), |d| {
+            // The preferences show it themselves while they cover this.
+            .when(!self.notice.is_empty() && self.settings.is_none(), |d| {
                 d.child(
                     div()
                         .id("workspace-notice")
@@ -1100,7 +1099,7 @@ impl Phoenix {
                     .pb(px(gaps))
                     .bg(rgb(palette().frame))
                     .border_r_1()
-                    .border_color(palette().sidebar_edge())
+                    .border_color(palette().soft_line())
                     .overflow_hidden()
                     .child(crate::workspace::WorkspacePart::element(&self.workspace_rail, w)),
             );
@@ -1282,13 +1281,16 @@ impl Phoenix {
         #[cfg(windows)]
         let frame = frame.child(self.title_bar(
             w,
-            self.footer_popover.is_some() || self.creator.is_some() || crate::modal::is_open(cx),
+            self.settings.is_some() || self.footer_popover.is_some() || self.creator.is_some()
+                || crate::modal::is_open(cx),
             sidebar,
         ));
         frame.child(
             layout
                 .child(content)
                 .relative()
+                // Below the update notice, which reports an update started from the preferences.
+                .children(self.settings_overlay(w, cx))
                 .children(update_notice)
                 .children(self.footer_overlay(w, cx))
                 .children(self.creator_overlay(w, cx))

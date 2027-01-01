@@ -147,7 +147,7 @@ impl Render for PasteReview {
                         let Some(paste) = v.pending.take() else { return };
                         modal::cancel(w, cx);
                         let _ = v.host.update(cx, |host, cx| {
-                            if host.settings || host.launcher_open || !paste.deliver(host.session()) {
+                            if host.settings.is_some() || host.launcher_open || !paste.deliver(host.session()) {
                                 host.notice = "Colagem cancelada: o terminal de destino mudou ou encerrou.".into();
                                 cx.notify();
                             }

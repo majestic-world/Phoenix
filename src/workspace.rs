@@ -1793,8 +1793,8 @@ impl Phoenix {
     }
 
     pub fn toggle_settings(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        if self.settings {
-            self.activate_tab(self.active, w, cx);
+        if self.settings.is_some() {
+            self.close_settings(w, cx);
         } else {
             self.open_settings(w, cx);
         }
@@ -1819,7 +1819,7 @@ impl Phoenix {
                 rail_command("project-search", "Pesquisar", "icons/search.svg", Some("F3"), false)
                     .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))),
             );
-        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some("Ctrl+,"), self.settings)
+        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some("Ctrl+,"), self.settings.is_some())
             .on_click(cx.listener(|v, _, w, cx| v.toggle_settings(w, cx)));
         div()
             .size_full()

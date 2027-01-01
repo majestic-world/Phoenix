@@ -1,4 +1,4 @@
-use super::{card, group, preference_switch};
+use super::{preference_switch, row, rows, section};
 use crate::{
     Phoenix, dialog,
     remote::Access,
@@ -35,7 +35,7 @@ impl Phoenix {
             .flex_col()
             .gap(px(8.))
             .p(px(14.))
-            .rounded(px(12.));
+            .rounded(px(10.));
         let mut buttons = actions();
         if remote.url.is_empty() {
             section = section
@@ -147,7 +147,7 @@ impl Phoenix {
                     .flex()
                     .flex_col()
                     .gap(px(8.))
-                    .rounded(px(12.))
+                    .rounded(px(10.))
                     .bg(rgb(colors.raised))
                     .p(px(14.))
                     .child(
@@ -214,41 +214,39 @@ impl Phoenix {
         panel.child(self.publication(server, cx))
     }
 
-    pub(super) fn remote_card(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn remote_section(&self, cx: &Context<Self>) -> Div {
         let auto = self.prefs.web_auto;
-        let mut panel = card(
-            "Phoenix Web",
-            "Autorize somente dispositivos de confiança. O terminal permite executar comandos como sua conta do Windows.",
-        );
         let running = matches!(self.remote, Access::Online(_) | Access::Starting { .. });
         let label = if running {
             "Desativar Phoenix Web"
         } else {
             "Ativar Phoenix Web"
         };
-        panel = panel.child(
-            group()
-                .px(px(14.))
-                .py(px(8.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(label)
-                .child(
-                    preference_switch("web-toggle", label, running, palette().git_added).on_click(
-                        cx.listener(move |v, _, w, cx| {
-                            if running {
-                                v.remote = Access::Off;
-                                v.discard_revoked(cx);
-                            } else {
-                                v.start_web(w, cx)
-                            }
-                            cx.notify();
-                        }),
-                    ),
-                ),
+        let toggle = preference_switch("web-toggle", label, running, palette().git_added).on_click(
+            cx.listener(move |v, _, w, cx| {
+                if running {
+                    v.remote = Access::Off;
+                    v.discard_revoked(cx);
+                } else {
+                    v.start_web(w, cx)
+                }
+                cx.notify();
+            }),
         );
-        panel = match &self.remote {
+        let start = "Iniciar automaticamente com o Phoenix";
+        let start_toggle = preference_switch("web-auto", start, auto, palette().accent).on_click(
+            cx.listener(move |v, _, _, cx| {
+                v.prefs.web_auto = !auto;
+                v.persist();
+                cx.notify();
+            }),
+        );
+        let panel = section(
+            "Phoenix Web",
+            "Autorize somente dispositivos de confiança. O terminal permite executar comandos como sua conta do Windows.",
+        )
+        .child(rows([row(label, "", toggle), row(start, "", start_toggle)]));
+        match &self.remote {
             Access::Off => panel.child(status(
                 if auto {
                     "Desativado até a próxima inicialização."
@@ -288,25 +286,6 @@ impl Phoenix {
                 );
                 self.devices(panel, server, cx)
             }
-        };
-        let label = "Iniciar automaticamente com o Phoenix";
-        panel.child(
-            group()
-                .px(px(14.))
-                .py(px(8.))
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(label)
-                .child(
-                    preference_switch("web-auto", label, auto, palette().accent).on_click(
-                        cx.listener(move |v, _, _, cx| {
-                            v.prefs.web_auto = !auto;
-                            v.persist();
-                            cx.notify();
-                        }),
-                    ),
-                ),
-        )
+        }
     }
 }

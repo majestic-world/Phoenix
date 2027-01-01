@@ -101,11 +101,11 @@ struct Phoenix {
     attention_clicks: async_channel::Sender<attention::Source>,
     active: u64,
     next: u64,
-    /// The preferences page replaces the center panel's content while open.
-    settings: bool,
-    /// The preferences section shown, kept while the app runs.
-    settings_tab: settings::SettingsTab,
-    settings_scroll: [ScrollHandle; settings::SettingsTab::ALL.len()],
+    /// The open preferences dialog.
+    settings: Option<settings::page::Dialog>,
+    /// The preferences tab shown, kept while the app runs.
+    settings_tab: settings::page::SettingsTab,
+    settings_scroll: [ScrollHandle; settings::page::SettingsTab::ALL.len()],
     skills: settings::skills::SkillsPage,
     remote: remote::Access,
     font_picker: settings::fonts::FontPicker,
@@ -324,7 +324,7 @@ impl Phoenix {
                 while this
                     .update_in(cx, |v, window, cx| {
                         v.invalidate_web(id,cx);
-                        let visible = !v.settings && !v.launcher_open
+                        let visible = !v.launcher_open
                             && v.current_terminal().is_some_and(|t| t.pane(id).is_some());
                         let just_exited = !announced_exit && exit.lock().unwrap().is_some();
                         announced_exit |= just_exited;
@@ -461,7 +461,7 @@ impl Render for Phoenix {
                 }
             }))
             .capture_action(cx.listener(|v, _: &RunProject, w, cx| {
-                if !modal::is_open(cx) && v.creator.is_none() && v.footer_popover.is_none() {
+                if !modal::is_open(cx) && v.settings.is_none() && v.creator.is_none() && v.footer_popover.is_none() {
                     v.run_project(w, cx);
                 }
                 cx.stop_propagation();
@@ -471,7 +471,7 @@ impl Render for Phoenix {
                 cx.stop_propagation();
             }))
             .capture_action(cx.listener(|v, _: &NewPowerShellTab, w, cx| {
-                if modal::is_open(cx) || v.creator.is_some() || v.footer_popover.is_some() {
+                if modal::is_open(cx) || v.settings.is_some() || v.creator.is_some() || v.footer_popover.is_some() {
                     cx.stop_propagation();
                     return;
                 }
@@ -625,8 +625,8 @@ fn main() {
                         attention_clicks: inbox::activation_channel(window, cx),
                         active: 0,
                         next: 0,
-                        settings: false,
-                        settings_tab: settings::SettingsTab::default(),
+                        settings: None,
+                        settings_tab: Default::default(),
                         settings_scroll: std::array::from_fn(|_| ScrollHandle::new()),
                         skills: Default::default(),
                         remote: Default::default(),

@@ -1,4 +1,4 @@
-use super::{card, group, preference_switch};
+use super::{preference_switch, rows, section};
 use crate::{Phoenix, TOOLS, chat::Agent, chrome::agent_logo, theme::palette};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{IconName, Sizable, button::{Button, ButtonVariants}, tooltip::Tooltip};
@@ -8,10 +8,9 @@ use rfd::AsyncFileDialog;
 const ACCESS_COLUMN: f32 = 112.;
 
 impl Phoenix {
-    pub(super) fn tools_card(&self, scale: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn tools_section(&self, scale: f32, cx: &Context<Self>) -> Div {
         let p = palette();
-        let mut rows = group().flex().flex_col();
-        for (row, i) in (1..TOOLS.len()).chain(std::iter::once(0)).enumerate() {
+        let tools = (1..TOOLS.len()).chain(std::iter::once(0)).map(|i| {
             let (name, command) = TOOLS[i];
             let agent = Agent::for_command(command);
             let custom = self.prefs.programs[i].as_deref();
@@ -21,13 +20,12 @@ impl Phoenix {
                 None => format!("{command} · PATH").into(),
             };
             let pick_label: SharedString = format!("Escolher executável: {name}").into();
-            let mut line = div().flex().items_center().gap(px(9.)).px(px(12.)).py(px(9.))
-                .when(row > 0, |d| d.border_t_1().border_color(rgb(p.line)))
+            let line = div().flex().items_center().gap(px(9.)).min_h(px(52.)).py(px(9.))
                 .child(div().size(px(28.)).flex_none().flex().items_center().justify_center()
                     .child(agent_logo(name, 18., scale)))
                 .child(div().flex_1().min_w_0().flex().flex_col().gap(px(2.))
                     .child(div().flex().items_center().gap(px(7.)).flex_wrap()
-                        .child(div().text_size(px(14.)).font_weight(FontWeight::SEMIBOLD).child(name))
+                        .child(div().text_size(px(14.)).child(name))
                         .when(agent.is_some_and(|a| !a.supports_full_chat()), |d| d.child(
                             div().text_size(px(13.)).text_color(rgb(p.muted)).child("Acesso só no terminal"))))
                     .child(div().id(("cli-path", i)).truncate().text_size(px(13.)).text_color(rgb(p.muted))
@@ -61,20 +59,19 @@ impl Phoenix {
             let access = div().w(px(ACCESS_COLUMN)).flex_none().flex().items_center().justify_center();
             if agent.is_some() {
                 let on = self.prefs.full_access_agents.contains(command);
-                line = line.child(access.child(
+                line.child(access.child(
                     preference_switch(("agent-access", i), format!("Acesso completo: {name}"), on, p.warning)
                         .on_click(cx.listener(move |v, _, w, cx| v.change_agent_access(i, !on, false, w, cx))),
-                ));
+                ))
             } else {
-                line = line.child(access.text_color(rgb(p.faint)).child("—"));
+                line.child(access.text_color(rgb(p.faint)).child("—"))
             }
-            rows = rows.child(line);
-        }
-        card("Agentes e ferramentas", "Escolha o executável de cada ferramenta. O acesso completo vale para novas sessões do agente em todos os projetos.")
-            .child(div().flex().flex_col().gap(px(5.))
-                .child(div().flex().items_center().justify_between().px(px(12.)).text_size(px(13.)).text_color(rgb(p.muted))
+        });
+        section("Agentes e ferramentas", "Escolha o executável de cada ferramenta. O acesso completo vale para novas sessões do agente em todos os projetos.")
+            .child(div().flex().flex_col().pt(px(4.))
+                .child(div().flex().items_center().justify_between().text_size(px(13.)).text_color(rgb(p.muted))
                     .child("Ferramenta / executável")
                     .child(div().w(px(ACCESS_COLUMN)).flex_none().text_center().whitespace_nowrap().child("Acesso completo")))
-                .child(rows))
+                .child(rows(tools)))
     }
 }

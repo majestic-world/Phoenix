@@ -114,6 +114,7 @@ export async function verifyPhoenixWeb(computer, tab, executable) {
     const code = await until(async () => (await tab.text()).match(/[A-F0-9]{8}/)?.[0]);
     await until(async () => (await win.ax()).includes(code));
     await desktop('Autorizar dispositivo');
+    await desktop('Fechar preferências');
     await see('web-example');
     await tab.waitFor('.project button.branch');
     await tab.click('.project button.branch');

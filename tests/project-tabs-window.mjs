@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { openPowerShellTab, pressButton } from './window-controls.mjs';
+import { closePreferences, openPowerShellTab, pressButton } from './window-controls.mjs';
 import { gitEnvironment } from './git-environment.mjs';
 import { go, waitFor } from './browser-navigation.mjs';
 
@@ -383,6 +383,7 @@ export async function verifyAgentResume(computer, executable) {
     await click('Preferências');
     await (await get('Retomar sessões de agentes')).click();
     await until(async () => JSON.parse(await readFile(prefs, 'utf8')).resume_agents, 'Resume setting not saved');
+    await closePreferences(win);
     const ids = [];
     for (const [i, name] of names.entries()) {
       await click(`Abrir: ${name}`);
@@ -420,6 +421,7 @@ export async function verifyAgentResume(computer, executable) {
     // An existing terminal and a native chat must keep their own modes on restart.
     await click('Preferências');
     await (await get('Chat')).click();
+    await closePreferences(win);
     await click('Abrir: Alpha');
     await click('Nova aba');
     await (await get('Oh My Pi', 'menuitem')).click();
@@ -791,8 +793,9 @@ export async function verifyBrowserHost(win, profile) {
       await pressButton(win, title('alpha')); await waitFor(win, 'Native alpha:');
     }
     await win.click(...await centerOf(win, await native('alpha')));
-    await win.press('ctrl+,'); await until(async () => (await win.find({role:'group', title:'Preferências'})).length, 'Settings did not open from the page');
-    await pressButton(win, 'Preferências'); await waitFor(win, 'Native alpha:');
+    await win.press('ctrl+,'); await until(async () => (await win.find({role:'button', title:'Fechar preferências'})).length, 'Settings did not open from the page');
+    assert.ok(!(await win.ax()).includes('Native alpha:'), 'The preferences must hide the native page under them');
+    await closePreferences(win); await waitFor(win, 'Native alpha:');
     await win.click(...await centerOf(win, await native('alpha')));
     await win.press('f1'); await waitFor(win, 'Nova configuração');
     await win.press('ctrl+t'); await pressButton(win, 'Cancelar');

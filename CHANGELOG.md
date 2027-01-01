@@ -10,7 +10,8 @@
 - A tela de nova sessão pergunta o que criar no projeto aberto e mostra o terminal e os agentes em uma lista compacta.
 - Um chat novo começa com a caixa de mensagem no centro; ela desce para o rodapé depois da primeira mensagem.
 - Em janelas estreitas, o rodapé mantém a pasta e a branch visíveis: os valores de **Limites** saem primeiro e continuam no painel, a um clique.
-- As **Preferências** mostram as seções direto na página, sem cartões em volta, com textos maiores e a opção escolhida destacada pelo fundo.
+- As **Preferências** abrem em uma janela sobre o projeto, no estilo do Claude Desktop: seções à esquerda, e cada opção em uma linha com o controle à direita. O conteúdo atrás continua lá ao fechar com `Esc`, no **X** ou clicando fora.
+- **Procurar**, no topo das **Preferências**, encontra uma opção em qualquer seção, mesmo sem acentos.
 - Os diálogos, a pesquisa de projetos e os painéis **Limites de uso** e **Recursos** perderam contornos e faixas: os campos e botões se destacam só pelo fundo.
 - No painel **Git**, a mensagem de commit segue o visual da caixa do chat, as linhas têm cantos arredondados e texto maior, e as seções não têm mais divisórias.
 - A barra lateral vai do topo ao rodapé em uma cor só, e todo o resto da janela (título, conteúdo, **Arquivos**, **Git** e a faixa de ícones à direita) usa uma única outra cor, sem molduras entre os painéis. Linhas finas separam o conteúdo da barra lateral e dos painéis da direita e, no modo **Split**, **Arquivos** de **Git**.

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
+import { closePreferences } from './window-controls.mjs';
 
 async function until(check, label) {
   const end = Date.now() + 15000;
@@ -243,6 +244,7 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
     await click('Abrir Codex'); await get('Sessão 1: Codex');
     await click('Preferências'); await click('Chat');
     await until(async () => JSON.parse(await readFile(settings,'utf8')).agent_chat, 'saved chat mode');
+    await closePreferences(win);
     await click('Nova sessão'); await click('Abrir Oh My Pi'); await get('Chat 2: Oh My Pi');
     if (burstCancel) {
       await get('Modelo local: Venice · DeepSeek');
@@ -452,6 +454,7 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
     if (images) await imageRecovery(selectedModel,3);
     await click('Preferências'); await (await until(()=>find('Terminal','radiobutton'),'Terminal mode')).click();
     await until(async () => !JSON.parse(await readFile(settings,'utf8')).agent_chat, 'saved terminal mode');
+    await closePreferences(win);
     await click('Nova sessão'); await click('Abrir Codex'); await get(`Sessão ${images ? 4 : 3}: Codex`); await get('Chat 2: Oh My Pi');
     return {deltas:1000,burstToActionableMs:burstMs,permission:'declined',cancelled:true};
   } catch (error) {

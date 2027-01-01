@@ -11,6 +11,9 @@ export async function pressButton(window, title) {
   throw Error(`Button did not appear: ${title}`);
 }
 
+// The preferences cover the window until they are closed.
+export const closePreferences = win => pressButton(win,'Fechar preferências');
+
 // A narrow strip keeps the tabs it has no room for in a menu.
 export async function showTab(win, title) {
   if ((await win.find({role:'button',title})).some(tab => tab.title === title)) {
