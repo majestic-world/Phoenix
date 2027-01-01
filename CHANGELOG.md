@@ -4,6 +4,7 @@
 
 ### Aparência
 - Na barra lateral, **Preferências** mostra a versão do Phoenix no lugar do atalho. `Ctrl+,` continua abrindo as preferências.
+- A versão aparece sem o zero final: `0.27` em vez de `0.27.0`. Versões de correção, como `0.27.1`, aparecem completas. Vale também para as **Preferências** e o aviso de atualização.
 
 ### Phoenix Web
 - O acesso pelo navegador e pelo celular acompanha o novo visual do app: barra lateral em uma cor só do topo ao rodapé, paleta do tema **Grafite**, campos e botões sem contorno, e ícones na lateral direita para abrir **Arquivos** e **Git**.

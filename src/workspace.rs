@@ -4,6 +4,7 @@ use crate::{
     modal::confirm,
     search::{self, PlaceKind},
     theme::*,
+    updater::short_version,
     worktrees::ProjectListing,
 };
 use anyhow::{Context as _, Result};
@@ -774,7 +775,7 @@ fn rail_command(
     id: &'static str,
     label: &'static str,
     glyph: &'static str,
-    trailing: Option<&'static str>,
+    trailing: Option<SharedString>,
     active: bool,
 ) -> Stateful<Div> {
     let p = palette();
@@ -1848,13 +1849,13 @@ impl Phoenix {
                     .on_click(cx.listener(|v, _, w, cx| v.toggle_launcher(w, cx))),
             )
             .child(
-                rail_command("project-search", "Pesquisar", "icons/search.svg", Some("F3"), false)
+                rail_command("project-search", "Pesquisar", "icons/search.svg", Some("F3".into()), false)
                     .aria_description("Atalho: F3")
                     .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))),
             );
-        let version = concat!("v", env!("CARGO_PKG_VERSION"));
-        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some(version), self.settings.is_some())
-            .aria_description(concat!("Atalho: Ctrl+, · Versão ", env!("CARGO_PKG_VERSION")))
+        let version = short_version(env!("CARGO_PKG_VERSION"));
+        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some(format!("v{version}").into()), self.settings.is_some())
+            .aria_description(format!("Atalho: Ctrl+, · Versão {version}"))
             .on_click(cx.listener(|v, _, w, cx| v.toggle_settings(w, cx)));
         div()
             .size_full()

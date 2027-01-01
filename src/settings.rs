@@ -12,6 +12,7 @@ use crate::{
     shell::{self, Family},
     theme::*,
     update_notice::Checked,
+    updater::short_version,
     workspace::{self, action, primary_action, wash},
     quota::Provider,
 };
@@ -294,7 +295,7 @@ impl Phoenix {
             _ if notice.checking() => ("Verificando no GitHub…".into(), p.muted),
             None => ("Ainda não verificado nesta sessão.".into(), p.muted),
             Some(Checked::Current) => ("Você está na versão mais recente.".into(), p.git_added),
-            Some(Checked::Available(release)) => (format!("A versão {} está disponível.", release.version), p.accent),
+            Some(Checked::Available(release)) => (format!("A versão {} está disponível.", short_version(&release.version)), p.accent),
             Some(Checked::Failed(reason)) => (reason.clone(), p.git_deleted),
         };
         let wait = notice.wait().as_secs_f32().ceil() as u64;
@@ -325,7 +326,7 @@ impl Phoenix {
                             .child(
                                 div()
                                     .text_size(px(14.))
-                                    .child(concat!("Versão instalada: ", env!("CARGO_PKG_VERSION"))),
+                                    .child(format!("Versão instalada: {}", short_version(env!("CARGO_PKG_VERSION")))),
                             )
                             .child(div().id("update-status").role(Role::Status).aria_label(status.clone())
                                 .text_size(px(13.)).text_color(rgb(tone)).child(status)),

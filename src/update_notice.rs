@@ -225,7 +225,7 @@ fn card(version: &str, total: u64, phase: &Phase,
                 button("update-dismiss", "Dispensar atualização").size(px(26.)).flex_none()
                     .hover(|s| s.bg(rgb(palette().raised)))
                     .child(svg().path("icons/x.svg").size(px(14.)).text_color(rgb(p.muted))).on_click(dismiss))))
-        .child(div().text_size(px(14.)).line_height(px(20.)).child(format!("Phoenix IDE {version}")));
+        .child(div().text_size(px(14.)).line_height(px(20.)).child(format!("Phoenix IDE {}", updater::short_version(version))));
     if let Phase::Downloading(received) = phase {
         let percent = u128::from((*received).min(total)) * 100 / u128::from(total.max(1));
         let megabytes = |bytes: u64| bytes as f64 / 1_000_000.;

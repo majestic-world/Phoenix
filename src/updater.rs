@@ -15,6 +15,12 @@ const LATEST: &str = "https://api.github.com/repos/majestic-world/Phoenix/releas
 const DOWNLOADS: &str = "https://github.com/majestic-world/Phoenix/releases/download";
 const ASSET: &str = "Phoenix.Installer.exe";
 
+/// A `major.minor.patch` version as users read it: without a patch of zero, as releases
+/// are named, so `0.27.0` is `0.27` and `1.0.0` is `1.0`.
+pub(crate) fn short_version(version: &str) -> &str {
+    version.strip_suffix(".0").unwrap_or(version)
+}
+
 #[derive(Clone)]
 pub(crate) struct Update {
     pub version: String,
@@ -162,6 +168,16 @@ mod tests {
                 name: ASSET.to_owned(), state: "uploaded".to_owned(), size: 3,
                 digest: Some(ABC_DIGEST.to_owned()), browser_download_url: format!("{DOWNLOADS}/{tag}/{ASSET}"),
             }],
+        }
+    }
+
+    #[test]
+    fn only_a_patch_of_zero_is_left_out_of_the_shown_version() {
+        for (version, shown) in [
+            ("0.27.0", "0.27"), ("0.27.1", "0.27.1"), ("0.27.10", "0.27.10"), ("0.30.0", "0.30"),
+            ("1.0.0", "1.0"), ("1.0.1", "1.0.1"), ("1.2.0", "1.2"), ("10.0.0", "10.0"),
+        ] {
+            assert_eq!(short_version(version), shown);
         }
     }
 
