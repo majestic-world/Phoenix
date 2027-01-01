@@ -8,6 +8,7 @@ mod chat_image;
 mod chat_view;
 mod dialog;
 mod document;
+mod crash;
 mod chrome;
 mod explorer;
 mod file_icons;
@@ -500,6 +501,11 @@ impl AssetSource for PhoenixAssets {
 }
 
 fn main() {
+    if let Some(report) = crash::requested() {
+        crash::show(report);
+        return;
+    }
+    crash::install();
     session::initialize_environment();
     gpui_platform::application()
         .with_assets(PhoenixAssets)

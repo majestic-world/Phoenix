@@ -713,12 +713,12 @@ impl Phoenix {
                             let folder = path.parent().expect("preferences path has a profile directory");
                             if let Err(error) = fs::create_dir_all(folder) {
                                 v.notice = format!("Não foi possível criar a pasta das preferências: {error}");
-                            } else if let Err(error) = crate::files::reveal(folder, false) {
-                                v.notice = format!("Não foi possível abrir o Explorador: {error}");
-                            } else {
+                                cx.notify();
                                 return;
                             }
-                            cx.notify();
+                            crate::explorer::show_in_explorer(folder.to_owned(), false, cx, |v: &mut Self, error, _| {
+                                v.notice = format!("Não foi possível abrir o Explorador: {error}");
+                            });
                         }))),
                     Err(error) => div().text_size(px(13.)).text_color(rgb(p.muted))
                         .child(format!("Preferências indisponíveis: {error:#}")),

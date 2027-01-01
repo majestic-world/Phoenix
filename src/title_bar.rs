@@ -12,7 +12,7 @@ use windows::Win32::{
 };
 
 /// Caption height; tests/window-timing.ps1 offsets its client coordinates by it.
-const HEIGHT: f32 = 40.;
+pub(crate) const HEIGHT: f32 = 40.;
 const CLOSE_HOVER: u32 = 0xc42b1c;
 
 /// Assistive technology presses a caption button through the system command a mouse click produces.
@@ -34,7 +34,7 @@ fn system_command(window: &Window, command: u32) {
     }
 }
 
-fn control(
+pub(crate) fn control(
     id: &'static str,
     label: &'static str,
     area: WindowControlArea,

@@ -43,14 +43,14 @@ impl IFileOperationProgressSink_Impl for RecycleOnly_Impl {
 struct Apartment;
 impl Drop for Apartment { fn drop(&mut self) { unsafe { CoUninitialize() } } }
 
-/// The invoking executor may already be MTA. Shell file operations require an STA.
+/// The invoking executor may already be MTA. Shell operations require an STA.
 pub(super) fn in_apartment(work: impl FnOnce() -> io::Result<()> + Send) -> io::Result<()> {
     std::thread::scope(|scope| {
-        std::thread::Builder::new().name("phoenix-recycle".into()).spawn_scoped(scope, || {
+        std::thread::Builder::new().name("phoenix-shell".into()).spawn_scoped(scope, || {
             unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?; }
             let _apartment = Apartment;
             work()
-        })?.join().map_err(|_| io::Error::other("Falha ao acessar a Lixeira."))?
+        })?.join().map_err(|_| io::Error::other("Falha ao acessar o Windows Shell."))?
     })
 }
 

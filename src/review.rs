@@ -1293,10 +1293,10 @@ impl Review {
                     "icons/folder-search.svg",
                     Box::new(move |v, _, cx| {
                         let Some(repo) = &v.repo else { return };
-                        if let Err(e) = crate::files::reveal(&repo.root.join(&reveal.path), true) {
+                        let path = repo.root.join(&reveal.path);
+                        crate::explorer::show_in_explorer(path, true, cx, |v: &mut Self, e, _| {
                             v.info = format!("Não foi possível abrir o Explorador: {e}");
-                            cx.notify();
-                        }
+                        });
                     }),
                 ))
         }

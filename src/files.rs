@@ -25,7 +25,7 @@ use std::os::windows::{
 #[cfg(windows)]
 use windows::{
     Win32::UI::{
-        Shell::{ILCreateFromPathW, ILFree, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SHELLEXECUTEINFOW,
+        Shell::{ILCreateFromPathW, ILFree, SEE_MASK_CLASSNAME, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW,
             SHOpenFolderAndSelectItems, ShellExecuteExW},
         WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow, SW_SHOWNORMAL},
     },
@@ -265,13 +265,19 @@ pub fn recycle_all(root: &Path, paths: &[PathBuf]) -> io::Result<()> {
 
 /// Select `path` in a File Explorer window, or open it when `select` is false. The shell
 /// calls reuse the running Explorer, and a window already showing the folder, instead of
-/// starting `explorer.exe`. Call it from the UI thread: GPUI initializes COM there, which
-/// `SHOpenFolderAndSelectItems` needs.
+/// starting `explorer.exe`. Blocking; call it on a worker, as `explorer::show_in_explorer`
+/// does. The shell pumps window messages while it works, and on the UI thread those would
+/// reenter GPUI in the middle of an update, which aborts the process.
 #[cfg(windows)]
 pub fn reveal(path: &Path, select: bool) -> io::Result<()> {
     // Explorer rows and terminal links may be stale. For navigation, hold the actual
     // folder until the Shell call returns; never dispatch to a file association.
     let _folder = (!select).then(|| guard_folders(path, path)).transpose()?;
+    recycle_bin::in_apartment(|| reveal_in_shell(path, select))
+}
+
+#[cfg(windows)]
+fn reveal_in_shell(path: &Path, select: bool) -> io::Result<()> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let shell_path = PCWSTR(wide.as_ptr());
     // Explorer's window belongs to the shell's process. Phoenix holds the foreground after
@@ -294,8 +300,9 @@ pub fn reveal(path: &Path, select: bool) -> io::Result<()> {
     } else {
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            // Report failures to the caller instead of a shell dialog.
-            fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_CLASSNAME,
+            // Report failures to the caller instead of a shell dialog, and finish before
+            // returning: this thread ends right after.
+            fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_CLASSNAME | SEE_MASK_NOASYNC,
             lpClass: w!("Folder"),
             lpVerb: w!("explore"),
             lpFile: shell_path,

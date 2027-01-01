@@ -1535,11 +1535,10 @@ impl Phoenix {
                     "Mostrar no Explorador",
                     "icons/folder-open.svg",
                     Entry::Normal,
-                    Box::new(|v, root, _, cx| {
-                        if let Err(e) = crate::files::reveal(root, false) {
+                    Box::new(|_, root, _, cx| {
+                        crate::explorer::show_in_explorer(root.to_path_buf(), false, cx, |v: &mut Phoenix, e, _| {
                             v.notice = format!("Não foi possível abrir o Explorador: {e}");
-                            cx.notify();
-                        }
+                        });
                     }),
                 ))
                 .item(item(

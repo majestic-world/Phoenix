@@ -4,6 +4,10 @@
 
 ### Arquivos
 - Arquivos Go (`.go`) abertos pela árvore agora têm destaque de sintaxe.
+- Mostrar um arquivo ou uma pasta no Explorador do Windows não fecha mais o Phoenix de forma inesperada.
+
+### Erro crítico
+- Se um erro interno fechar o Phoenix, uma tela mostra a mensagem, o local no código e a pilha de chamadas. Nela você copia o relatório, abre a pasta onde ele ficou salvo ou reabre o Phoenix.
 
 ### Skills
 - A skill **phoenix-readme** gera READMEs mais compactos: junta passos simples, traz as limitações para a seção de uso e deixa fora detalhes internos e casos raros, sem perder avisos e requisitos essenciais.

@@ -31,6 +31,25 @@ use std::{
 };
 
 
+/// Show `path` in File Explorer without blocking the window. `failed` gets the error.
+pub(crate) fn show_in_explorer<T: 'static>(
+    path: PathBuf,
+    select: bool,
+    cx: &mut Context<T>,
+    failed: impl FnOnce(&mut T, io::Error, &mut Context<T>) + 'static,
+) {
+    let task = cx.background_spawn(async move { files::reveal(&path, select) });
+    cx.spawn(async move |this, cx| {
+        if let Err(error) = task.await {
+            let _ = this.update(cx, |view, cx| {
+                failed(view, error, cx);
+                cx.notify();
+            });
+        }
+    })
+    .detach();
+}
+
 struct Entry {
     path: PathBuf,
     name: SharedString,
@@ -612,10 +631,9 @@ impl Explorer {
     }
 
     fn reveal(&mut self, path: &Path, select: bool, cx: &mut Context<Self>) {
-        if let Err(error) = files::reveal(path, select) {
-            self.error = Some(format!("Não foi possível abrir o Explorador: {error}").into());
-            cx.notify();
-        }
+        show_in_explorer(path.to_owned(), select, cx, |view: &mut Self, error, _| {
+            view.error = Some(format!("Não foi possível abrir o Explorador: {error}").into());
+        });
     }
 
     fn relative(&self, path: &Path) -> String {

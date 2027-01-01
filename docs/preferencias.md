@@ -25,6 +25,12 @@
 
   As preferências ficam em `%LOCALAPPDATA%\Phoenix IDE\projects.json`. Uma build executada de dentro do checkout que a compilou (`make run`, `make dev`) usa um perfil próprio em `%LOCALAPPDATA%\Phoenix IDE\builds\<checkout>-<pasta da build>-<hash>\projects.json`, então seus projetos não se misturam com os do Phoenix instalado nem com os de outras builds; **Abrir pasta**, no topo das Preferências, abre no Explorador a pasta do perfil em uso. Várias instâncias podem usar o mesmo perfil ao mesmo tempo: cada uma salva só o que mudou, sem desfazer as mudanças das outras, e uma permissão de acesso total revogada em uma instância não é restaurada por outra. Reabrir o Phoenix não relança processos.
 
+## Erro crítico
+
+Se um erro interno fechar o Phoenix, a tela **Erro crítico** mostra a mensagem, o local no código e a pilha de chamadas. O relatório fica na pasta `crashes` do perfil, ao lado de `projects.json`. Revise-o antes de compartilhar: ele pode conter caminhos do seu computador.
+
+Os nomes das funções só aparecem na pilha quando o `phoenix.pdb` da mesma build está disponível. Sem ele, subtraia o **Endereço base** do endereço de cada chamada para localizar o código com o PDB correspondente. Falhas fora do Rust, como um acesso inválido à memória em um driver, não abrem essa tela; procure-as no Visualizador de Eventos do Windows.
+
 ## Phoenix Web
 
 Em **Preferências → Acesso remoto**, selecione **Ativar Phoenix Web**. O recurso vem desligado. O endereço local usa 127.0.0.1 e a primeira porta disponível a partir de 3000. É possível usá-lo sem Tailscale. Para ativar também nas próximas aberturas, marque **Iniciar automaticamente com o Phoenix**. Desativar o servidor não desmarca essa opção.

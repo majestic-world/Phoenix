@@ -925,10 +925,10 @@ impl Phoenix {
             }
             None => return,
         };
-        if let Err(error) = crate::files::reveal(&link.path, !link.directory) {
-            self.notice = format!("Não foi possível abrir {}: {error}", link.path.display());
-            cx.notify();
-        }
+        let shown = link.path.display().to_string();
+        crate::explorer::show_in_explorer(link.path.clone(), !link.directory, cx, move |view: &mut Self, error, _| {
+            view.notice = format!("Não foi possível abrir {shown}: {error}");
+        });
     }
 
     fn select_at(&mut self, id: u64, p: Point<Pixels>, start: bool, cx: &mut Context<Self>) {
