@@ -16,6 +16,7 @@
 - A barra lateral vai do topo ao rodapé em uma cor só, e todo o resto da janela (título, conteúdo, **Arquivos**, **Git** e a faixa de ícones à direita) usa uma única outra cor, sem molduras entre os painéis. Linhas finas separam o conteúdo da barra lateral e dos painéis da direita e, no modo **Split**, **Arquivos** de **Git**.
 - O tema **Grafite** tem nova paleta, com cinzas escuros e próximos entre si, no estilo do Claude Desktop.
 - Em **Limites**, no rodapé e no painel, o uso abaixo de 80% e o saldo disponível aparecem em verde. Um saldo zerado em dinheiro aparece em vermelho.
+- No painel **Git**, a caixa de commit e os botões dela têm cantos menos arredondados, e **Enviar** mostra o cursor de mão.
 - Na barra de título, o ícone da fênix ficou 20% menor, e os botões de minimizar, maximizar e fechar mostram o cursor de mão.
 - A versão instalada saiu da barra de título e continua em **Preferências → Geral**.
 

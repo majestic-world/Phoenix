@@ -1435,7 +1435,7 @@ impl Review {
             div()
                 .flex()
                 .flex_col()
-                .rounded(px(14.))
+                .rounded(px(6.))
                 .border_1()
                 .border_color(p.edge())
                 .bg(rgb(p.raised))
@@ -1472,7 +1472,7 @@ impl Review {
                 .px(px(12.))
                 .flex()
                 .items_center()
-                .rounded(px(7.))
+                .rounded(px(6.))
                 .bg(rgb(palette().selected))
                 .text_size(px(13.))
                 .text_color(rgb(palette().faint))
@@ -1501,7 +1501,7 @@ impl Review {
                     .h(px(28.))
                     .px(px(12.))
                     .py_0()
-                    .rounded(px(8.)),
+                    .rounded(px(6.)),
             )
             .when(repo.has_commits(), |d| {
                 let this = cx.weak_entity();
@@ -1515,6 +1515,7 @@ impl Review {
                         .cursor_pointer()
                         .h(px(28.))
                         .w(px(24.))
+                        .rounded(px(6.))
                         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                             let this = this.clone();
                             menu.item(
@@ -1533,8 +1534,10 @@ impl Review {
                         .h(px(28.))
                         .px(px(10.))
                         .ml(px(4.))
+                        .rounded(px(6.))
                         .label(label)
                         .disabled(self.push_pending)
+                        .when(!self.push_pending, |b| b.cursor_pointer())
                         .on_click(cx.listener(|v, _, _, cx| v.push(cx))),
                 )
             });
@@ -1570,7 +1573,7 @@ impl Review {
             .aria_description(description.clone())
             .px(px(12.))
             .h_full()
-            .rounded_l(px(8.))
+            .rounded_l(px(6.))
             .flex()
             .items_center()
             .justify_center()
@@ -1642,7 +1645,7 @@ impl Review {
             .flex_none()
             .h(px(28.))
             .flex()
-            .rounded(px(8.))
+            .rounded(px(6.))
             .bg(rgb(palette().selected))
             .child(main)
             .child(
@@ -1654,7 +1657,7 @@ impl Review {
                     .cursor_pointer()
                     .h_full()
                     .w(px(28.))
-                    .rounded(px(8.))
+                    .rounded(px(6.))
                     .dropdown_menu_with_anchor(Anchor::TopRight, menu),
             );
         self.composer(false, split)
