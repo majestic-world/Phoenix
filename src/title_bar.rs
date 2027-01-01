@@ -53,6 +53,7 @@ pub(crate) fn control(
         .flex()
         .items_center()
         .justify_center()
+        .cursor_pointer()
         .window_control_area(area)
         .hover(move |d| d.bg(rgb(if close { CLOSE_HOVER } else { palette().raised })))
         .on_a11y_action(AccessibleAction::Click, move |_, window, _| {
@@ -91,7 +92,7 @@ impl Phoenix {
             .gap(px(10.))
             .pl(px(20.))
             .window_control_area(WindowControlArea::Drag)
-            .child(crate::art::mark(px(24.), (!active).then_some(palette().faint)))
+            .child(crate::art::mark(px(19.2), (!active).then_some(palette().faint)))
             .child(
                 div()
                     .flex_none()
