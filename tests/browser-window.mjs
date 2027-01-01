@@ -25,7 +25,8 @@ export async function verifyBrowserPanel(computer, executable, { missingRuntime 
     await writeFile(shim, `@echo off\r\nnode.exe "${resolve('tests/fixtures/chat-acp.mjs')}" %*\r\n`);
     const beta = join(profile, 'Beta');
     await mkdir(beta);
-    await writeFile(join(config, 'projects.json'), JSON.stringify({folders:[project,beta], current:project, agent_chat:true, programs:[null,null,null,shim]}));
+    await writeFile(join(config, 'projects.json'), JSON.stringify({folders:[project,beta], current:project, agent_chat:true, programs:[null,null,null,shim],
+      claude_limits:false, codex_limits:false, deepseek_limits:false}));
     const env = {...gitEnvironment(profile), PHOENIX_CHAT_TRACE:join(profile,'rpc.jsonl')};
     if (missingRuntime) env.WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = join(profile, 'missing-runtime');
     const isolatedExe = installed ? executable : join(profile, 'phoenix.exe');

@@ -87,6 +87,14 @@ async function fixtureControls(computer, pid) {
   return { win, get, revealFiles, center: node => centerOf(win, node) };
 }
 
+// The button exists only under the real pointer: background input has no hover.
+async function pressHovered(win, node) {
+  const [x, y] = await centerOf(win, node);
+  await win.move(x, y, { takeover: true });
+  await delay(200);
+  await win.click(x, y, { takeover: true });
+}
+
 async function stopFixture(app) {
   if (app && app.exitCode === null && app.signalCode === null) {
     const exited = new Promise(resolve => app.once('exit', resolve));
@@ -482,8 +490,8 @@ export async function verifyProjectSafety(computer, executable) {
     ]);
     assert.equal(git(linked, 'status', '--porcelain'), '');
     await pressButton(win, 'Abrir: repo (main)');
-    await win.move(...await center(await get(linkedRow, 'button')));
-    await pressButton(win, 'Remover worktree: linked');
+    await get(linkedRow, 'button');
+    await pressHovered(win, await get('Remover worktree: linked', 'button'));
     await pressButton(win, 'Remover');
     await until(async () => (await win.ax()).includes('Há uma recuperação pendente'), 'A clean Git status must not authorize destroying a recovery');
     assert.equal(await readFile(`${stem}.draft`, 'utf8'), 'new fixture value');
@@ -498,9 +506,9 @@ export async function verifyProjectSafety(computer, executable) {
     assert.equal(git(linked, 'status', '--porcelain'), '', 'Draft must not be detectable by Git');
 
     await pressButton(win, 'Abrir: repo (main)');
-    // The removal button appears on hover. Hover the row without selecting the worktree.
-    await win.move(...await center(await get(linkedRow, 'button')));
-    await pressButton(win, 'Remover worktree: linked');
+    // The removal button appears on hover, without selecting the worktree.
+    await get(linkedRow, 'button');
+    await pressHovered(win, await get('Remover worktree: linked', 'button'));
     await get(warning);
     assert.equal(await readFile(draft, 'utf8'), original);
 
@@ -549,8 +557,8 @@ export async function verifyProjectSafety(computer, executable) {
     await get('Encerrar sessão', 'button');
     await pressButton(win, 'Cancelar');
     await pressButton(win, 'Abrir: repo (main)');
-    await win.move(...await center(await get(linkedRow, 'button')));
-    await pressButton(win, 'Remover worktree: linked');
+    await get(linkedRow, 'button');
+    await pressHovered(win, await get('Remover worktree: linked', 'button'));
     await get('Encerre as sessões desta worktree antes de removê-la.');
     await win.click(...await center(await get('Projeto: component', 'button')), { button: 'right' });
     await (await get('Remover da lista')).click();

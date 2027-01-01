@@ -12,7 +12,10 @@ export async function verifyIndex(computer, executable) {
   const profile = await mkdtemp(join(tmpdir(), 'Phoenix review '));
   const env = gitEnvironment(profile);
   const root = join(profile, 'repo');
-  await mkdir(root);
+  const settings = join(profile, 'Phoenix IDE');
+  await Promise.all([mkdir(root), mkdir(settings)]);
+  // Git stays closed until the open folder is one of the projects.
+  await writeFile(join(settings, 'projects.json'), JSON.stringify({ folders: [root], current: root }));
   const git = (...args) => execFileSync('git', args, { cwd: root, env, windowsHide: true, encoding: 'utf8' }).trimEnd();
   git('init','-b','main');git('config','user.name','Phoenix test');git('config','user.email','test@example.invalid');git('config','commit.gpgsign','false');
   const original = join(root, 'old.js'), renamed = join(root, 'renamed.js');

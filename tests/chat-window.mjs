@@ -450,7 +450,8 @@ export async function verifyChat(computer, executable, inspect, {images=false, c
       await click('Interromper');
     }
     if (images) await imageRecovery(selectedModel,3);
-    await click('Preferências'); await click('Terminal');
+    await click('Preferências'); await (await until(()=>find('Terminal','radiobutton'),'Terminal mode')).click();
+    await until(async () => !JSON.parse(await readFile(settings,'utf8')).agent_chat, 'saved terminal mode');
     await click('Nova sessão'); await click('Abrir Codex'); await get(`Sessão ${images ? 4 : 3}: Codex`); await get('Chat 2: Oh My Pi');
     return {deltas:1000,burstToActionableMs:burstMs,permission:'declined',cancelled:true};
   } catch (error) {

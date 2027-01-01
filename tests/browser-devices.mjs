@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { go, waitFor } from './browser-navigation.mjs';
-import { pressButton } from './window-controls.mjs';
+import { pressButton, showTab } from './window-controls.mjs';
 
 const models = [
   {name:'iPhone 17 Pro Max', width:440, height:956, dpr:3, mobile:true, ua:/iPhone.*Mobile\/.+Safari\//, platform:'iPhone'},
@@ -162,8 +162,8 @@ export async function verifyViewportResize(win, resize) {
     await report(r => r.id !== live.id && r.width === small.width && r.height === small.height,'Restaurar deve recuperar a geometria nativa');
 
     await go(win,base+'/second'); await report(r => r.path === '/second','Segundo documento');
-    await pressButton(win,'Chat 1: Oh My Pi');
-    await pressButton(win,'Navegador: Device fixture /second'); await waitFor(win,'Área de teste');
+    await showTab(win,'Chat 1: Oh My Pi');
+    await showTab(win,'Navegador: Device fixture /second'); await waitFor(win,'Área de teste');
     await pressButton(win,'Abrir: Beta');
     await pressButton(win,'Abrir: project'); await waitFor(win,'Área de teste');
     await pressButton(win,'Voltar'); await report(r => r.path === '/small','Voltar após restaurar projeto e aba');

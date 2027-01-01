@@ -59,17 +59,20 @@ export async function verifyAgentAccess(computer, executable) {
     if (!await find('Abrir Oh My Pi','button')) await click('Nova sessão','button');
     await click('Abrir Oh My Pi','button');
   };
-  const settingsPage = () => click('Preferências','button');
+  const settingsPage = async tab => { await click('Preferências','button'); await click(tab,'tab'); };
+  const openIn = async mode => { await settingsPage('Geral'); await click(mode,'radiobutton'); };
   const toggle = () => click('Acesso completo: Oh My Pi');
   const full = ['--approval-mode','yolo'];
   try {
     await Promise.all([mkdir(join(profile,'Phoenix IDE'),{recursive:true}), mkdir(trace), mkdir(project)]);
     const csc = join(system,'Microsoft.NET','Framework64','v4.0.30319','csc.exe');
     execFileSync(csc, ['/nologo','/target:exe',`/out:${fixture}`,'/reference:System.Web.Extensions.dll',fileURLToPath(new URL('./fixtures/agent-access.cs',import.meta.url))], {cwd:root,windowsHide:true});
-    await writeFile(settings,JSON.stringify({folders:[project],current:project,programs:Array(5).fill(fixture)}));
+    await writeFile(settings,JSON.stringify({folders:[project],current:project,programs:Array(5).fill(fixture),
+      // The usage queries would launch the fixture on their own.
+      claude_limits:false,codex_limits:false,deepseek_limits:false}));
     await start();
     await observeChild(openOmp, []);
-    await settingsPage();
+    await settingsPage('Agentes');
     for (const name of ['Claude Code','Codex','Oh My Pi','OpenCode']) await get(`Acesso completo: ${name}`);
     const children = await logged();
     await toggle();
@@ -77,23 +80,23 @@ export async function verifyAgentAccess(computer, executable) {
     assert.deepEqual(await logged(), children, 'changing the preference must not start a session');
     await toggle();
     await until(async () => (await prefs()).full_access_agents?.length === 0, 'settings switch reset');
-    await click('Chat'); await observeChild(openOmp,['acp']); await get('Acesso: padrão do agente');
+    await click('Geral','tab'); await click('Chat','radiobutton'); await observeChild(openOmp,['acp']); await get('Acesso: padrão do agente');
     await click('Acesso: padrão do agente');
     await observeChild(()=>click('Acesso completo'),['acp',...full]);
     await get('Acesso: completo');
     assert.deepEqual((await prefs()).full_access_agents,['omp']);
-    await settingsPage(); await click('Terminal');
+    await openIn('Terminal');
     await stop();
     await start();
     assert.deepEqual((await prefs()).full_access_agents,['omp']);
     await observeChild(openOmp,full);
-    await settingsPage(); await click('Chat'); await observeChild(openOmp,['acp',...full]);
+    await openIn('Chat'); await observeChild(openOmp,['acp',...full]);
     await get('Chat 2: Oh My Pi'); await click('Acesso: completo');
     await observeChild(()=>click('Padrão do agente'),['acp']);
     await get('Chat 3: Oh My Pi'); await get('Acesso: padrão do agente');
     assert.deepEqual((await prefs()).full_access_agents,[]);
     await click('Chat 2: Oh My Pi'); await get('Acesso: completo');
-    await settingsPage(); await click('Terminal'); await observeChild(openOmp,[]);
+    await openIn('Terminal'); await observeChild(openOmp,[]);
     assert.deepEqual(await readdir(project),[]);
     return {settingsSwitch:true,terminal:true,chat:true,quickSwitch:true};
   } catch (error) {
