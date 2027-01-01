@@ -24,6 +24,7 @@
 - Os painéis **Arquivos** e **Git** continuam disponíveis para leitores de tela enquanto o terminal ou o chat escrevem na tela.
 
 ### Projetos
+- Na barra lateral, os projetos de um workspace ficam alinhados com o nome dele. Só as worktrees aparecem recuadas, e uma linha separa um workspace do outro e dos projetos sem workspace.
 - Projetos sem worktrees adicionais ocupam uma única linha na barra lateral, com a branch à direita, e um clique já abre o projeto. A lista para expandir e recolher só aparece quando o projeto tem mais de uma worktree, inclusive logo após você criar uma.
 
 ## 0.24

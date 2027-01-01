@@ -1223,6 +1223,9 @@ impl Phoenix {
         for (dir, ..) in self.attention_items(cx) {
             sessions.entry(dir).or_default().attention += 1;
         }
+        // Projects line up with their workspace's name, so a rule marks where each one ends.
+        let rule = || div().flex_none().h(px(1.)).mx(px(8.)).my(px(8.)).bg(palette().sidebar_rule());
+        let mut after_workspace = false;
         let mut shown = 0;
         for (k, name) in self.prefs.workspaces.iter().enumerate() {
             let starred = self.prefs.folders.iter()
@@ -1232,12 +1235,17 @@ impl Phoenix {
                 continue;
             }
             shown += 1;
-            projects = projects.child(self.workspace_group(k, name, &sessions, cx));
+            projects = projects
+                .when(after_workspace, |d| d.child(rule()))
+                .child(self.workspace_group(k, name, &sessions, cx));
+            after_workspace = true;
         }
         for (i, root) in self.prefs.folders.iter().enumerate() {
             if self.prefs.workspace_of(root).is_none() && self.listed_in_rail(root) {
                 shown += 1;
-                projects = projects.child(self.project_group(i, root, &sessions, cx));
+                projects = projects
+                    .when(std::mem::take(&mut after_workspace), |d| d.child(rule()))
+                    .child(self.project_group(i, root, &sessions, cx));
             }
         }
         if only && shown == 0 && !self.prefs.folders.is_empty() {
@@ -1268,7 +1276,7 @@ impl Phoenix {
         let other_open = self.parked.keys().chain(pending).filter(extra);
         for (j, path) in current_only.into_iter().chain(other_open).enumerate() {
             let target = path.clone();
-            projects = projects.child(
+            projects = projects.when(std::mem::take(&mut after_workspace), |d| d.child(rule())).child(
                 self.place_row(
                     format!("folder-{j}"),
                     path,

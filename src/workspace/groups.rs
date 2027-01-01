@@ -385,12 +385,14 @@ impl Phoenix {
                 }
                 cx.notify();
             }))
+            // As wide as a project's tile, so both names start at the same place.
             .child(
-                svg()
-                    .path("icons/layers.svg")
-                    .size(px(14.))
-                    .flex_none()
-                    .text_color(rgb(if active { palette().accent } else { palette().muted })),
+                div().flex_none().size(px(18.)).flex().items_center().justify_center().child(
+                    svg()
+                        .path("icons/layers.svg")
+                        .size(px(14.))
+                        .text_color(rgb(if active { palette().accent } else { palette().muted })),
+                ),
             )
             .child(
                 div()
@@ -462,9 +464,7 @@ impl Phoenix {
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(2.))
-            .pl(px(14.))
-            .pb(px(8.));
+            .gap(px(2.));
         if members.is_empty() {
             body = body.child(
                 div()

@@ -223,6 +223,11 @@ impl Palette {
         rgb(if self.outlined { self.line } else { blend(self.panel, self.line, 50) })
     }
 
+    /// A faint rule between groups inside the sidebar.
+    pub fn sidebar_rule(&self) -> gpui::Rgba {
+        rgb(if self.outlined { self.line } else { blend(self.frame, self.line, 35) })
+    }
+
     pub fn button_text(&self) -> u32 {
         self.button_text_override.unwrap_or(self.primary_foreground)
     }
