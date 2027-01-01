@@ -870,37 +870,7 @@ impl RunForm {
 
 impl Render for RunForm {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let p = palette();
         let config = self.config(cx);
-        let suggestions = self.detected.tasks(config.tool);
-        let chips = div().flex().flex_wrap().gap(px(6.)).children(suggestions.into_iter().enumerate().map(|(ix, task)| {
-            let chosen = task == config.task;
-            div()
-                .id(("run-task", ix))
-                .role(Role::Button)
-                .aria_label(format!("Usar a tarefa {task}"))
-                .aria_selected(chosen)
-                .h(px(28.))
-                .flex()
-                .items_center()
-                .gap(px(5.))
-                .px(px(11.))
-                .rounded(px(7.))
-                .bg(rgb(if chosen { p.selected } else { p.raised }))
-                .text_size(px(13.))
-                .text_color(rgb(if chosen { p.text } else { p.muted }))
-                .cursor_pointer()
-                .hover(|s| s.bg(rgb(palette().selected)).text_color(rgb(palette().text)))
-                // A tick, so the choice does not rest on the fill alone.
-                .when(chosen, |d| {
-                    d.child(svg().path("icons/check.svg").size(px(13.)).flex_none().text_color(rgb(p.git_added)))
-                })
-                .child(task.clone())
-                .on_click(cx.listener(move |form, _, w, cx| {
-                    form.task.update(cx, |s, cx| s.set_value(task.clone(), w, cx));
-                    cx.notify();
-                }))
-        }));
         let line = config.command_line(|f| self.detected.has(f));
         let title = if self.editing.is_some() { "Editar configuração" } else { "Nova configuração" };
         div()
@@ -919,15 +889,7 @@ impl Render for RunForm {
                         "Ferramenta",
                         dialog::well(Select::new(&self.tool)).menu_max_h(px(260.)).accessibility_label("Ferramenta"),
                     ))
-                    .child(dialog::field(
-                        "Tarefa",
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(8.))
-                            .child(dialog::text_field(&self.task, w, cx).aria_label("Tarefa"))
-                            .child(chips),
-                    ))
+                    .child(dialog::field("Tarefa", dialog::text_field(&self.task, w, cx).aria_label("Tarefa")))
                     .child(dialog::field(
                         "Nome",
                         div()
