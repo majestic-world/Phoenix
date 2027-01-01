@@ -36,6 +36,7 @@ const TOOL_TILES: [u32; TOOLS.len()] = [0x1b2536, 0x2b2c33, 0x30231e, 0x272a3d, 
 
 const INSPECTOR_DIVIDER: f32 = 8.;
 const INSPECTOR_CARD_BASIS: f32 = 240.;
+const ACTIVITY_BUTTON: f32 = 38.;
 
 struct InspectorDividerDrag;
 
@@ -177,6 +178,54 @@ pub(crate) fn tool_button(
     tool_frame(id, title)
         .tooltip(move |w, cx| Tooltip::new(title).build(w, cx))
         .child(icon(path, if active { palette().accent } else { palette().faint }, 15.))
+}
+
+/// An inspector view in the activity rail. The open view keeps a filled plate under the glyph.
+fn activity_button(
+    id: &'static str,
+    label: &'static str,
+    path: &'static str,
+    active: bool,
+    changes: usize,
+) -> Stateful<Div> {
+    let p = palette();
+    let detail: SharedString = match changes {
+        0 => label.into(),
+        1 => format!("{label} · 1 alteração").into(),
+        n => format!("{label} · {n} alterações").into(),
+    };
+    let tip = detail.clone();
+    tool_frame(id, label)
+        .aria_description(detail)
+        .aria_selected(active)
+        .relative()
+        .size(px(ACTIVITY_BUTTON))
+        .rounded(px(8.))
+        .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+        .child(icon(path, if active { p.text } else { p.muted }, 20.))
+        .when(changes > 0, |button| {
+            let count: SharedString = if changes > 99 { "99+".into() } else { changes.to_string().into() };
+            button.child(
+                div()
+                    .absolute()
+                    // Past the corner, so the count leaves the glyph readable.
+                    .right(px(-3.))
+                    .bottom(px(-3.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .h(px(16.))
+                    .min_w(px(16.))
+                    .px(px(4.))
+                    .rounded_full()
+                    .bg(rgb(p.primary))
+                    .text_color(rgb(p.button_text()))
+                    .text_size(px(11.))
+                    .line_height(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(count),
+            )
+        })
 }
 
 /// Header buttons sit together on one quiet plate, like a segmented control.
@@ -715,7 +764,8 @@ impl Phoenix {
         let show_git = inspect && browsable && self.prefs.inspector_mode != InspectorMode::Files;
         let diff = self.active_diff().cloned();
         // The file tree colors files by Git status, so it observes the repository too.
-        let git_observed = browsable && (inspect || (diff.is_some() && !self.launcher_open));
+        // The activity rail counts its changes even while the inspector is closed.
+        let git_observed = browsable && (room_for_rail || (diff.is_some() && !self.launcher_open));
         if !browsable {
             // A project removed while open leaves no tree watching its folder.
             self.explorer = None;
@@ -973,78 +1023,6 @@ impl Phoenix {
         }
         layout = layout.child(center);
         if inspect {
-            let split = show_files && show_git;
-            let mut segments = div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .p(px(3.))
-                .gap(px(2.))
-                .rounded(px(6.))
-                .bg(rgb(palette().frame));
-            for (mode, label, glyph) in [
-                (InspectorMode::Files, "Arquivos", "icons/folder-tree.svg"),
-                (InspectorMode::Git, "Git", "icons/git-branch.svg"),
-                (InspectorMode::Split, "Split", "icons/rows-2.svg"),
-            ] {
-                let on = mode == self.prefs.inspector_mode;
-                segments = segments.child(
-                    div()
-                        .id(label)
-                        .role(Role::Button)
-                        .aria_label(label)
-                        .aria_selected(on)
-                        .tab_index(0)
-                        .focus_visible(|d| d.bg(rgb(palette().focus)))
-                        .cursor_pointer()
-                        .flex_1()
-                        .flex()
-                        .justify_center()
-                        .gap(px(6.))
-                        .items_center()
-                        .rounded(px(7.))
-                        .h(px(HEADER_BUTTON_HEIGHT))
-                        .px(px(if split { 6. } else { 12. }))
-                        .border_1()
-                        .border_color(rgb(if on { palette().line } else { palette().frame }))
-                        .text_color(rgb(if on { palette().text } else { palette().muted }))
-                        .when(on, |d| d.bg(rgb(palette().selected)))
-                        .when(!on, |d| d.hover(|d| d.bg(rgb(palette().raised)).text_color(rgb(palette().text))))
-                        .on_click(cx.listener(move |v, _, _, cx| {
-                            if v.prefs.inspector_mode != mode {
-                                v.prefs.inspector_mode = mode;
-                                v.persist();
-                                cx.notify();
-                            }
-                        }))
-                        .child(icon(glyph, if on { palette().accent } else { palette().muted }, 14.))
-                        .child(label),
-                );
-            }
-            if split {
-                segments = segments.child(
-                    tool_button(
-                        "inspector-reset-split", "Restaurar divisão padrão",
-                        "icons/rotate-ccw.svg", self.inspector_files_share != 0.5,
-                    )
-                    .rounded(px(7.))
-                    .on_click(cx.listener(|v, _, _, cx| {
-                        if v.inspector_files_share != 0.5 {
-                            v.inspector_files_share = 0.5;
-                            cx.notify();
-                        }
-                    })),
-                );
-            }
-            let bar = div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .h(px(48.))
-                .px_2()
-                .border_b_1()
-                .border_color(rgb(palette().line))
-                .child(segments);
             let section = || div().flex().flex_col().flex_1().min_h_0().overflow_hidden();
             let card = || {
                 div()
@@ -1068,7 +1046,7 @@ impl Phoenix {
                 let review = self.review.as_ref().unwrap().clone();
                 section().child(review.cached(StyleRefinement::default().size_full()))
             });
-            // Split mode stacks Files and Git as two cards; the mode switch heads the first.
+            // Split mode stacks Files and Git as two cards.
             let pane = div()
                 .flex()
                 .flex_col()
@@ -1101,11 +1079,11 @@ impl Phoenix {
                             cx.notify();
                         }
                     }))
-                    .child(sized_card(share).child(bar).child(files))
+                    .child(sized_card(share).child(files))
                     .child(divider)
                     .child(sized_card(1. - share).child(git))
                 }
-                (files, git) => pane.child(card().child(bar).children(files).children(git).when(!browsable, |card| {
+                (files, git) => pane.child(card().children(files).children(git).when(!browsable, |card| {
                     card.child(
                         div()
                             .id("inspector-empty")
@@ -1130,6 +1108,58 @@ impl Phoenix {
                 })),
             };
             layout = layout.child(pane);
+        }
+        if room_for_rail {
+            let changes = self.review.as_ref()
+                .and_then(|review| review.read(cx).repo.as_ref())
+                .map_or(0, |repo| repo.files.len());
+            let mut rail = div()
+                .id("activity-rail")
+                .role(Role::Group)
+                .aria_label("Painéis laterais")
+                .tab_group()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_center()
+                .gap(px(6.))
+                .pt(px(4.))
+                .w(px(ACTIVITY_BUTTON));
+            for (mode, id, label, glyph, count) in [
+                (InspectorMode::Files, "activity-files", "Arquivos", "icons/folder-tree.svg", 0),
+                (InspectorMode::Git, "activity-git", "Git", "icons/git-branch.svg", changes),
+                (InspectorMode::Split, "activity-split", "Split", "icons/rows-2.svg", 0),
+            ] {
+                let on = inspect && mode == self.prefs.inspector_mode;
+                rail = rail.child(
+                    // The plate is a layer below, so hover and focus tint the button above it.
+                    div().rounded(px(8.)).when(on, |d| d.bg(rgb(palette().selected))).child(
+                        activity_button(id, label, glyph, on, count).on_click(cx.listener(move |v, _, _, cx| {
+                            v.show_inspector = Some(!on);
+                            if compact && !on {
+                                v.show_nav = Some(false);
+                            }
+                            if v.prefs.inspector_mode != mode {
+                                v.prefs.inspector_mode = mode;
+                                v.persist();
+                            }
+                            cx.notify();
+                        })),
+                    ),
+                );
+            }
+            if show_files && show_git {
+                rail = rail.child(
+                    activity_button("inspector-reset-split", "Restaurar divisão padrão", "icons/rotate-ccw.svg", false, 0)
+                        .on_click(cx.listener(|v, _, _, cx| {
+                            if v.inspector_files_share != 0.5 {
+                                v.inspector_files_share = 0.5;
+                                cx.notify();
+                            }
+                        })),
+                );
+            }
+            layout = layout.child(rail);
         }
         let frame = div()
             .size_full()

@@ -148,9 +148,10 @@ export function measureInteraction(computer, executable, samples = 20) {
     const expect = text => step(`waiting for "${text}"`, () => until(() => win.expect(text), text));
     const hasButton = async title => (await win.find({role:'button',title})).some(b => b.title === title);
 
-    // A narrower initial viewport hides the entire inspector, including its Git segment.
+    // A narrower initial viewport hides the inspector, and pressing its open view closes it:
+    // going through Split always ends with Git open.
     await step('waiting for the initial workspace header', () => until(() => hasButton('Inspetor de arquivos e Git'), 'No workspace header'));
-    if (!await step('locating Git inspector', () => hasButton('Git'))) await click('Inspetor de arquivos e Git');
+    await click('Split');
     await click('Git');
     await step('locating initial worktree diff row', () => until(() => hasButton('Alteração: large.txt'), 'No worktree diff row for large.txt'));
 

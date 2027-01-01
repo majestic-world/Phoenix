@@ -5,6 +5,9 @@
 ### Atualização
 - O aviso de atualização mostra o progresso do download em MB, em vez de bytes.
 
+### Arquivos e Git
+- **Arquivos**, **Git** e **Split** agora são ícones na lateral direita da janela, sempre visíveis, no lugar dos botões no topo do painel. Clique em um ícone para abrir o painel e clique de novo para recolhê-lo. O ícone do Git mostra quantas alterações ainda não foram commitadas.
+
 ## 0.23
 
 ### Arquivos
