@@ -10,6 +10,7 @@
 - Em **Preferências → Skills**, passar o mouse sobre a descrição de uma skill não abre mais uma dica com o texto completo por cima da janela.
 
 ### Projetos
+- O menu de contexto de um workspace tem **Mudar cor dos projetos…**, que aplica a mesma cor a todos os projetos dele de uma vez, e **Restaurar cores padrão**, que volta todos à cor do tema.
 - Na barra lateral, passar o mouse sobre um projeto ou uma worktree não abre mais a dica com a pasta e a branch.
 
 ## 0.25

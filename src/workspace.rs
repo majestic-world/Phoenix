@@ -947,7 +947,7 @@ impl Phoenix {
     }
 
     pub(crate) fn project_palette_open(&self, cx: &App) -> bool {
-        self.project_pickers.values().any(|picker| picker.read(cx).is_open())
+        self.workspace_picker.is_some() || self.project_pickers.values().any(|picker| picker.read(cx).is_open())
     }
 
     /// Keep one color picker per listed project, showing its current color. A theme change

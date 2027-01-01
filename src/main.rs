@@ -112,6 +112,8 @@ struct Phoenix {
     accent_pickers: Option<[Entity<ColorPickerState>; 2]>,
     /// One color picker per listed project, behind its swatch in the rail.
     project_pickers: HashMap<PathBuf, Entity<ColorPickerState>>,
+    /// The workspace whose projects are being recolored, while its palette is open.
+    workspace_picker: Option<(String, Entity<ColorPickerState>)>,
     workspace_rail: Entity<workspace::WorkspacePart>,
     terminal_surface: Entity<workspace::WorkspacePart>,
     tasks_view: Entity<workspace::WorkspacePart>,
@@ -645,6 +647,7 @@ fn main() {
                         size: Size(80, 24),
                         composing: Default::default(),
                         project_pickers: HashMap::new(),
+                        workspace_picker: None,
                         advance: 8.,
                         terminal_links: surface::TerminalLinks::default(),
                         terminal_drag: None,

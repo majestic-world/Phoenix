@@ -1,7 +1,7 @@
 //! Names in the rail: projects the user renamed and workspaces that group projects.
 //! Only the profile changes; folders on disk keep their names and places.
 use super::{
-    Entry, Preferences, SessionsByFolder, attention_badge, attention_summary, button, folder_name, live_count,
+    Entry, Preferences, SessionsByFolder, attention_badge, attention_summary, button, folder_name, hex_color, live_count,
     menu_entry, project_places, small_button, wash,
 };
 use crate::{
@@ -12,7 +12,9 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
+    Icon,
     button::{Button, ButtonVariants},
+    color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
     input::{InputEvent, InputState},
     menu::{ContextMenuExt, PopupMenu},
     tooltip::Tooltip,
@@ -42,6 +44,21 @@ impl Preferences {
     pub(crate) fn workspace_of(&self, root: &Path) -> Option<&str> {
         let name = self.project_workspaces.get(root)?;
         self.workspaces.contains(name).then_some(name.as_str())
+    }
+
+    fn workspace_members<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a PathBuf> {
+        self.folders.iter().filter(move |root| self.workspace_of(root) == Some(name))
+    }
+
+    /// Give every project in the workspace `color`, or back the theme's with `None`.
+    fn color_workspace(&mut self, name: &str, color: Option<u32>) {
+        let members: Vec<PathBuf> = self.workspace_members(name).cloned().collect();
+        for root in members {
+            match color {
+                Some(color) => self.project_colors.insert(root, color),
+                None => self.project_colors.remove(&root),
+            };
+        }
     }
 
     /// `name` trimmed, if no other workspace has it in any letter case.
@@ -277,13 +294,7 @@ impl Phoenix {
 
     /// Its projects return to the rail's root or leave the rail with it; nothing on disk changes.
     fn remove_workspace(&mut self, name: String, w: &mut Window, cx: &mut Context<Self>) {
-        let members: Vec<PathBuf> = self
-            .prefs
-            .folders
-            .iter()
-            .filter(|root| self.prefs.workspace_of(root) == Some(name.as_str()))
-            .cloned()
-            .collect();
+        let members: Vec<PathBuf> = self.prefs.workspace_members(&name).cloned().collect();
         if members.is_empty() {
             self.forget_workspace(&name);
             self.persist();
@@ -319,6 +330,44 @@ impl Phoenix {
             w,
             cx,
         );
+    }
+
+    /// Open a palette on the workspace's header; a pick colors all its projects.
+    fn pick_workspace_color(&mut self, name: String, w: &mut Window, cx: &mut Context<Self>) {
+        // Projects of different colors have no current one to show.
+        let shared = {
+            let mut colors = self.prefs.workspace_members(&name).map(|root| self.project_color(root));
+            colors.next().filter(|first| colors.all(|color| color == *first))
+        };
+        let picker = cx.new(|cx| {
+            let mut state = ColorPickerState::new(w, cx);
+            if let Some(color) = shared {
+                state = state.default_value(rgb(color));
+            }
+            state.set_open(true, cx);
+            state
+        });
+        cx.observe(&picker, |v, picker, cx| {
+            if !picker.read(cx).is_open() {
+                v.workspace_picker = None;
+                cx.notify();
+            }
+        })
+        .detach();
+        let owner = name.clone();
+        cx.subscribe(&picker, move |v, _, event: &ColorPickerEvent, cx| {
+            let ColorPickerEvent::Change(Some(color)) = event else { return };
+            v.prefs.color_workspace(&owner, Some(hex_color(*color)));
+            v.persist();
+            cx.notify();
+        })
+        .detach();
+        // Clicks in the palette must not reach the native page.
+        if let Some(browser) = &self.browser {
+            browser.hide();
+        }
+        self.workspace_picker = Some((name, picker));
+        cx.notify();
     }
 
     fn forget_workspace(&mut self, name: &str) {
@@ -387,12 +436,30 @@ impl Phoenix {
             }))
             // As wide as a project's tile, so the members' indent alone sets the names apart.
             .child(
-                div().flex_none().size(px(18.)).flex().items_center().justify_center().child(
-                    svg()
-                        .path("icons/layers.svg")
-                        .size(px(14.))
-                        .text_color(rgb(if active { palette().accent } else { palette().muted })),
-                ),
+                div()
+                    .id(format!("workspace-color-{k}"))
+                    .relative()
+                    .flex_none()
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    // Only anchors the palette: otherwise the icon folds the group like the rest.
+                    .when_some(self.workspace_picker.as_ref().filter(|(open, _)| open == name), |d, (_, picker)| {
+                        d.on_click(|_, _, cx| cx.stop_propagation()).child(
+                            div().absolute().inset_0().child(
+                                ColorPicker::new(picker)
+                                    .icon(Icon::empty().size(px(18.)))
+                                    .accessibility_label(format!("Cor dos projetos de {name}")),
+                            ),
+                        )
+                    })
+                    .child(
+                        svg()
+                            .path("icons/layers.svg")
+                            .size(px(14.))
+                            .text_color(rgb(if active { palette().accent } else { palette().muted })),
+                    ),
             )
             .child(
                 div()
@@ -438,6 +505,8 @@ impl Phoenix {
             )
             .context_menu({
                 let (this, name) = (cx.weak_entity(), name.to_owned());
+                let empty = self.prefs.workspace_members(&name).next().is_none();
+                let custom = self.prefs.workspace_members(&name).any(|root| self.prefs.project_colors.contains_key(root));
                 move |menu: PopupMenu, _, _| {
                     let item = |label: &'static str,
                                 glyph: &'static str,
@@ -453,6 +522,16 @@ impl Phoenix {
                             v.add_project(Some(name), w, cx)
                         }))
                         .item(item("Renomear…", "icons/pencil.svg", Entry::Normal, Phoenix::ask_workspace_name))
+                        .when(!empty, |menu| {
+                            menu.item(item("Mudar cor dos projetos…", "icons/palette.svg", Entry::Normal, Phoenix::pick_workspace_color))
+                        })
+                        .when(custom, |menu| {
+                            menu.item(item("Restaurar cores padrão", "icons/rotate-ccw.svg", Entry::Normal, |v, name, _, cx| {
+                                v.prefs.color_workspace(&name, None);
+                                v.persist();
+                                cx.notify();
+                            }))
+                        })
                         .separator()
                         .item(item("Excluir workspace", "icons/trash.svg", Entry::Danger, Phoenix::remove_workspace))
                 }
