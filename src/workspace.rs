@@ -1223,7 +1223,7 @@ impl Phoenix {
         for (dir, ..) in self.attention_items(cx) {
             sessions.entry(dir).or_default().attention += 1;
         }
-        // Projects line up with their workspace's name, so a rule marks where each one ends.
+        // Members are only slightly indented, so a rule marks where each workspace ends.
         let rule = || div().flex_none().h(px(1.)).mx(px(8.)).my(px(8.)).bg(palette().sidebar_rule());
         let mut after_workspace = false;
         let mut shown = 0;

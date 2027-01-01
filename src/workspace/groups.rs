@@ -385,7 +385,7 @@ impl Phoenix {
                 }
                 cx.notify();
             }))
-            // As wide as a project's tile, so both names start at the same place.
+            // As wide as a project's tile, so the members' indent alone sets the names apart.
             .child(
                 div().flex_none().size(px(18.)).flex().items_center().justify_center().child(
                     svg()
@@ -464,7 +464,8 @@ impl Phoenix {
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(2.));
+            .gap(px(2.))
+            .pl(px(8.));
         if members.is_empty() {
             body = body.child(
                 div()
