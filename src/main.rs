@@ -398,41 +398,43 @@ impl Phoenix {
             return;
         }
         let paste = (m.control && !m.alt && k.key == "v") || (m.shift && k.key == "insert");
-        let clipboard = paste.then(|| cx.read_from_clipboard()).flatten();
-        let text = clipboard.as_ref().and_then(ClipboardItem::text);
-        if text.is_none()
-            && let Some(image) = clipboard.into_iter().flat_map(ClipboardItem::into_entries)
-                .find_map(|entry| match entry {
-                    ClipboardEntry::Image(image) => Some(image),
-                    _ => None,
-                })
-        {
-            match s.paste_image(image) {
-                Ok(errors) => cx.spawn(async move |this, cx| {
-                    if let Ok(error) = errors.recv().await {
-                        let _ = this.update(cx, |v, cx| {
-                            v.notice = format!("Não foi possível colar a imagem: {error}");
-                            cx.notify();
-                        });
-                    }
-                }).detach(),
-                Err(error) => {
-                    self.notice = format!("Não foi possível colar a imagem: {error}");
-                    cx.notify();
-                }
+        // Unhandled clipboard formats leave the shortcut to the foreground program.
+        if !(paste && self.paste_clipboard(window, cx)) {
+            let Some(bytes) = keys::encode(k, event.prefer_character_input) else { return };
+            if let Some(s) = self.session() {
+                s.send(bytes);
             }
-            cx.stop_propagation();
-            return;
-        }
-        match text {
-            Some(text) => paste::TerminalText::Clipboard(text).deliver(self, s, window, cx),
-            // Unhandled clipboard formats leave the shortcut to the foreground program.
-            None => match keys::encode(k, event.prefer_character_input) {
-                Some(bytes) => s.send(bytes),
-                None => return,
-            },
         }
         cx.stop_propagation();
+    }
+
+    /// Paste the clipboard's text or image into the focused terminal. Returns whether it held either.
+    fn paste_clipboard(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(s) = self.session() else { return false };
+        let Some(clipboard) = cx.read_from_clipboard() else { return false };
+        if let Some(text) = clipboard.text() {
+            paste::TerminalText::Clipboard(text).deliver(self, s, window, cx);
+            return true;
+        }
+        let Some(image) = clipboard.into_entries().find_map(|entry| match entry {
+            ClipboardEntry::Image(image) => Some(image),
+            _ => None,
+        }) else { return false };
+        match s.paste_image(image) {
+            Ok(errors) => cx.spawn(async move |this, cx| {
+                if let Ok(error) = errors.recv().await {
+                    let _ = this.update(cx, |v, cx| {
+                        v.notice = format!("Não foi possível colar a imagem: {error}");
+                        cx.notify();
+                    });
+                }
+            }).detach(),
+            Err(error) => {
+                self.notice = format!("Não foi possível colar a imagem: {error}");
+                cx.notify();
+            }
+        }
+        true
     }
 }
 impl Render for Phoenix {

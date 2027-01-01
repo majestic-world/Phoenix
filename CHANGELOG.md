@@ -5,6 +5,10 @@
 ### Aparência
 - Na barra lateral, **Preferências** mostra a versão do Phoenix no lugar do atalho. `Ctrl+,` continua abrindo as preferências.
 
+### Terminal
+- O botão direito do mouse cola a área de transferência no terminal, como nos terminais do Linux. Vale para texto e imagens, com a mesma revisão de várias linhas do `Ctrl+V`.
+- Arraste um arquivo ou uma pasta da árvore para o terminal para mencioná-lo ao agente com `@caminho`, sem enviar a mensagem. Com vários itens selecionados, todos vão juntos. No PowerShell, entra só o caminho.
+
 ## 0.26
 
 ### Chat

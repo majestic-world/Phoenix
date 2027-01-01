@@ -1,5 +1,5 @@
 //! Review unprotected multiline pastes and materialize clipboard images for terminal sessions.
-use crate::{Phoenix, Session, TermMode, chat::process::Job, dialog, modal};
+use crate::{Phoenix, Session, TermMode, chat::process::Job, chat_view::completion::mention, dialog, modal, run::argument};
 use std::borrow::Cow;
 use std::fs::File;
 use std::io::{BufWriter, Cursor, Write};
@@ -34,6 +34,17 @@ pub(crate) fn terminal_bytes(text: &str, bracketed: bool) -> Vec<u8> {
         bytes.extend_from_slice(b"\x1b[201~");
     }
     bytes
+}
+
+/// Project paths as typed at a prompt, ending in a space so the user can keep writing:
+/// `@` mentions for an agent, plain arguments for a shell, where `@` is an operator.
+pub(crate) fn file_references(paths: &[String], agent: bool) -> String {
+    let mut text = String::new();
+    for path in paths {
+        text.push_str(&if agent { mention(path) } else { argument(path) });
+        text.push(' ');
+    }
+    text
 }
 
 const REVIEW_TITLE: &str = "Revisar colagem no terminal";
@@ -262,6 +273,13 @@ mod tests {
             Delivery::Write(bytes) if bytes == b"\x1b[200~a\rb\x1b[201~"));
         assert!(matches!(TerminalText::InputMethod("ação").plan(|| true),
             Delivery::Write(bytes) if bytes == "ação".as_bytes()));
+    }
+
+    #[test]
+    fn dropped_files_stay_separate_references_for_agents_and_shells() {
+        let paths = ["src/main.rs".to_owned(), "docs/d'água 1.md".to_owned()];
+        assert_eq!(super::file_references(&paths, true), "@src/main.rs @\"docs/d'água 1.md\" ");
+        assert_eq!(super::file_references(&paths, false), "src/main.rs 'docs/d''água 1.md' ");
     }
 
     #[test]

@@ -80,7 +80,7 @@ impl Entry {
     }
 }
 
-fn mention(path: &str) -> String {
+pub(crate) fn mention(path: &str) -> String {
     if !path.chars().any(|c| c.is_whitespace() || matches!(c, '"' | '\\' | ',' | ';' | ')' | ']' | '}')) {
         return format!("@{path}");
     }

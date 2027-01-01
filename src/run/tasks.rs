@@ -66,7 +66,7 @@ enum Row {
 }
 
 /// PowerShell runs the line, so a name taken from a build file must stay one argument.
-fn argument(name: &str) -> String {
+pub(crate) fn argument(name: &str) -> String {
     let plain = name.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':' | '/' | '+'));
     if plain { name.to_owned() } else { format!("'{}'", name.replace('\'', "''")) }
 }

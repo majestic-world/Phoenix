@@ -7,7 +7,7 @@ mod makefile;
 mod tasks;
 
 pub(crate) use makefile::make_rules;
-pub(crate) use tasks::TaskPanel;
+pub(crate) use tasks::{TaskPanel, argument};
 use crate::{
     Phoenix, Session,
     chat::process::Job,

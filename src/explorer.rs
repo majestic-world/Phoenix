@@ -255,6 +255,26 @@ fn collect_rows(walk: &Walk, folder: &Path, depth: usize, rows: &mut Vec<Row>) {
     }
 }
 
+/// A tree row being dragged. It stands for the whole selection when it is part of it.
+pub(crate) struct DraggedEntry(Arc<Entry>);
+
+/// The label that follows the pointer during the drag.
+struct DragLabel {
+    text: SharedString,
+    offset: Point<Pixels>,
+}
+
+impl Render for DragLabel {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let p = palette();
+        // GPUI anchors the view at the row's origin; shift the label to the pointer.
+        div().pl(self.offset.x + px(12.)).pt(self.offset.y + px(8.)).child(
+            div().px(px(8.)).py(px(3.)).rounded(px(6.)).bg(rgb(p.selected))
+                .text_color(rgb(p.text)).text_size(px(12.)).whitespace_nowrap().child(self.text.clone()),
+        )
+    }
+}
+
 fn paste_folder<'a>(root: &'a Path, selected: Option<&'a Entry>) -> &'a Path {
     match selected {
         Some(entry) if entry.kind == Kind::Folder => &entry.path,
@@ -643,6 +663,18 @@ impl Explorer {
             .to_string()
     }
 
+    /// What a drag carries, relative to the project folder and with `/`, as in chat mentions.
+    pub(crate) fn dragged_paths(&self, dragged: &DraggedEntry) -> Vec<String> {
+        let path = &dragged.0.path;
+        let paths = if self.selection.contains(path) {
+            // A selected folder already covers its selected descendants.
+            self.selection.deletion_paths(&self.rows)
+        } else {
+            vec![path.clone()]
+        };
+        paths.iter().map(|path| self.relative(path).replace('\\', "/")).collect()
+    }
+
     /// The context menu of an entry, or of the project folder when `entry` is `None`.
     fn menu(
         this: WeakEntity<Self>,
@@ -829,6 +861,7 @@ impl Explorer {
             return Self::name_field(edit, depth, icon).into_any_element();
         }
         let target = entry.clone();
+        let tree = cx.weak_entity();
         let indent = 4. + depth.min(10) as f32 * 12.;
         let line = div()
             .id(("explorer-row", index))
@@ -896,6 +929,11 @@ impl Explorer {
                         .text_color(rgb(tint))
                         .child(letter.to_string())
                 })
+            })
+            .on_drag(DraggedEntry(entry.clone()), move |dragged, offset, _, cx| {
+                let count = tree.upgrade().map_or(1, |tree| tree.read(cx).dragged_paths(dragged).len());
+                let text = if count > 1 { format!("{count} itens").into() } else { dragged.0.name.clone() };
+                cx.new(|_| DragLabel { text, offset })
             })
             .on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();

@@ -6,7 +6,9 @@ pub(super) use wheel::WheelAccumulator;
 use crate::{
     Phoenix, Size, input::PaneInput,
     chat::process::Job,
+    explorer::DraggedEntry,
     panes::{DIVIDER, PANE_BORDER, PANE_HEADER, PANE_PADDING, DividerDrag, DividerGhost, Layout, Pane, Terminal, divider_ratio, split_minimum},
+    paste::{file_references, terminal_bytes},
     tabs::Tab,
     theme::{Palette, palette},
 };
@@ -951,6 +953,18 @@ impl Phoenix {
         cx.notify();
     }
 
+    /// Insert files dragged from the tree at the prompt of pane `id`, without pressing Enter.
+    fn drop_files(&mut self, id: u64, dragged: &DraggedEntry, w: &mut Window, cx: &mut Context<Self>) {
+        let Some(explorer) = &self.explorer else { return };
+        let paths = explorer.read(cx).dragged_paths(dragged);
+        self.focus_pane(id, w, cx);
+        let Some(pane) = self.current_terminal().and_then(|t| t.pane(id)) else { return };
+        let bracketed = pane.session.grid.lock().unwrap().mode().contains(TermMode::BRACKETED_PASTE);
+        // PowerShell leaves bracketed paste off, so there it reveals an agent started by hand.
+        let agent = bracketed || crate::is_agent_tool(pane.tool);
+        pane.session.send(terminal_bytes(&file_references(&paths, agent), bracketed));
+    }
+
     /// The terminal area of the active tab: its only pane, or its panes split side by side and
     /// stacked. Keys go to the focused pane.
     pub fn surface(&mut self, w: &Window, cx: &mut Context<Self>) -> Div {
@@ -1194,6 +1208,12 @@ impl Phoenix {
             .size_full()
             .when(single, |d| d.on_scroll(cx.listener(move |v, e: &ScrollEvent, _, cx| v.scroll_terminal(id, e, cx))))
             .when(self.terminal_links.highlighted_in(pane).is_some(), |d| d.cursor(CursorStyle::PointingHand))
+            .drag_over::<DraggedEntry>(|style, _, _, _| style.bg(rgb(palette().accent_soft)))
+            .on_drop(cx.listener(move |v, dragged: &DraggedEntry, w, cx| v.drop_files(id, dragged, w, cx)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |v, _, w, cx| {
+                v.focus_pane(id, w, cx);
+                v.paste_clipboard(w, cx);
+            }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |v, e: &MouseDownEvent, w, cx| {
