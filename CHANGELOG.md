@@ -9,8 +9,8 @@
 - **Arquivos**, **Git** e **Split** agora são ícones na lateral direita da janela, sempre visíveis, no lugar dos botões no topo do painel. Clique em um ícone para abrir o painel e clique de novo para recolhê-lo. O ícone do Git mostra quantas alterações ainda não foram commitadas.
 
 ### Executar
-- O novo painel **Tarefas**, na lateral direita, lista as tarefas de Make, Cargo, npm, Gradle, Maven e Ant encontradas na pasta, além das configurações que você salvou. Clique duas vezes para executar; pela linha ou pelo botão direito você também para, vê a saída, edita, remove ou salva a tarefa como configuração. No Gradle, **Carregar todas as tarefas** traz a lista completa do projeto, separada por grupo.
-- O botão de executar mostra o nome do que vai rodar, e ele e o `F1` repetem a última tarefa executada, inclusive as iniciadas pelo editor de Makefile. Adicionar uma configuração não troca mais o que o `F1` executa.
+- O novo painel **Tarefas**, na lateral direita, lista as tarefas de Make, Cargo, npm, Gradle, Maven e Ant encontradas na pasta, além das configurações que você salvou. Clique duas vezes para executar; pela linha ou pelo botão direito você também para, vê a saída, edita, remove ou salva a tarefa como configuração. Cada ferramenta tem ícone e cor próprios. No Gradle, **Carregar todas as tarefas** traz a lista completa do projeto, separada por grupo.
+- O botão de executar mostra o nome do que vai rodar, sem a ferramenta (`build` em vez de `make build`), e ele e o `F1` repetem a última tarefa executada, inclusive as iniciadas pelo editor de Makefile. Adicionar uma configuração não troca mais o que o `F1` executa.
 - O ícone de execução volta a girar durante toda a tarefa, mesmo com os efeitos de animação do Windows desligados, sem redesenhar a janela a cada passo.
 
 ## 0.23

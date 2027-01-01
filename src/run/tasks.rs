@@ -5,6 +5,7 @@ use crate::{
     Phoenix,
     chat::process::command_output,
     chrome::tool_button,
+    file_icons::{self, FilePlace},
     theme::palette,
     workspace::{Entry, menu_entry, wash},
 };
@@ -49,9 +50,16 @@ enum GradleTasks {
     Failed(SharedString),
 }
 
+#[derive(Clone, Copy)]
+enum GroupKind {
+    Saved,
+    Tool(RunTool),
+    Folder,
+}
+
 #[derive(Clone)]
 enum Row {
-    Group { key: String, title: SharedString, depth: usize, open: bool },
+    Group { key: String, title: SharedString, kind: GroupKind, depth: usize, open: bool },
     Task { key: String, config: RunConfig, saved: bool, title: SharedString, depth: usize },
     Note { text: SharedString, depth: usize },
     LoadGradle { retry: bool },
@@ -110,16 +118,17 @@ fn read_gradle(dir: &Path) -> Result<Vec<(String, Vec<String>)>, String> {
 }
 
 impl TaskPanel {
-    fn group(&self, rows: &mut Vec<Row>, key: String, title: impl Into<SharedString>, depth: usize, default: bool) -> bool {
+    fn group(&self, rows: &mut Vec<Row>, key: String, title: impl Into<SharedString>, kind: GroupKind, default: bool) -> bool {
         let open = default != self.toggled.contains(&key);
-        rows.push(Row::Group { key, title: title.into(), depth, open });
+        let depth = usize::from(matches!(kind, GroupKind::Folder));
+        rows.push(Row::Group { key, title: title.into(), kind, depth, open });
         open
     }
 
     fn rows(&self, configs: Option<&RunConfigs>) -> Vec<Row> {
         let mut rows = Vec::new();
         let saved = configs.map_or(&[][..], |configs| &configs.items);
-        if self.group(&mut rows, SAVED.into(), "Configurações salvas", 0, true) {
+        if self.group(&mut rows, SAVED.into(), "Configurações salvas", GroupKind::Saved, true) {
             if saved.is_empty() {
                 rows.push(Row::Note { text: "Nenhuma. Use + para adicionar.".into(), depth: 1 });
             }
@@ -134,7 +143,7 @@ impl TaskPanel {
         let Some(detected) = &self.detected else { return rows };
         for &tool in &detected.tools {
             let key = tool.title().to_owned();
-            if !self.group(&mut rows, key.clone(), tool.title(), 0, true) {
+            if !self.group(&mut rows, key.clone(), tool.title(), GroupKind::Tool(tool), true) {
                 continue;
             }
             let task = |name: &str, depth: usize| {
@@ -152,7 +161,7 @@ impl TaskPanel {
             if tool == RunTool::Gradle && let GradleTasks::Ready(groups) = &self.gradle {
                 for (title, tasks) in groups {
                     // A large build lists hundreds of tasks; its groups start closed, except the main one.
-                    if self.group(&mut rows, format!("{key}/{title}/"), title.clone(), 1, title == "build") {
+                    if self.group(&mut rows, format!("{key}/{title}/"), title.clone(), GroupKind::Folder, title == "build") {
                         rows.extend(tasks.iter().map(|name| task(name, 2)));
                     }
                 }
@@ -240,8 +249,9 @@ impl Phoenix {
         let list = uniform_list(
             "task-rows",
             count,
-            cx.processor(move |v, range: std::ops::Range<usize>, _, cx| {
-                range.filter_map(|ix| rows.get(ix).map(|row| v.task_row(ix, row, cx))).collect::<Vec<_>>()
+            cx.processor(move |v, range: std::ops::Range<usize>, w, cx| {
+                let scale = w.scale_factor();
+                range.filter_map(|ix| rows.get(ix).map(|row| v.task_row(ix, row, scale, cx))).collect::<Vec<_>>()
             }),
         )
         .track_scroll(&self.tasks.scroll)
@@ -291,7 +301,7 @@ impl Phoenix {
             )
     }
 
-    fn task_row(&self, ix: usize, row: &Row, cx: &Context<Self>) -> AnyElement {
+    fn task_row(&self, ix: usize, row: &Row, scale: f32, cx: &Context<Self>) -> AnyElement {
         let p = palette();
         let depth = match row {
             Row::Group { depth, .. } | Row::Task { depth, .. } | Row::Note { depth, .. } => *depth,
@@ -303,7 +313,10 @@ impl Phoenix {
             line().id(("task-row", ix)).role(Role::Button).aria_label(label).tab_index(0).cursor_pointer()
                 .focus_visible(|d| d.bg(rgb(palette().focus)))
         };
-        let glyph = |path: &'static str| svg().path(path).size(px(15.)).flex_none().text_color(rgb(p.muted));
+        let glyph = |path: &'static str, color: u32| svg().path(path).size(px(15.)).flex_none().text_color(rgb(color));
+        let tool_icon = |tool: RunTool| {
+            file_icons::file(tool.sample(), FilePlace::Tree { selected: false, ignored: false }, scale, cx)
+        };
         // Tasks align with the text of a group at their depth, past its chevron.
         let chevron = || div().flex_none().w(px(12.)).flex().items_center().text_color(rgb(p.muted));
         match row {
@@ -317,19 +330,25 @@ impl Phoenix {
             Row::LoadGradle { retry } => {
                 let label = if *retry { "Tentar novamente" } else { "Carregar todas as tarefas" };
                 clickable(label.into()).text_color(rgb(p.accent)).hover(|d| d.bg(rgb(palette().raised)))
-                    .child(chevron()).child(glyph("icons/refresh-cw.svg").text_color(rgb(p.accent))).child(label)
+                    .child(chevron()).child(glyph("icons/refresh-cw.svg", p.accent)).child(label)
                     .tooltip(|w, cx| Tooltip::new("Executa o Gradle do projeto para listar as tarefas").build(w, cx))
                     .on_click(cx.listener(|v, _, _, cx| v.load_gradle_tasks(cx)))
                     .into_any_element()
             }
-            Row::Group { key, title, open, .. } => {
+            Row::Group { key, title, kind, open, .. } => {
                 let key = key.clone();
                 clickable(title.clone()).aria_expanded(*open).hover(|d| d.bg(rgb(palette().raised)))
                     .child(chevron().child(
                         Icon::new(if *open { IconName::ChevronDown } else { IconName::ChevronRight }).size(px(11.)),
                     ))
-                    .child(glyph("icons/folder-cog.svg"))
-                    .child(div().flex_1().min_w_0().truncate().child(title.clone()))
+                    .child(match kind {
+                        GroupKind::Saved => glyph("icons/bookmark.svg", p.ansi[3]).into_any_element(),
+                        GroupKind::Tool(tool) => tool_icon(*tool),
+                        GroupKind::Folder => file_icons::folder(Path::new(title.as_ref()), *open, false, scale, cx),
+                    })
+                    .child(div().flex_1().min_w_0().truncate()
+                        .when(!matches!(kind, GroupKind::Folder), |d| d.font_weight(FontWeight::MEDIUM))
+                        .child(title.clone()))
                     .on_click(cx.listener(move |v, _, _, cx| {
                         if !v.tasks.toggled.remove(&key) {
                             v.tasks.toggled.insert(key.clone());
@@ -378,8 +397,10 @@ impl Phoenix {
                     }))
                     .child(chevron())
                     .child(match state {
-                        Some(RunState::Starting | RunState::Running | RunState::Failed(_)) => state_icon(state),
-                        _ => glyph("icons/settings.svg"),
+                        Some(RunState::Starting | RunState::Running | RunState::Failed(_)) => state_icon(state).into_any_element(),
+                        // Saved ones mix tools, so each shows its own.
+                        _ if saved => tool_icon(config.tool),
+                        _ => glyph("icons/settings.svg", config.tool.tint()).into_any_element(),
                     })
                     .child(div().flex_1().min_w_0().truncate().child(title.clone()))
                     .when(saved, |d| {

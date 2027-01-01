@@ -80,6 +80,33 @@ impl RunTool {
         }
     }
 
+    /// A file of this tool, whose icon stands for it.
+    fn sample(self) -> &'static Path {
+        Path::new(match self {
+            Self::Make => "Makefile",
+            Self::Cargo => "main.rs",
+            Self::Npm => "package.json",
+            Self::Gradle => "build.gradle",
+            Self::Maven => "pom.xml",
+            Self::Ant => "build.xml",
+            Self::Command => "comando.ps1",
+        })
+    }
+
+    /// The color of its tasks, from the theme's terminal colors. Red stays for failures.
+    fn tint(self) -> u32 {
+        let index = match self {
+            Self::Make => 3,
+            Self::Cargo => 11,
+            Self::Npm => 2,
+            Self::Gradle => 6,
+            Self::Maven => 5,
+            Self::Ant => 12,
+            Self::Command => 4,
+        };
+        palette().ansi[index]
+    }
+
     /// Make and Ant fall back to the default target; the others need a task.
     fn needs_task(self) -> bool {
         !matches!(self, Self::Make | Self::Ant)
@@ -115,6 +142,22 @@ impl RunConfig {
         match &self.file {
             Some(file) => format!("{line} ({})", file.display()),
             None => line,
+        }
+    }
+
+    /// What the run button shows: the task alone, unless the user named it.
+    fn short_name(&self) -> String {
+        let task = self.task.trim();
+        let unnamed = self.tool != RunTool::Command
+            && !task.is_empty()
+            && [false, true].into_iter().any(|wrapper| self.name == self.command_line(|_| wrapper));
+        if !unnamed {
+            return self.name.clone();
+        }
+        // Names from build files may be quoted for PowerShell.
+        match task.strip_prefix('\'').and_then(|task| task.strip_suffix('\'')) {
+            Some(quoted) => quoted.replace("''", "'"),
+            None => task.to_owned(),
         }
     }
 
@@ -692,7 +735,7 @@ impl Phoenix {
             Some(Run { name, state: RunState::Failed(code), .. }) => format!("{name} falhou (código {code}) · {action}"),
             _ => action,
         };
-        let shown = active.clone().filter(|_| named);
+        let shown = target.as_ref().filter(|_| named).map(|(config, _)| config.short_name());
         let tip: SharedString = label.clone().into();
         let has_output = state.is_some();
         crate::chrome::tool_frame("run-project", label)
@@ -955,6 +998,20 @@ mod tests {
         assert_eq!(line(RunTool::Gradle, "run", false), "gradle run");
         assert_eq!(line(RunTool::Maven, "package", true), ".\\mvnw.cmd package");
         assert_eq!(line(RunTool::Command, "make run", false), "make run");
+    }
+
+    #[test]
+    fn the_button_names_the_task_without_its_tool_but_keeps_chosen_names() {
+        let short = |name: &str, tool, task: &str| {
+            RunConfig { name: name.into(), tool, task: task.into(), file: None }.short_name()
+        };
+        assert_eq!(short("make falha", RunTool::Make, "falha"), "falha");
+        assert_eq!(short("npm run build:web", RunTool::Npm, "build:web"), "build:web");
+        assert_eq!(short(".\\gradlew.bat clean", RunTool::Gradle, "clean"), "clean");
+        assert_eq!(short("npm run 'a b'", RunTool::Npm, "'a b'"), "a b");
+        assert_eq!(short("Servidor", RunTool::Make, "run"), "Servidor");
+        assert_eq!(short("make", RunTool::Make, ""), "make");
+        assert_eq!(short("cargo run", RunTool::Command, "cargo run"), "cargo run");
     }
 
     #[test]
