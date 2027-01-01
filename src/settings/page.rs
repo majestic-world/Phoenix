@@ -12,6 +12,7 @@ use gpui_kit::component::{
 const WIDTH: f32 = 1024.;
 const HEIGHT: f32 = 800.;
 const RADIUS: f32 = 14.;
+const NAVIGATION: f32 = 212.;
 /// Narrower windows keep only the icons of the navigation.
 const COMPACT_BELOW: f32 = 760.;
 
@@ -204,9 +205,8 @@ impl Phoenix {
         }
     }
 
-    fn settings_navigation(&self, dialog: &Dialog, compact: bool, w: &Window, cx: &Context<Self>) -> Div {
+    fn settings_navigation(&self, searching: bool, compact: bool, cx: &Context<Self>) -> Div {
         let p = palette();
-        let searching = !dialog.query.is_empty();
         let tabs = SettingsTab::ALL.into_iter().flat_map(|tab| {
             let on = tab == self.settings_tab && !searching;
             let rule = tab.starts_group()
@@ -247,14 +247,11 @@ impl Phoenix {
             }))
             .when(!compact, |d| d.child("Abrir pasta"))
             .child(svg().path("icons/arrow-up-right.svg").size(px(14.)).flex_none().text_color(rgb(p.muted)));
-        div().flex_none().w(px(if compact { 56. } else { 212. })).h_full().min_h_0()
+        div().flex_none().w(px(if compact { 56. } else { NAVIGATION })).h_full().min_h_0()
             .flex().flex_col().gap(px(10.)).p(px(12.))
             .bg(rgb(p.frame)).border_r_1().border_color(p.soft_line())
             // GPUI clips to the dialog's box, not its curve.
             .rounded_bl(px(RADIUS - 1.))
-            .when(!compact, |d| d.child(dialog::text_field(&dialog.search, w, cx)
-                .min_h(px(32.)).h(px(32.)).rounded(px(8.)).text_size(px(13.))
-                .prefix(Icon::new(IconName::Search).size(px(14.)).text_color(rgb(p.muted)))))
             .child(div().id("settings-tabs").role(Role::TabList).aria_label("Seções das preferências")
                 .flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap(px(1.)).children(tabs))
             .child(folder)
@@ -278,15 +275,20 @@ impl Phoenix {
             .children(sections)
             .when(empty, |d| d.child(div().id("settings-no-results").role(Role::Status)
                 .pt(px(40.)).text_center().text_color(rgb(p.muted)).child("Nenhuma preferência encontrada.")));
-        let header = div().flex_none().h(px(48.)).pl(px(18.)).pr(px(12.)).flex().items_center().justify_between()
+        // The search starts where the navigation ends; icons alone are narrower than the title.
+        let header = div().flex_none().h(px(48.)).pr(px(12.)).flex().items_center()
             .border_b_1().border_color(p.soft_line())
-            .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("Preferências"))
-            .child(div().id("settings-close").role(Role::Button).aria_label("Fechar preferências")
+            .child(div().flex_none().w(px(if compact { 124. } else { NAVIGATION })).pl(px(18.))
+                .text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child("Preferências"))
+            .child(div().w(px(320.)).min_w_0().child(dialog::text_field(&dialog.search, w, cx)
+                .min_h(px(32.)).h(px(32.)).rounded(px(4.)).text_size(px(13.))
+                .prefix(Icon::new(IconName::Search).size(px(14.)).text_color(rgb(p.muted)))))
+            .child(div().flex_1().flex().justify_end().pl(px(12.)).child(div().id("settings-close").role(Role::Button).aria_label("Fechar preferências")
                 .tab_index(0).cursor_pointer().size(px(28.)).flex_none().flex().items_center().justify_center()
                 .rounded(px(7.))
                 .hover(|d| d.bg(rgb(palette().raised))).focus_visible(|d| d.bg(rgb(palette().focus)))
                 .on_click(cx.listener(|v, _, w, cx| v.close_settings(w, cx)))
-                .child(svg().path("icons/x.svg").size(px(16.)).text_color(rgb(p.muted))));
+                .child(svg().path("icons/x.svg").size(px(16.)).text_color(rgb(p.muted)))));
         // The workspace's own notice sits behind the scrim.
         let notice = (!self.notice.is_empty()).then(|| div().id("settings-notice").flex_none()
             .role(Role::Status).aria_label(self.notice.clone())
@@ -312,7 +314,7 @@ impl Phoenix {
             .text_color(rgb(p.text)).text_size(px(14.))
             .child(header)
             .child(div().flex_1().min_h_0().flex()
-                .child(self.settings_navigation(dialog, compact, w, cx))
+                .child(self.settings_navigation(searching, compact, cx))
                 .child(div().flex_1().min_w_0().h_full().flex().flex_col().children(notice)
                     .child(div().id(("settings-section", key)).role(Role::TabPanel).aria_label(label)
                         .relative().flex_1().min_h_0()

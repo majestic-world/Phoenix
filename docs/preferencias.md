@@ -1,7 +1,7 @@
 # Preferências
 
 - **Preferências** (ou `Ctrl+,`) abre uma janela sobre o projeto, com as abas **Geral**, **Aparência**, **Agentes**, **Skills**, **Terminal** e **Acesso remoto** à esquerda. Ela volta à última aba usada enquanto o Phoenix estiver aberto, e cada aba guarda a própria rolagem. Feche com `Esc`, `Ctrl+,`, o **X** ou um clique fora.
-  **Procurar** mostra as opções de todas as abas que combinam com o texto, sem diferenciar acentos nem maiúsculas. `Esc` limpa a busca antes de fechar. Em janelas muito estreitas, a busca some e as abas mostram só os ícones.
+  **Procurar**, no topo da janela, mostra as opções de todas as abas que combinam com o texto, sem diferenciar acentos nem maiúsculas. `Esc` limpa a busca antes de fechar. Em janelas muito estreitas, as abas mostram só os ícones.
 - **Geral**
   - **Interface dos agentes**: **Terminal** é o padrão. **Chat** abre novas sessões do Codex, Claude Code, Oh My Pi e OpenCode com uma conversa nativa na pasta do projeto. A escolha é global, não converte abas abertas nem afeta o PowerShell.
   - **Retomar sessões de agentes** vem desligado. Ao sair normalmente, o Phoenix lembra os agentes em execução e o modo de cada aba. Na próxima abertura, retoma apenas os do último projeto selecionado. Os outros aguardam até você abrir a pasta ou worktree, mesmo que reinicie a IDE mais uma vez. Desligar a opção limpa as retomadas pendentes sem encerrar as abas abertas.
