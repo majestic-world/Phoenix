@@ -760,8 +760,13 @@ impl Phoenix {
         // open outside them with tabs, while projects exist) is.
         let browsable = self.prefs.folders.contains(&self.project_of(&self.directory))
             || (!self.prefs.folders.is_empty() && !self.tabs.is_empty());
-        let show_files = inspect && browsable && self.prefs.inspector_mode != InspectorMode::Git;
-        let show_git = inspect && browsable && self.prefs.inspector_mode != InspectorMode::Files;
+        let mode = self.prefs.inspector_mode;
+        let show_files = inspect && browsable && matches!(mode, InspectorMode::Files | InspectorMode::Split);
+        let show_git = inspect && browsable && matches!(mode, InspectorMode::Git | InspectorMode::Split);
+        let show_tasks = inspect && browsable && mode == InspectorMode::Tasks;
+        if show_tasks {
+            self.sync_tasks(cx);
+        }
         let diff = self.active_diff().cloned();
         // The file tree colors files by Git status, so it observes the repository too.
         // The activity rail counts its changes even while the inspector is closed.
@@ -862,7 +867,7 @@ impl Phoenix {
             .child(
                 toolbar()
                     .child(self.new_tab_menu(cx))
-                    .child(self.run_button(cx))
+                    .child(self.run_button(width >= 1000. || (width >= 700. && !(nav && inspect)), cx))
                     .child(toolbar_divider())
                     .child(self.attention_menu(attention_open.clone(), cx))
                     .child(tool_button("project-search", "Pesquisar no projeto (F3)", "icons/search.svg", false)
@@ -1083,7 +1088,9 @@ impl Phoenix {
                     .child(divider)
                     .child(sized_card(1. - share).child(git))
                 }
-                (files, git) => pane.child(card().children(files).children(git).when(!browsable, |card| {
+                (files, git) => pane.child(card().children(files).children(git).when(show_tasks, |card| {
+                    card.child(section().child(crate::workspace::WorkspacePart::element(&self.tasks_view, w)))
+                }).when(!browsable, |card| {
                     card.child(
                         div()
                             .id("inspector-empty")
@@ -1102,7 +1109,7 @@ impl Phoenix {
                                 div()
                                     .text_size(px(12.))
                                     .text_color(rgb(palette().faint))
-                                    .child("Adicione um projeto para ver os arquivos e o Git."),
+                                    .child("Adicione um projeto para ver os arquivos, o Git e as tarefas."),
                             ),
                     )
                 })),
@@ -1128,6 +1135,7 @@ impl Phoenix {
             for (mode, id, label, glyph, count) in [
                 (InspectorMode::Files, "activity-files", "Arquivos", "icons/folder-tree.svg", 0),
                 (InspectorMode::Git, "activity-git", "Git", "icons/git-branch.svg", changes),
+                (InspectorMode::Tasks, "activity-tasks", "Tarefas", "icons/list-video.svg", 0),
                 (InspectorMode::Split, "activity-split", "Split", "icons/rows-2.svg", 0),
             ] {
                 let on = inspect && mode == self.prefs.inspector_mode;

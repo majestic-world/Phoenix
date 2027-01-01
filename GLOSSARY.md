@@ -26,6 +26,14 @@ Item da barra central associado a uma pasta de trabalho. Pode conter um terminal
 **Sessão de terminal**:
 Instância de um shell, de um **Agente** ou de um comando executado no terminal, com seu próprio histórico de saída. É exibida em um **Painel de terminal**.
 
+### Execução
+
+**Tarefa**:
+Comando que os arquivos de build da pasta aberta oferecem, como um alvo do Make ou um script do npm. Aparece no painel **Tarefas**.
+
+**Configuração de execução**:
+**Tarefa** ou comando do PowerShell salvo com um nome em um **Projeto**.
+
 ### Agentes e chat
 
 **Agente**:

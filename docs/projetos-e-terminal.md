@@ -16,6 +16,20 @@ Por padrão, a página usa o tamanho disponível na aba (**Desktop**). Escolha i
 
 A emulação usa Edge, não Safari. O Phoenix usa o [WebView2 Evergreen do Windows](https://developer.microsoft.com/microsoft-edge/webview2/#download) sob demanda, sem distribuir Chromium. Fechar a aba libera seu controlador. Sem esse runtime, as outras abas continuam disponíveis.
 
+## Tarefas e execução
+
+O painel **Tarefas**, na lateral direita, lista o que a pasta aberta oferece para executar:
+
+- **Configurações salvas:** as que você criou com **+**. Valem para todas as worktrees do projeto.
+- **Make, Cargo, npm, Gradle, Maven e Ant:** um grupo para cada arquivo de build na raiz da pasta. Alvos do Make e do Ant e scripts do npm vêm do próprio arquivo e se atualizam quando ele muda. Cargo, Gradle e Maven mostram as tarefas mais comuns.
+- **Carregar todas as tarefas**, no grupo do Gradle, executa o Gradle do projeto (`gradlew.bat`, se existir) para obter a lista completa, separada por grupo. Como isso roda os scripts de build, só acontece quando você pede.
+
+Clique duas vezes em uma tarefa, ou pressione `Enter` com ela em foco, para executar. Um clique só seleciona. O botão direito oferece **Executar**, **Parar**, **Ver saída** e, conforme a tarefa, **Salvar como configuração…**, **Editar configuração…** ou **Remover configuração**.
+
+O botão de executar no cabeçalho mostra o nome da última tarefa executada no projeto. Ele e o `F1` a repetem, inclusive depois de reabrir a IDE. Em janelas estreitas, o nome aparece só ao passar o mouse. Cada pasta tem uma execução por vez: iniciar outra tarefa encerra a anterior e os processos que ela abriu.
+
+O ícone gira enquanto a tarefa roda e fica vermelho se ela falhar. Ele gira mesmo com os efeitos de animação do Windows desligados; durante a execução, os menus do Phoenix também podem animar.
+
 ## Projetos, terminais e worktrees
 
 Se você cadastrar uma subpasta de um repositório, cada worktree abre a subpasta correspondente. Os terminais começam nela, mas o painel **Git** abrange a worktree inteira, inclusive alterações fora da subpasta. Usar `cd` no terminal não muda o alvo do painel. Duas abas na mesma worktree compartilham arquivos e índice; worktrees diferentes separam esses dados, não as permissões de acesso.

@@ -233,8 +233,10 @@ impl Review {
         .detach();
         cx.observe_window_activation(w, |v, w, cx| {
             v.window_active = w.is_window_active();
-            if v.window_active && v.visible && !v.busy {
-                v.refresh(cx)
+            if v.window_active && v.visible {
+                // Build files edited elsewhere while the window was in the background.
+                let _ = v.owner.update(cx, |p, cx| p.refresh_tasks(cx));
+                if !v.busy { v.refresh(cx) }
             }
         })
         .detach();
@@ -341,6 +343,9 @@ impl Review {
                 v.armed = false;
                 if !v.visible || !v.window_active { return; }
                 let changes = std::mem::take(&mut v.changes);
+                if changes & crate::changes::FILES != 0 {
+                    let _ = v.owner.update(cx, |p, cx| p.refresh_tasks(cx));
+                }
                 if v.uninitialized && changes == crate::changes::FILES {
                     v.refresh_plain_explorer(cx);
                 } else {

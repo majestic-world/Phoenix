@@ -74,6 +74,7 @@ enum InspectorMode {
     Files,
     Git,
     Split,
+    Tasks,
 }
 
 struct Phoenix {
@@ -111,6 +112,7 @@ struct Phoenix {
     project_pickers: HashMap<PathBuf, Entity<ColorPickerState>>,
     workspace_rail: Entity<workspace::WorkspacePart>,
     terminal_surface: Entity<workspace::WorkspacePart>,
+    tasks_view: Entity<workspace::WorkspacePart>,
     /// All visible panes share one invalidation scheduled for the next window frame.
     terminal_frame_scheduled: bool,
     footer_popover: Option<resources::FooterPopover>,
@@ -146,6 +148,7 @@ struct Phoenix {
     removing: Option<PathBuf>,
     /// The last run of a project's run configuration, by the folder it ran in.
     runs: HashMap<PathBuf, run::Run>,
+    tasks: run::TaskPanel,
     /// The project search tab used last; the search opens on it again.
     search_scope: search::Scope,
 }
@@ -583,6 +586,7 @@ fn main() {
                     let owner = cx.entity();
                     let workspace_rail = cx.new(|cx| workspace::WorkspacePart::new(&owner, Phoenix::workspace_bar, cx));
                     let terminal_surface = cx.new(|cx| workspace::WorkspacePart::new(&owner, |v, w, cx| v.surface(w, cx), cx));
+                    let tasks_view = cx.new(|cx| workspace::WorkspacePart::new(&owner, Phoenix::tasks_panel, cx));
                     let collapsed_projects = prefs.folders.iter().filter(|root| Some(*root) != prefs.current.as_ref()).cloned().collect();
                     let restoring_worktree = prefs.current.as_ref().is_some_and(|dir| !prefs.folders.contains(dir));
                     let mut phoenix = Phoenix {
@@ -593,6 +597,7 @@ fn main() {
                         workspace_focus,
                         removing: None,
                         runs: HashMap::new(),
+                        tasks: Default::default(),
                         search_scope: search::Scope::default(),
                         directory: prefs
                             .current
@@ -626,6 +631,7 @@ fn main() {
                         accent_pickers: None,
                         workspace_rail,
                         terminal_surface,
+                        tasks_view,
                         terminal_frame_scheduled: false,
                         footer_popover: None,
                         quotas,
