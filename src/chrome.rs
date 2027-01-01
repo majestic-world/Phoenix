@@ -299,7 +299,7 @@ fn tab_face(tab: &Tab, scale: f32, cx: &App) -> TabFace {
             SharedString::from(format!("{tool} · Chat")),
             format!("Chat {id}: {tool}"),
             format!("Conversa com {tool} #{id}"),
-            icon("icons/message-square.svg", palette().accent, 14.).into_any_element(),
+            agent_logo(tool, 14., scale).into_any_element(),
             true,
             !view.read(cx).running(),
         ),

@@ -13,6 +13,7 @@
 - O campo de mensagem cresce com o texto, até 12 linhas.
 - Ao rolar para cima, um botão leva de volta ao fim da conversa.
 - No Codex e no Claude Code, cada ferramenta ocupa uma só linha, com o que foi feito e o resultado dentro dela, em vez de linhas separadas com códigos internos.
+- A aba do chat mostra o ícone do agente, como as abas de terminal, no lugar do balão genérico.
 - Um chat novo sugere três pontos de partida. Clicar em um preenche o campo, sem enviar.
 - Os pedidos de aprovação aparecem em um cartão alinhado ao campo de mensagem, e as respostas não repetem mais o nome do agente.
 
