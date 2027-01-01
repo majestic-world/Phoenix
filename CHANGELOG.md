@@ -5,6 +5,9 @@
 ### Arquivos
 - Arquivos Go (`.go`) abertos pela árvore agora têm destaque de sintaxe.
 
+### Skills
+- A nova skill **inno-setup-creator** cria instaladores Windows com Inno Setup no estilo do Phoenix, sem tela de licença e com menos etapas: opções, progresso e conclusão. Ela procura o compilador nas pastas padrão, grava o caminho no Makefile e pergunta a você quando não o encontra.
+
 ## 0.22
 
 ### Skills

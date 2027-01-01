@@ -1,0 +1,4 @@
+interface:
+  display_name: "Inno Setup Creator"
+  short_description: "Instaladores Windows com o estilo do Phoenix"
+  default_prompt: "Use $inno-setup-creator para criar o instalador Windows deste app com Inno Setup e make dist."
