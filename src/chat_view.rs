@@ -590,25 +590,30 @@ impl Render for ChatView {
         let attachment_problem = self.attachments.problem(self.image_support);
         let status = self.status(attachment_problem);
         let scale = w.scale_factor();
-        let body = if self.timeline.is_empty() {
+        // A new conversation centers its greeting and composer; the first message docks it.
+        let empty = self.timeline.is_empty();
+        let body = if empty {
             div()
-                .flex_1()
-                .min_h_0()
+                .flex_none()
                 .flex()
                 .flex_col()
                 .items_center()
-                .justify_center()
-                .gap(px(7.))
+                .gap(px(8.))
+                .px(px(16.))
+                .pb(px(18.))
+                .text_center()
                 .child(agent_logo(self.tool, 32., scale))
                 .child(
                     div()
-                        .text_size(px(19.))
+                        .mt(px(8.))
+                        .text_size(px(26.))
+                        .line_height(px(34.))
                         .font_weight(FontWeight::MEDIUM)
                         .child(format!("Conversa com {}", self.tool)),
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(14.))
                         .text_color(rgb(palette().muted))
                         .child("Envie uma pergunta sobre este projeto."),
                 )
@@ -694,12 +699,10 @@ impl Render for ChatView {
         let paste_view = cx.weak_entity();
         let footer = div()
             .w_full()
-            .max_w(px(830.))
+            .max_w(px(780.))
             .min_w_0()
-            .rounded(px(17.))
+            .rounded(px(20.))
             .bg(rgb(palette().raised))
-            .border_1()
-            .border_color(rgb(palette().composer_border))
             .px(px(12.))
             .pt(px(9.))
             .pb(px(9.))
@@ -760,7 +763,7 @@ impl Render for ChatView {
                             .gap(px(6.))
                             .when_some(status, |d, (label, tone)| {
                                 d.child(div().size(px(5.)).rounded_full().flex_none().bg(rgb(tone)))
-                                    .child(div().truncate().text_size(px(11.)).text_color(rgb(palette().muted)).child(label))
+                                    .child(div().truncate().text_size(px(13.)).text_color(rgb(palette().muted)).child(label))
                             }),
                     )
                     .child(self.profile_controls(scale, cx))
@@ -779,6 +782,7 @@ impl Render for ChatView {
             .overflow_hidden()
             .flex()
             .flex_col()
+            .when(empty, |d| d.justify_center())
             .child(body)
             .when_some(self.question(cx), |d, q| d.child(q))
             .child(

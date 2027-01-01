@@ -862,18 +862,6 @@ impl Explorer {
             .when(!selected, |d| d.hover(|s| s.bg(rgb(palette().raised))))
             .cursor_pointer()
             .children(guides)
-            .when(selected, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(6.))
-                        .bottom(px(6.))
-                        .w(px(2.))
-                        .rounded_full()
-                        .bg(rgb(palette().accent)),
-                )
-            })
             .child(
                 div()
                     .flex_none()

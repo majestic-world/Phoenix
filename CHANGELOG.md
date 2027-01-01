@@ -2,6 +2,16 @@
 
 ## 0.25
 
+### Aparência
+- A janela ficou mais limpa, no estilo do Claude Desktop e do Codex: sem a textura de pontos na barra lateral, sem contornos em volta dos painéis e dos botões do cabeçalho, e com o rodapé discreto. No tema **Alto contraste**, os painéis mantêm o contorno.
+- **Nova sessão** e **Pesquisar** ficam no topo da barra lateral. Com a barra recolhida, os dois aparecem no cabeçalho.
+- Novo workspace, adicionar vários projetos, expandir e recolher todos agora ficam no menu **⋯** ao lado de **Projetos**.
+- As linhas de projetos e worktrees têm texto maior e ficam mais próximas, e a seleção usa só o fundo, também na árvore de arquivos.
+- A tela de nova sessão pergunta o que criar no projeto aberto e mostra o terminal e os agentes em uma lista compacta.
+- Um chat novo começa com a caixa de mensagem no centro; ela desce para o rodapé depois da primeira mensagem.
+- O tema **Grafite** usa cinzas mais escuros e próximos entre si.
+- A versão instalada saiu da barra de título e continua em **Preferências → Geral**.
+
 ### Projetos
 - Projetos sem worktrees adicionais ocupam uma única linha na barra lateral, com a branch à direita, e um clique já abre o projeto. A lista para expandir e recolher só aparece quando o projeto tem mais de uma worktree, inclusive logo após você criar uma.
 

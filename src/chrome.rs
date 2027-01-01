@@ -30,12 +30,10 @@ const TOOL_SVGS: [&str; TOOLS.len()] = [
 ];
 /// A provider mark that is not a chat tool.
 const DEEPSEEK_SVG: &str = include_str!("../assets/icons/deepseek.svg");
-/// Launcher tiles, tinted toward each mark's brand color.
-const TOOL_TILES: [u32; TOOLS.len()] = [0x1b2536, 0x2b2c33, 0x30231e, 0x272a3d, 0x242424];
 
 const INSPECTOR_DIVIDER: f32 = 8.;
 const INSPECTOR_CARD_BASIS: f32 = 240.;
-const ACTIVITY_BUTTON: f32 = 38.;
+const ACTIVITY_BUTTON: f32 = 34.;
 const TAB_GAP: f32 = 2.;
 /// Room for the button that lists the tabs the strip has no room for, with its count.
 const TAB_OVERFLOW: f32 = 50.;
@@ -112,8 +110,7 @@ pub(crate) fn deepseek_logo(dimension: f32, scale: f32) -> Img {
 
 pub(crate) fn agent_logo(tool: &str, dimension: f32, scale: f32) -> Img {
     let index = TOOLS.iter().position(|&(name, _)| name == tool).expect("known session tool");
-    // Monochrome marks need dark ink on a light tab. The launcher keeps the
-    // supplied white marks on their branded dark tiles in every appearance.
+    // The supplied monochrome marks are white; on light surfaces they need dark ink.
     let p = palette();
     let ink = match (p.light, tool) {
         (true, "Codex") => Some(("#ffffff", p.text)),
@@ -185,7 +182,7 @@ pub(crate) fn tool_frame(id: &'static str, title: impl Into<SharedString>) -> St
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(3.))
+        .rounded(px(6.))
         .cursor_pointer()
         .hover(|d| d.bg(wash(palette().text, 0.07)))
         .focus_visible(|d| d.bg(rgb(palette().focus)))
@@ -226,7 +223,7 @@ fn activity_button(
         .size(px(ACTIVITY_BUTTON))
         .rounded(px(8.))
         .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
-        .child(icon(path, if active { p.text } else { p.muted }, 20.))
+        .child(icon(path, if active { p.text } else { p.muted }, 18.))
         .when(changes > 0, |button| {
             let count: SharedString = if changes > 99 { "99+".into() } else { changes.to_string().into() };
             button.child(
@@ -252,23 +249,9 @@ fn activity_button(
         })
 }
 
-/// Header buttons sit together on one quiet plate, like a segmented control.
+/// Related header buttons, grouped by proximity alone.
 pub(crate) fn toolbar() -> Div {
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(px(2.))
-        .p(px(3.))
-        .rounded(px(4.))
-        .border_1()
-        .border_color(rgb(palette().line))
-        .bg(rgb(palette().raised))
-}
-
-/// Separates the actions from the view toggles inside a toolbar.
-fn toolbar_divider() -> Div {
-    div().w(px(1.)).h(px(16.)).mx(px(3.)).flex_none().bg(rgb(palette().line))
+    div().flex_none().flex().items_center().gap(px(2.))
 }
 
 /// Keep the unsaved marker visible even when a long name is truncated.
@@ -392,7 +375,7 @@ fn workspace_tab(
 ) -> impl IntoElement + use<> {
     let id = tab.id;
     let TabFace { label, tip, unsaved, body } = tab_face(tab, scale, cx);
-    let tab_radius = px(4.);
+    let tab_radius = px(6.);
     div()
         .id(("tab", id))
         .h(px(32.))
@@ -547,7 +530,7 @@ impl Phoenix {
             .with_size(px(HEADER_BUTTON_HEIGHT))
             .h(px(HEADER_BUTTON_HEIGHT))
             .min_w(px(HEADER_BUTTON_HEIGHT))
-            .rounded(px(3.))
+            .rounded(px(6.))
             .accessibility_id("attention-menu")
             .accessibility_label(format!("Notificações: {summary}"))
             .tooltip(summary)
@@ -627,77 +610,63 @@ impl Phoenix {
             })
     }
 
+    /// Whether the session chooser takes the central area: asked for, or for lack of tabs.
+    pub(crate) fn showing_launcher(&self) -> bool {
+        self.launcher_open || self.tabs.is_empty()
+    }
+
+    /// Open the session chooser, or go back from it to the tab it covers.
+    pub(crate) fn toggle_launcher(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.launcher_open && self.active != 0 {
+            self.activate_tab(self.active, w, cx);
+        } else {
+            self.launcher_open = true;
+            self.settings = false;
+            w.focus(&self.workspace_focus, cx);
+            cx.notify();
+        }
+    }
+
     fn launchpad(&self, scale: f32, cx: &Context<Self>) -> Div {
+        let title = if self.prefs.folders.is_empty() {
+            "Nova sessão".to_owned()
+        } else {
+            format!("O que vamos criar em {}?", self.prefs.project_name(&self.project_of(&self.directory)))
+        };
         let mut list = div()
             .flex()
             .flex_col()
             .w_full()
             .p(px(6.))
             .gap(px(2.))
-            .rounded(px(14.))
-            .border_1()
-            .border_color(rgb(palette().line))
+            .rounded(px(16.))
             .bg(rgb(palette().raised));
         for (i, (name, bin)) in TOOLS.iter().enumerate() {
-            let tile = TOOL_TILES[i];
             list = list.child(
                 div()
                     .id(("launch", i))
                     .role(Role::Button)
                     .aria_label(format!("Abrir {name}"))
-                    .h(px(58.))
+                    .tab_index(0)
+                    .h(px(44.))
                     .px(px(12.))
                     .flex()
                     .items_center()
-                    .gap(px(14.))
+                    .gap(px(12.))
                     .rounded(px(10.))
                     .cursor_pointer()
                     .hover(|d| d.bg(rgb(palette().selected)))
+                    .focus_visible(|d| d.bg(rgb(palette().focus)))
                     .on_click(cx.listener(move |v, _, w, cx| v.launch(i, w, cx)))
+                    .child(agent_logo(name, 18., scale))
+                    .child(div().flex_none().text_size(px(14.)).font_weight(FontWeight::MEDIUM).child(*name))
                     .child(
-                        div()
-                            .size(px(36.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(px(10.))
-                            .bg(rgb(tile))
-                            .child(tool_logo(i, 20., scale, None)),
+                        div().flex_1().min_w_0().truncate().text_size(px(13.))
+                            .text_color(rgb(palette().faint)).child(*bin),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .flex_col()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(*name),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_size(px(12.))
-                                    .text_color(rgb(palette().faint))
-                                    .child(*bin),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .px(px(7.))
-                            .py(px(2.))
-                            .rounded(px(6.))
-                            .border_1()
-                            .border_color(rgb(palette().line))
-                            .bg(rgb(palette().panel))
-                            .text_size(px(11.))
-                            .text_color(rgb(palette().muted))
-                            .child(format!("Ctrl {}", i + 1)),
+                        div().flex_none().text_size(px(13.)).text_color(rgb(palette().muted))
+                            .child(format!("Ctrl+{}", i + 1)),
                     ),
             );
         }
@@ -712,41 +681,39 @@ impl Phoenix {
             .child(
                 div()
                     .w_full()
-                    .max_w(px(500.))
+                    .max_w(px(560.))
                     .flex()
                     .flex_col()
-                    .gap(px(20.))
+                    .gap(px(28.))
                     .child(
                         div()
+                            .w_full()
                             .flex()
-                            .items_end()
-                            .justify_between()
-                            .px(px(4.))
+                            .flex_col()
+                            .items_center()
+                            .text_center()
+                            .gap(px(8.))
+                            .child(crate::art::mark(px(36.), None))
                             .child(
                                 div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(6.))
-                                    .child(
-                                        div()
-                                            .text_size(px(28.))
-                                            .line_height(px(34.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .child("Nova sessão"),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(14.))
-                                            .text_color(rgb(palette().muted))
-                                            .child(if self.prefs.agent_chat {
-                                                "Os agentes abrem no Chat. O PowerShell abre no terminal."
-                                            } else {
-                                                "Escolha o terminal ou agente."
-                                            }),
-                                    ),
+                                    .w_full()
+                                    .mt(px(8.))
+                                    .text_size(px(26.))
+                                    .line_height(px(34.))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(title),
                             )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .text_size(px(14.))
+                                    .text_color(rgb(palette().muted))
+                                    .child(if self.prefs.agent_chat {
+                                        "Os agentes abrem no Chat. O PowerShell abre no terminal."
+                                    } else {
+                                        "Escolha o terminal ou agente."
+                                    }),
+                            ),
                     )
                     .child(list),
             )
@@ -761,24 +728,23 @@ impl Phoenix {
                 .child(div().min_w_0().max_w(px(94.)).truncate().text_color(rgb(palette().muted))
                     .child(parent.to_string_lossy().into_owned()))
                 .child(icon("icons/chevron-right.svg", palette().faint, 11.)))
-            .child(div().min_w_0().truncate().font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(palette().text)).child(folder_name(&directory)))
+            .child(div().min_w_0().truncate()
+                .text_color(rgb(palette().muted)).child(folder_name(&directory)))
             .tooltip(move |w, cx| Tooltip::new(directory.display().to_string()).build(w, cx));
         let repo = self.review.as_ref().and_then(|review| review.read(cx).repo.as_ref());
         div().id("workspace-status").role(Role::Group).aria_label("Status do projeto")
             .flex_none().flex().items_center().h(px(34.)).px(px(9.)).gap(px(10.))
             // GPUI clips to the card's box, not its curve: follow the inside of its 12 px border.
             .rounded_b(px(11.))
-            .border_t_1().border_color(rgb(palette().line)).bg(rgb(palette().raised)).text_size(px(12.))
+            .bg(rgb(palette().panel)).text_size(px(13.))
             .child(div().flex_1().min_w_0().flex().items_center().gap(px(9.)).overflow_hidden()
                 .child(folder)
                 .when_some(repo, |d, repo| {
                     let branch = SharedString::from(repo.branch.clone());
                     d.child(div().id("footer-branch").min_w_0().max_w(px(208.)).h(px(21.))
-                        .flex().items_center().gap(px(4.)).px(px(7.)).rounded(px(6.))
-                        .bg(rgb(palette().accent_soft)).text_color(rgb(palette().accent)).text_size(px(11.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(icon("icons/git-branch.svg", palette().accent, 12.))
+                        .flex().items_center().gap(px(5.))
+                        .text_color(rgb(palette().muted))
+                        .child(icon("icons/git-branch.svg", palette().muted, 13.))
                         .child(div().min_w_0().truncate().child(branch.clone()))
                         .tooltip(move |w, cx| Tooltip::new(branch.clone()).build(w, cx)))
                 }))
@@ -788,12 +754,11 @@ impl Phoenix {
                     .bg(rgb(palette().accent_soft)).text_color(rgb(palette().text))
                     .child(icon("icons/check.svg", palette().accent, 14.)).child("Elemento copiado"))
             })
-            .child(div().w(px(1.)).h(px(14.)).flex_none().bg(rgb(palette().selected)))
             .children(self.limits_button(cx))
             .child(div().id("resources").role(Role::Button).aria_label("Gerenciador de recursos")
                 .tab_index(0).cursor_pointer().flex_none().flex().items_center()
                 .gap(px(6.)).h(px(25.)).px(px(6.)).rounded(px(6.))
-                .text_color(rgb(palette().text)).font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(palette().muted))
                 .hover(|d| d.bg(rgb(palette().selected))).focus_visible(|d| d.bg(rgb(palette().focus)))
                 .on_click(cx.listener(|v, _, w, cx| v.open_resources(w, cx)))
                 .child(icon("icons/activity.svg", palette().muted, 14.)).child("Recursos")
@@ -891,7 +856,7 @@ impl Phoenix {
             self.explorer = Some(explorer);
         }
         let document = self.active_document();
-        let launchpad = self.launcher_open || self.tabs.is_empty();
+        let launchpad = self.showing_launcher();
         let session = self.session();
         let showing_terminal = !self.settings && !launchpad && session.is_some();
         // The native browser child sits above GPUI popovers, not behind them.
@@ -950,8 +915,6 @@ impl Phoenix {
             .flex_none()
             .gap_1()
             .px_2()
-            .border_b_1()
-            .border_color(rgb(palette().line))
             .child(
                 toolbar().child(
                     tool_button(
@@ -985,34 +948,19 @@ impl Phoenix {
                 toolbar()
                     .child(self.new_tab_menu(cx))
                     .child(self.run_button(width >= 1000. || (width >= 700. && !(nav && inspect)), cx))
-                    .child(toolbar_divider())
                     .child(self.attention_menu(attention_open.clone(), cx))
-                    .child(tool_button("project-search", "Pesquisar no projeto (F3)", "icons/search.svg", false)
-                        .aria_description("Atalho: F3")
-                        .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))))
+                    // The rail offers both while it is open.
+                    .when(!nav, |bar| bar
+                        .child(tool_button("header-search", "Pesquisar", "icons/search.svg", false)
+                            .aria_description("Atalho: F3")
+                            .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))))
+                        .child(tool_button("header-session-chooser", "Nova sessão", "icons/square-pen.svg",
+                            launchpad && !self.settings)
+                            .aria_description("Escolher PowerShell, Codex, Claude Code, Oh My Pi ou OpenCode")
+                            .on_click(cx.listener(|v, _, w, cx| v.toggle_launcher(w, cx)))))
                     .child(tool_button("browser", "Navegador do projeto", "icons/globe.svg",
                         self.browser_tab().is_some() && !launchpad && !self.settings)
                         .on_click(cx.listener(|v, _, w, cx| v.open_browser(w, cx))))
-                    .child(
-                        tool_button(
-                            "session-chooser",
-                            "Nova sessão",
-                            "icons/house.svg",
-                            launchpad,
-                        )
-                        .aria_description("Escolher PowerShell, Codex, Claude Code, Oh My Pi ou OpenCode")
-                        .aria_expanded(launchpad)
-                        .on_click(cx.listener(|v, _, w, cx| {
-                            if v.launcher_open && v.active != 0 {
-                                v.activate_tab(v.active, w, cx);
-                            } else {
-                                v.launcher_open = true;
-                                v.settings = false;
-                                w.focus(&v.workspace_focus, cx);
-                                cx.notify();
-                            }
-                        })),
-                    )
                     .child(
                         tool_button(
                             "inspector",
@@ -1099,7 +1047,7 @@ impl Phoenix {
             .flex_col()
             .rounded(px(12.))
             .border_1()
-            .border_color(rgb(palette().line))
+            .border_color(rgb(palette().card_edge))
             .bg(rgb(palette().panel))
             .overflow_hidden()
             .child(header)
@@ -1155,7 +1103,7 @@ impl Phoenix {
                     .bg(rgb(palette().panel))
                     .rounded(px(12.))
                     .border_1()
-                    .border_color(rgb(palette().line))
+                    .border_color(rgb(palette().card_edge))
                     .overflow_hidden()
             };
             // Cached: terminal output re-renders the window every frame, and these

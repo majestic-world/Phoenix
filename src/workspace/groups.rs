@@ -373,12 +373,12 @@ impl Phoenix {
             .group(id.clone())
             .aria_expanded(open)
             .w_full()
-            .h(px(26.))
+            .h(px(30.))
             .flex_shrink_0()
             .gap(px(8.))
             .px(px(8.))
-            .rounded(px(7.))
-            .text_size(px(12.))
+            .rounded(px(4.))
+            .text_size(px(13.))
             .on_click(cx.listener(move |v, _, _, cx| {
                 if !v.collapsed_workspaces.remove(&toggle) {
                     v.collapsed_workspaces.insert(toggle.clone());
@@ -394,24 +394,24 @@ impl Phoenix {
             )
             .child(
                 div()
-                    .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(rgb(if active { palette().text } else { palette().muted }))
                     .child(name.to_owned()),
             )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(px(13.))
+                    .text_color(rgb(palette().faint))
+                    .child(members.len().to_string()),
+            )
+            .child(div().flex_1())
             .when(!open && live > 0, |r| r.child(live_count(live)))
             .when(pending > 0, |r| r
                 .aria_description(attention_summary(pending))
                 .child(attention_badge(pending.to_string())))
-            .child(
-                div()
-                    .flex_none()
-                    .text_size(px(11.))
-                    .text_color(rgb(palette().faint))
-                    .child(members.len().to_string()),
-            )
             .child({
                 let workspace = name.to_owned();
                 small_button(format!("add-project-{k}"), format!("Adicionar projeto em {name}"), "icons/plus.svg")
@@ -455,24 +455,22 @@ impl Phoenix {
                         .item(item("Excluir workspace", "icons/trash.svg", Entry::Danger, Phoenix::remove_workspace))
                 }
             });
-        let group = div().flex().flex_col().gap(px(6.)).child(header);
+        let group = div().flex().flex_col().gap(px(2.)).child(header);
         if !open {
             return group;
         }
         let mut body = div()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .ml(px(15.))
-            .pl(px(6.))
-            .border_l_1()
-            .border_color(rgb(palette().line));
+            .gap(px(2.))
+            .pl(px(14.))
+            .pb(px(8.));
         if members.is_empty() {
             body = body.child(
                 div()
                     .px(px(8.))
                     .py(px(4.))
-                    .text_size(px(12.))
+                    .text_size(px(13.))
                     .text_color(rgb(palette().faint))
                     .child("Vazio. Mova projetos para cá pelo menu de contexto."),
             );

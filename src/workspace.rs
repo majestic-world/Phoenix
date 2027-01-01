@@ -9,9 +9,10 @@ use crate::{
 use anyhow::{Context as _, Result};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
-    Icon,
+    Icon, Sizable,
+    button::{Button, ButtonVariants},
     color_picker::{ColorPicker, ColorPickerEvent, ColorPickerState},
-    menu::{ContextMenuExt, PopupMenu, PopupMenuItem},
+    menu::{ContextMenuExt, DropdownMenu, PopupMenu, PopupMenuItem},
     scroll::ScrollableElement,
     tooltip::Tooltip,
 };
@@ -562,11 +563,21 @@ pub(crate) fn copy_with_check<T: 'static>(
     .detach();
 }
 
-/// GPUI accepts one hover style per element, so each button names its hover fill here.
+/// A borderless button; keyboard focus shows as a stronger fill than hover or selection.
 fn button(
     id: impl Into<SharedString>,
     label: impl Into<SharedString>,
     hover: Rgba,
+) -> Stateful<Div> {
+    filled_button(id, label, hover, wash(palette().text, 0.18))
+}
+
+/// GPUI accepts one hover and one focus style per element, so each button names both here.
+fn filled_button(
+    id: impl Into<SharedString>,
+    label: impl Into<SharedString>,
+    hover: Rgba,
+    focus: Rgba,
 ) -> Stateful<Div> {
     let id = id.into();
     div()
@@ -578,14 +589,12 @@ fn button(
         .flex()
         .items_center()
         .min_w_0()
-        .border_1()
-        .border_color(transparent_black())
         .rounded(px(8.))
         .text_size(px(14.))
         .text_color(rgb(palette().text))
         .cursor_pointer()
         .hover(move |s| s.bg(hover))
-        .focus_visible(|s| s.border_color(rgb(palette().accent)))
+        .focus_visible(move |s| s.bg(focus))
 }
 
 pub(crate) fn action_button(
@@ -595,7 +604,7 @@ pub(crate) fn action_button(
     (fill, text, hover): (u32, u32, u32),
 ) -> Stateful<Div> {
     let label = label.into();
-    button(id, label.clone(), rgb(hover))
+    filled_button(id, label.clone(), rgb(hover), rgb(hover))
         .justify_center()
         .px(px(10.))
         .py(px(4.))
@@ -612,8 +621,7 @@ pub fn action(
     label: impl Into<SharedString>,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    action_button(id, label, on_click, (palette().raised, palette().text, palette().selected))
-        .border_color(rgb(palette().line))
+    action_button(id, label, on_click, (palette().selected, palette().text, palette().selected_hover))
 }
 
 pub fn primary_action(
@@ -716,7 +724,7 @@ fn live_count(sessions: usize) -> Div {
         .flex()
         .items_center()
         .gap(px(5.))
-        .text_size(px(11.))
+        .text_size(px(13.))
         .text_color(rgb(palette().muted))
         .child(div().size(px(6.)).rounded_full().bg(rgb(palette().git_added)))
         .child(sessions.to_string())
@@ -735,38 +743,31 @@ enum Place {
     Linked,
 }
 
-// Even halftone dots across the rail.
-fn dot_field() -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        |bounds, _, window, _| {
-            const STEP: f32 = 8.;
-            const SIDE: f32 = 1.;
-            let dot = rgba(palette().rail_dot << 8 | 0x2e);
-            let width = f32::from(bounds.size.width);
-            let height = f32::from(bounds.size.height);
-            let mut y = STEP / 2.;
-            while y < height {
-                let mut x = STEP / 2.;
-                while x < width {
-                    window.paint_quad(
-                        fill(
-                            Bounds::new(
-                                bounds.origin + point(px(x - SIDE / 2.), px(y - SIDE / 2.)),
-                                size(px(SIDE), px(SIDE)),
-                            ),
-                            dot,
-                        )
-                        .corner_radii(px(SIDE / 2.)),
-                    );
-                    x += STEP;
-                }
-                y += STEP;
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
+/// A command at the top or bottom of the rail: a glyph, its name and its shortcut.
+fn rail_command(
+    id: &'static str,
+    label: &'static str,
+    glyph: &'static str,
+    shortcut: Option<&'static str>,
+    active: bool,
+) -> Stateful<Div> {
+    let p = palette();
+    button(id, label, if active { rgb(p.selected) } else { wash(p.text, 0.06) })
+        .aria_selected(active)
+        .when_some(shortcut, |r, keys| r.aria_description(format!("Atalho: {keys}")))
+        .w_full()
+        .h(px(32.))
+        .flex_none()
+        .gap(px(9.))
+        .px(px(8.))
+        .rounded(px(4.))
+        .text_size(px(14.))
+        .when(active, |r| r.bg(rgb(p.selected)))
+        .child(svg().path(glyph).size(px(16.)).flex_none().text_color(rgb(if active { p.text } else { p.muted })))
+        .child(div().flex_1().min_w_0().truncate().child(label))
+        .when_some(shortcut, |r, keys| {
+            r.child(div().flex_none().text_size(px(13.)).text_color(rgb(p.faint)).child(keys))
+        })
 }
 
 /// A registered folder is always an exact navigation target. Each worktree is listed by
@@ -1096,26 +1097,43 @@ impl Phoenix {
                 .child(svg().path(glyph).size(px(14.)).text_color(rgb(palette().muted)))
                 .tooltip(move |w, cx| Tooltip::new(label).build(w, cx))
         };
-        let collapse = tool("collapse-all", "Recolher todos", "icons/chevrons-down-up.svg").on_click(
-            cx.listener(|v, _, _, cx| {
-                v.restoring_worktree = false;
-                v.collapsed_projects.extend(v.prefs.folders.iter().cloned());
-                v.collapsed_workspaces.extend(v.prefs.workspaces.iter().cloned());
-                cx.notify();
-            }),
-        );
-        let expand = tool("expand-all", "Expandir todos", "icons/chevrons-up-down.svg").on_click(
-            cx.listener(|v, _, _, cx| {
-                v.restoring_worktree = false;
-                v.collapsed_projects.clear();
-                v.collapsed_workspaces.clear();
-                cx.notify();
-            }),
-        );
-        let group = tool("add-workspace", "Novo workspace", "icons/layers-plus.svg")
-            .on_click(cx.listener(|v, _, w, cx| v.ask_new_workspace(None, w, cx)));
-        let batch = tool("add-many", "Adicionar vários projetos", "icons/folders.svg")
-            .on_click(cx.listener(|v, _, w, cx| v.open_batch_add(w, cx)));
+        let owner = cx.weak_entity();
+        let options = Button::new("project-options")
+            .ghost()
+            .with_size(px(24.))
+            .size(px(24.))
+            .rounded(px(6.))
+            .accessibility_id("project-options")
+            .accessibility_label("Opções de projetos")
+            .tooltip("Opções de projetos")
+            .cursor_pointer()
+            .child(svg().path("icons/ellipsis.svg").size(px(14.)).text_color(rgb(palette().muted)))
+            .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                let item = |label: &'static str,
+                            glyph: &'static str,
+                            run: fn(&mut Phoenix, &mut Window, &mut Context<Phoenix>)| {
+                    let owner = owner.clone();
+                    menu_entry(label, glyph, Entry::Normal).on_click(move |_, w, cx| {
+                        let _ = owner.update(cx, |v, cx| run(v, w, cx));
+                    })
+                };
+                menu.min_w(px(220.))
+                    .item(item("Novo workspace", "icons/layers-plus.svg", |v, w, cx| v.ask_new_workspace(None, w, cx)))
+                    .item(item("Adicionar vários projetos", "icons/folders.svg", |v, w, cx| v.open_batch_add(w, cx)))
+                    .separator()
+                    .item(item("Expandir todos", "icons/chevrons-up-down.svg", |v, _, cx| {
+                        v.restoring_worktree = false;
+                        v.collapsed_projects.clear();
+                        v.collapsed_workspaces.clear();
+                        cx.notify();
+                    }))
+                    .item(item("Recolher todos", "icons/chevrons-down-up.svg", |v, _, cx| {
+                        v.restoring_worktree = false;
+                        v.collapsed_projects.extend(v.prefs.folders.iter().cloned());
+                        v.collapsed_workspaces.extend(v.prefs.workspaces.iter().cloned());
+                        cx.notify();
+                    }))
+            });
         let add = tool("add", "Adicionar projeto", "icons/plus.svg")
             .on_click(cx.listener(|v, _, w, cx| v.add_project(None, w, cx)));
         let only = self.prefs.favorites_only;
@@ -1143,12 +1161,13 @@ impl Phoenix {
             v.persist();
             cx.notify();
         }));
-        let mut projects = div().flex().flex_col().gap(px(14.)).child(
+        let mut projects = div().flex().flex_col().gap(px(2.)).child(
             div()
                 .flex()
                 .items_center()
                 .justify_between()
-                .pl(px(10.))
+                .pb(px(4.))
+                .pl(px(8.))
                 .pr(px(4.))
                 .child(section_title("Projetos"))
                 .child(
@@ -1157,10 +1176,7 @@ impl Phoenix {
                         .items_center()
                         .gap(px(2.))
                         .child(favorites)
-                        .child(collapse)
-                        .child(expand)
-                        .child(group)
-                        .child(batch)
+                        .child(options)
                         .child(add),
                 ),
         );
@@ -1222,9 +1238,9 @@ impl Phoenix {
         if only && shown == 0 && !self.prefs.folders.is_empty() {
             projects = projects.child(
                 div()
-                    .px(px(10.))
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .px(px(8.))
+                    .text_size(px(13.))
+                    .line_height(px(19.))
                     .text_color(rgb(palette().faint))
                     .child("Nenhum favorito. Marque projetos com a estrela pelo menu de contexto."),
             );
@@ -1412,28 +1428,19 @@ impl Phoenix {
         let id = format!("project-{i}");
         let toggle = root.to_path_buf();
         let target = sole.map(|(path, _)| path.to_path_buf());
-        let header = button(id.clone(), label, wash(palette().text, 0.06))
+        let selected = sole.is_some() && active;
+        let hover = if selected { rgb(palette().selected) } else { wash(palette().text, 0.06) };
+        let header = button(id.clone(), label, hover)
             .group(id.clone())
             .map(|r| if sole.is_some() { r.aria_selected(active) } else { r.aria_expanded(open) })
-            .when(sole.is_some() && active, |r| {
-                r.relative().bg(wash(tint, 0.14)).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(6.))
-                        .bottom(px(6.))
-                        .w(px(2.))
-                        .rounded_full()
-                        .bg(rgb(tint)),
-                )
-            })
+            .when(selected, |r| r.bg(rgb(palette().selected)))
             .w_full()
-            .h(px(26.))
+            .h(px(30.))
             .flex_shrink_0()
             .gap(px(8.))
             .px(px(8.))
             .rounded(px(4.))
-            .text_size(px(12.))
+            .text_size(px(13.))
             .on_click(cx.listener(move |v, _, w, cx| {
                 if let Some(target) = &target {
                     v.choose(target.clone(), w, cx);
@@ -1449,7 +1456,7 @@ impl Phoenix {
                     .id(format!("project-color-{i}"))
                     .relative()
                     .flex_none()
-                    .size(px(16.))
+                    .size(px(18.))
                     // Choosing a color must not also fold or open the project.
                     .on_click(|_, _, cx| cx.stop_propagation())
                     // The picker's own trigger stays invisible underneath and takes the clicks;
@@ -1457,7 +1464,7 @@ impl Phoenix {
                     .child(
                         div().absolute().inset_0().child(
                             ColorPicker::new(picker)
-                                .icon(Icon::empty().size(px(16.)))
+                                .icon(Icon::empty().size(px(18.)))
                                 .accessibility_label(format!("Cor do projeto {name}")),
                         ),
                     )
@@ -1503,8 +1510,8 @@ impl Phoenix {
                         .flex_none()
                         .max_w(px(110.))
                         .truncate()
-                        .text_size(px(11.))
-                        .text_color(rgb(palette().muted))
+                        .text_size(px(13.))
+                        .text_color(rgb(palette().faint))
                         .child(branch),
                 )
             })
@@ -1665,7 +1672,7 @@ impl Phoenix {
             return group;
         }
         // Worktree rows sit indented under their project's name.
-        let mut rows = div().flex().flex_col().gap(px(1.)).pl(px(12.));
+        let mut rows = div().flex().flex_col().gap(px(1.)).pl(px(18.));
         for (j, (path, tree)) in project_places(root, trees).enumerate() {
             let place = match tree {
                 None => Place::Root,
@@ -1745,29 +1752,17 @@ impl Phoenix {
             }
         };
         let target = path.to_path_buf();
-        button(id.clone(), label, wash(palette().text, 0.06))
+        button(id.clone(), label, if selected { rgb(palette().selected) } else { wash(palette().text, 0.06) })
             .group(id)
-            .relative()
             .w_full()
-            .h(px(28.))
+            .h(px(30.))
             .flex_shrink_0()
             .gap(px(8.))
             .px(px(8.))
             .rounded(px(4.))
             .text_size(px(13.))
             .text_color(rgb(palette().text))
-            .when(selected, |r| {
-                r.bg(wash(tint, 0.14)).child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(7.))
-                        .bottom(px(7.))
-                        .w(px(2.))
-                        .rounded_full()
-                        .bg(rgb(tint)),
-                )
-            })
+            .when(selected, |r| r.bg(rgb(palette().selected)))
             .aria_description(counts.describe(&full))
             .aria_selected(selected)
             .tooltip(move |w, cx| Tooltip::new(full.clone()).build(w, cx))
@@ -1794,38 +1789,25 @@ impl Phoenix {
 
     pub(crate) fn workspace_bar(&mut self, w: &mut Window, cx: &mut Context<Self>) -> Div {
         self.sync_project_pickers(w, cx);
-        let open = self.settings;
-        let settings = button("settings", "Preferências", rgb(palette().raised))
-            .aria_selected(open)
-            .aria_description("Atalho: Ctrl+,")
-            .w_full()
-            .h(px(30.))
-            .gap(px(9.))
-            .px(px(8.))
-            .rounded(px(7.))
-            .text_size(px(13.))
-            .text_color(rgb(if open { palette().text } else { palette().muted }))
-            .when(open, |r| r.bg(rgb(palette().selected)))
-            .on_click(cx.listener(|v, _, w, cx| v.toggle_settings(w, cx)))
+        let commands = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(1.))
+            .px(px(4.))
+            .pt(px(4.))
+            .pb(px(12.))
             .child(
-                svg()
-                    .path("icons/settings.svg")
-                    .size(px(15.))
-                    .flex_none()
-                    .text_color(rgb(if open { palette().accent } else { palette().muted })),
+                rail_command("session-chooser", "Nova sessão", "icons/square-pen.svg", None, false)
+                    .aria_description("Escolher PowerShell, Codex, Claude Code, Oh My Pi ou OpenCode")
+                    .on_click(cx.listener(|v, _, w, cx| v.toggle_launcher(w, cx))),
             )
-            .child(div().flex_1().child("Preferências"))
             .child(
-                div()
-                    .flex_none()
-                    .px(px(5.))
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(rgb(palette().line))
-                    .text_size(px(11.))
-                    .text_color(rgb(palette().faint))
-                    .child("Ctrl+,"),
+                rail_command("project-search", "Pesquisar", "icons/search.svg", Some("F3"), false)
+                    .on_click(cx.listener(|v, _, w, cx| v.open_search(w, cx))),
             );
+        let settings = rail_command("settings", "Preferências", "icons/settings.svg", Some("Ctrl+,"), self.settings)
+            .on_click(cx.listener(|v, _, w, cx| v.toggle_settings(w, cx)));
         div()
             .size_full()
             .min_w_0()
@@ -1836,8 +1818,7 @@ impl Phoenix {
             .bg(rgb(palette().frame))
             .text_color(rgb(palette().text))
             .text_size(px(14.))
-            .relative()
-            .child(dot_field())
+            .child(commands)
             .child(
                 div()
                     .id("workspace-navigation")
@@ -1848,23 +1829,10 @@ impl Phoenix {
                     .min_h_0()
                     .overflow_y_scrollbar()
                     .px(px(4.))
-                    .py(px(8.))
+                    .pb(px(8.))
                     .child(self.projects(cx)),
             )
-            .child(
-                // Solid footer: the dot field would otherwise run behind the label.
-                div()
-                    .flex_shrink_0()
-                    .bg(rgb(palette().frame))
-                    .border_t_1()
-                    .border_color(rgb(palette().line))
-                    .px(px(6.))
-                    // The window's 8px bottom margin sits below; this centers the button
-                    // between the divider and the window edge.
-                    .pt(px(12.))
-                    .pb(px(0.))
-                    .child(settings),
-            )
+            .child(div().flex_none().px(px(4.)).pt(px(8.)).child(settings))
     }
 }
 

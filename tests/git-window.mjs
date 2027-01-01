@@ -196,7 +196,8 @@ export async function verifyParkedGitQueue(computer, executable, { switchBranch 
       await (await get('Preparar')).click();
       await get(`Preparada: ${file}`, 'button');
     };
-    await pressButton(win, 'Expandir todos');
+    await pressButton(win, 'Opções de projetos');
+    await (await get('Expandir todos', 'menuitem')).click();
     await pressButton(win, 'Publicar branch');
     await until(async () => (await readFile(join(a, '.git', 'push-started'), 'utf8').catch(() => '')) === 'waiting', 'The local push did not reach its hook');
     assert.equal((await get('Publicar branch', 'button')).enabled, false);

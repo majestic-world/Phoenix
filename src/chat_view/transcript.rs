@@ -463,13 +463,9 @@ impl ChatView {
                         .max_w(relative(0.82))
                         .when(!first || !last, |d| d.w(relative(0.82)))
                         .px(px(14.))
-                        .bg(rgb(palette().accent_soft))
-                        .when(first, |d| {
-                            d.pt(px(9.)).rounded_tl(px(14.)).rounded_tr(px(14.))
-                        })
-                        .when(last, |d| {
-                            d.pb(px(9.)).rounded_bl(px(14.)).rounded_br(px(4.))
-                        })
+                        .bg(rgb(palette().raised))
+                        .when(first, |d| d.pt(px(9.)).rounded_t(px(16.)))
+                        .when(last, |d| d.pb(px(9.)).rounded_b(px(16.)))
                         .text_size(px(14.))
                         .line_height(px(21.))
                         .when(first && !message.images.is_empty(), |bubble| {

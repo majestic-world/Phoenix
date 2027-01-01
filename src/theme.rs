@@ -63,10 +63,10 @@ pub struct Palette {
     pub compare: u32,
     pub input: u32,
     pub ring: u32,
-    pub composer_border: u32,
     pub selected_hover: u32,
     pub graph_line: u32,
-    pub rail_dot: u32,
+    /// Outline of the main cards: invisible unless the theme needs one to tell them from the frame.
+    pub card_edge: u32,
     pub scrim: u32,
     pub track: u32,
     pub thumb: u32,
@@ -93,8 +93,8 @@ const DARK: Palette = Palette {
     danger_fill: 0xc94a3f, danger_hover: 0xd95b50, danger_badge: 0x3a1f1d,
     danger_ink: 0xf0907f, unpushed: 0xe8a35a, compare: 0x9bc6b4,
     commit_pushed: 0x77bafa, commit_unpushed: 0xb995f4,
-    input: 0x2e2f37, ring: 0x4a4c58, composer_border: 0x33333b,
-    selected_hover: 0x2f3038, graph_line: 0x3b3c48, rail_dot: 0x9496a8,
+    input: 0x2e2f37, ring: 0x4a4c58,
+    selected_hover: 0x2f3038, graph_line: 0x3b3c48, card_edge: 0x141519,
     scrim: 0x05050799,
     track: 0x42434b, thumb: 0xffffff, tick_on: 0x777880, tick_off: 0xa4a5ae,
     effort_border: 0x35363e, terminal_text: 0xe6e5eb, cursor: 0xd0c8ea,
@@ -113,13 +113,17 @@ const LIGHT: Palette = harmonize(Palette {
     git_renamed: 0x225b99, git_conflict: 0x8d3688,
     commit_pushed: 0x1f5b9f, commit_unpushed: 0x6942aa, light: true, ..DARK
 });
-const CONTRAST: Palette = harmonize(Palette {
-    frame: 0x000000, panel: 0x080808, raised: 0x161616, selected: 0x333333,
-    line: 0xb6b6b6, focus: 0x52441a, text: 0xffffff, muted: 0xeeeeee, faint: 0xc2c2c2,
-    accent: 0xffd400, accent_hover: 0xffea78, accent_soft: 0x352e0a,
-    git_added: 0x93f2ac, git_modified: 0xffda85, git_deleted: 0xff9a9a,
-    git_renamed: 0x8ddaff, git_conflict: 0xffb0f2, ..DARK
-});
+const CONTRAST: Palette = {
+    let mut p = harmonize(Palette {
+        frame: 0x000000, panel: 0x080808, raised: 0x161616, selected: 0x333333,
+        line: 0xb6b6b6, focus: 0x52441a, text: 0xffffff, muted: 0xeeeeee, faint: 0xc2c2c2,
+        accent: 0xffd400, accent_hover: 0xffea78, accent_soft: 0x352e0a,
+        git_added: 0x93f2ac, git_modified: 0xffda85, git_deleted: 0xff9a9a,
+        git_renamed: 0x8ddaff, git_conflict: 0xffb0f2, ..DARK
+    });
+    p.card_edge = p.line;
+    p
+};
 const ATLANTIC: Palette = harmonize(Palette {
     frame: 0x0a1725, panel: 0x102437, raised: 0x193247, selected: 0x274459,
     line: 0x365567, focus: 0x255762, text: 0xe8f4fa, muted: 0xb0c6d4, faint: 0x90aabc,
@@ -127,10 +131,10 @@ const ATLANTIC: Palette = harmonize(Palette {
     git_added: 0x8ad7a6, git_modified: 0xf2c682, git_deleted: 0xff9a96,
     git_renamed: 0x8fcaf9, git_conflict: 0xe8a7e4, ..DARK
 });
-// Neutral graphite: a #2a2a2a frame around #171717 panels, with a soft white accent.
+// Neutral graphite: a #212121 frame around #181818 panels, with a soft white accent.
 const GRAPHITE: Palette = harmonize(Palette {
-    frame: 0x2a2a2a, panel: 0x171717, raised: 0x222222, selected: 0x333333,
-    line: 0x333333, focus: 0x3a3a3a, text: 0xe6e6e6, muted: 0xb3b3b3, faint: 0x8c8c8c,
+    frame: 0x212121, panel: 0x181818, raised: 0x262626, selected: 0x333333,
+    line: 0x2e2e2e, focus: 0x3d3d3d, text: 0xececec, muted: 0xb0b0b0, faint: 0x8c8c8c,
     accent: 0xd9d9d9, accent_hover: 0xf2f2f2, accent_soft: 0x2c2c2c,
     git_added: 0x82d99f, git_modified: 0xded47e, git_deleted: 0xf29d79,
     git_renamed: 0x80bbff, git_conflict: 0xb38cff, ..DARK
@@ -167,10 +171,9 @@ const fn harmonize(mut p: Palette) -> Palette {
     p.compare = p.git_added;
     p.input = p.line;
     p.ring = p.accent;
-    p.composer_border = p.line;
     p.selected_hover = p.focus;
     p.graph_line = p.line;
-    p.rail_dot = p.muted;
+    p.card_edge = p.panel;
     p.scrim = if p.light { p.text << 8 | 0x70 } else { 0x000000b0 };
     p.track = p.line;
     p.thumb = p.text;

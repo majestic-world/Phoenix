@@ -380,7 +380,8 @@ export async function verifyAgentResume(computer, executable) {
     await click('Preferências');
     await (await get('Retomar sessões de agentes')).click();
     await until(async () => JSON.parse(await readFile(prefs, 'utf8')).resume_agents, 'Resume setting not saved');
-    await click('Expandir todos');
+    await click('Opções de projetos');
+    await (await get('Expandir todos')).click();
     const ids = [];
     for (const [i, name] of names.entries()) {
       await click(`Abrir: ${name}`);

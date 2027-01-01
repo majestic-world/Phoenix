@@ -281,7 +281,7 @@ impl Phoenix {
         Some(div().id("limits").role(Role::Button).aria_label(format!("Limites de uso: {}", summary.join(", ")))
             .tab_index(0).cursor_pointer().flex_none().flex().items_center()
             .gap(px(8.)).h(px(25.)).px(px(6.)).rounded(px(6.))
-            .text_color(rgb(palette().text)).font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(palette().muted))
             .hover(|d| d.bg(rgb(palette().selected))).focus_visible(|d| d.bg(rgb(palette().focus)))
             .on_click(cx.listener(|v, _, w, cx| v.open_limits(w, cx)))
             .child(glyph("icons/gauge.svg", palette().muted, 14.)).child("Limites")

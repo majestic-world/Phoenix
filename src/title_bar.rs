@@ -99,14 +99,6 @@ impl Phoenix {
                     .text_color(rgb(if active { palette().text } else { palette().muted }))
                     .child("Phoenix"),
             )
-            .child(
-                div()
-                    .flex_none()
-                    .ml(px(-4.))
-                    .text_size(px(11.))
-                    .text_color(rgb(palette().faint))
-                    .child(concat!("v", env!("CARGO_PKG_VERSION"))),
-            )
             .child(div().flex_none().text_color(rgb(palette().faint)).child("/"))
             .child(
                 div()

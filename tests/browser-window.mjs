@@ -88,7 +88,10 @@ export async function verifyBrowserPanel(computer, executable, { missingRuntime 
     assert.equal(await welcome(),false,'Inactive browser must not intercept the chat');
     await pressButton(win,'Navegador: Preview do projeto');
     await waitFor(win,'Sobre o preview');
-    await pressButton(win, 'Novo workspace');
+    await pressButton(win, 'Opções de projetos');
+    const [workspaceItem] = await win.find({role:'menuitem',title:'Novo workspace'});
+    assert.ok(workspaceItem,'Opções de projetos must offer Novo workspace');
+    await workspaceItem.click();
     assert.equal(await welcome(), false, 'Modal obscures the native page');
     const [field] = await win.find({role:'textfield', title:'Nome'});
     await field.type('Texto no Phoenix');
