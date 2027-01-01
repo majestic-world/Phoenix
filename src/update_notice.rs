@@ -228,7 +228,8 @@ fn card(version: &str, total: u64, phase: &Phase,
         .child(div().text_size(px(14.)).line_height(px(20.)).child(format!("Phoenix IDE {version}")));
     if let Phase::Downloading(received) = phase {
         let percent = u128::from((*received).min(total)) * 100 / u128::from(total.max(1));
-        let status = format!("{percent}% · {received} de {total} bytes");
+        let megabytes = |bytes: u64| bytes as f64 / 1_000_000.;
+        let status = format!("{percent}% · {:.1} de {:.1} MB", megabytes(*received), megabytes(total)).replace('.', ",");
         panel = panel.child(div().flex().flex_col().gap(px(6.))
             .child(div().h(px(5.)).w_full().rounded_full().overflow_hidden().bg(rgb(if p.light { p.track } else { p.panel }))
                 .child(div().h_full().w(relative(percent as f32 / 100.)).bg(rgb(p.accent))))

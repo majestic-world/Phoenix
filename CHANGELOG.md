@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24
+
+### Atualização
+- O aviso de atualização mostra o progresso do download em MB, em vez de bytes.
+
 ## 0.23
 
 ### Arquivos
