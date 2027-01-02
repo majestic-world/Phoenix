@@ -858,6 +858,30 @@ impl Phoenix {
             }
             self.explorer = Some(explorer);
         }
+        // tests/window-timing.ps1 clicks and samples pixels at these rail widths.
+        let rail_width = if width < 1100. { 270. } else { 302. };
+        let gaps = 8.;
+        // The sidebar is a surface of its own, flush with the window's edges.
+        let sidebar = nav.then_some(rail_width + 2. * gaps);
+        // The header shares the caption's row, or tops the content when that row is too narrow.
+        #[cfg(windows)]
+        let caption_room = crate::title_bar::header_room(width, sidebar);
+        #[cfg(not(windows))]
+        let caption_room: Option<f32> = None;
+        let inspector_width = (width * 0.25).clamp(275., 355.);
+        // From the line beside the inspector to the window's right edge.
+        let inspector_column = ACTIVITY_BUTTON + 2. * gaps + inspector_width + gaps / 2.;
+        // In the caption, that line splits the header: tabs before it, tools after it.
+        #[cfg(windows)]
+        let tools_width = (caption_room.is_some() && inspect)
+            .then_some(inspector_column - crate::title_bar::CONTROLS_WIDTH);
+        #[cfg(not(windows))]
+        let tools_width: Option<f32> = None;
+        let name_run = match (caption_room, tools_width) {
+            (Some(room), Some(tools)) => room - tools >= 380.,
+            (Some(room), None) => room >= 480.,
+            (None, _) => width >= 1000. || (width >= 700. && !(nav && inspect)),
+        };
         let document = self.active_document();
         let launchpad = self.showing_launcher();
         let session = self.session();
@@ -868,7 +892,9 @@ impl Phoenix {
         let active = self.tabs.iter().position(|tab| tab.id == self.active);
         let mut tabs: Vec<(u64, bool, AnyElement)> = self.tabs.iter().enumerate().map(|(index, tab)| {
             let place = (index, self.tabs.len());
-            let element = workspace_tab(tab, active == Some(index), place, w.scale_factor(), cx);
+            // Occludes the caption's drag area, from outside the tab's own context menu.
+            let element = div().flex_none().occlude()
+                .child(workspace_tab(tab, active == Some(index), place, w.scale_factor(), cx));
             (tab.id, tab.attention(cx).next().is_some(), element.into_any_element())
         }).collect();
         // Measure every tab against the room this frame gives the strip, then place the ones
@@ -896,7 +922,7 @@ impl Phoenix {
                         placed.push(tab);
                     }
                     if !hidden.is_empty() {
-                        let mut more = tab_overflow(hidden, pending, open, owner);
+                        let mut more = div().occlude().child(tab_overflow(hidden, pending, open, owner)).into_any_element();
                         let y = bounds.top() + (bounds.size.height - px(HEADER_BUTTON_HEIGHT)) / 2.;
                         // Against the right edge, so it stays put while tabs change places.
                         let x = bounds.right() - px(TAB_OVERFLOW);
@@ -914,12 +940,11 @@ impl Phoenix {
             .flex()
             .tab_group()
             .items_center()
-            .h(px(48.))
-            .flex_none()
+            .map(|d| if caption_room.is_some() { d.size_full() } else { d.h(px(48.)).flex_none() })
             .gap_1()
             .px_2()
             .child(
-                toolbar().child(
+                toolbar().occlude().child(
                     tool_button(
                         "side-nav",
                         "Alternar navegação",
@@ -949,8 +974,16 @@ impl Phoenix {
             )
             .child(
                 toolbar()
+                    .occlude()
                     .child(self.new_tab_menu(cx))
-                    .child(self.run_button(width >= 1000. || (width >= 700. && !(nav && inspect)), cx))
+                    .child(self.run_button(name_run, cx)),
+            )
+            .child(
+                // The header's own right padding is the last 8 px of the column.
+                div().flex_none().flex().justify_end()
+                    .when_some(tools_width, |d, width| d.w(px(width - 8.)))
+                    .child(toolbar()
+                    .occlude()
                     .child(self.attention_menu(attention_open.clone(), cx))
                     // The rail offers both while it is open.
                     .when(!nav, |bar| bar
@@ -978,7 +1011,7 @@ impl Phoenix {
                             }
                             cx.notify()
                         })),
-                    ),
+                    )),
             );
         let body = div()
             .id(if showing_terminal {
@@ -1040,14 +1073,15 @@ impl Phoenix {
                 .p_2()
                 .child(crate::workspace::WorkspacePart::element(&self.terminal_surface, w))
         };
-        // tests/window-timing.ps1 clicks and samples pixels at these rail widths.
-        let rail_width = if width < 1100. { 270. } else { 302. };
-        let inspector_width = (width * 0.25).clamp(275., 355.);
-        let gaps = 8.;
         let room = width - 2. * gaps
             - if nav { rail_width + gaps } else { 0. }
             - if inspect { inspector_width + gaps } else { 0. }
             - if room_for_rail { ACTIVITY_BUTTON + gaps } else { 0. };
+        let (caption_header, content_header) = if caption_room.is_some() {
+            (Some(header), None)
+        } else {
+            (None, Some(header))
+        };
         let center = div()
             .h_full()
             .min_w_0()
@@ -1059,7 +1093,7 @@ impl Phoenix {
             .border_color(palette().edge())
             .bg(rgb(palette().panel))
             .overflow_hidden()
-            .child(header)
+            .children(content_header)
             // The preferences show it themselves while they cover this.
             .when(!self.notice.is_empty() && self.settings.is_none(), |d| {
                 d.child(
@@ -1087,8 +1121,6 @@ impl Phoenix {
             .w_full()
             .flex()
             .overflow_hidden();
-        // The sidebar is a surface of its own, flush with the window's edges.
-        let sidebar = nav.then_some(rail_width + 2. * gaps);
         if let Some(sidebar) = sidebar {
             layout = layout.child(
                 div()
@@ -1270,7 +1302,7 @@ impl Phoenix {
                     .absolute()
                     .top(px(5.))
                     .bottom(px(5.))
-                    .right(px(ACTIVITY_BUTTON + 2. * gaps + inspector_width + gaps / 2. - 1.))
+                    .right(px(inspector_column - 1.))
                     .w(px(1.))
                     .bg(rgb(palette().line)),
             ));
@@ -1280,7 +1312,10 @@ impl Phoenix {
             self.settings.is_some() || self.footer_popover.is_some() || self.creator.is_some()
                 || crate::modal::is_open(cx),
             sidebar,
+            caption_header,
         ));
+        #[cfg(not(windows))]
+        let frame = frame.children(caption_header);
         frame.child(
             layout
                 .child(content)

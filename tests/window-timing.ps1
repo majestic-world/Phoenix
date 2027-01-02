@@ -100,8 +100,11 @@ for($i=0;$i -lt $Samples;$i++){
    if($width -lt 780){throw 'Startup reference needs room for the project rail.'}
    $rail=if($width -lt 1100){270}else{302}
    [void][WindowTiming]::Until($h,$rail+90,140,0x191514,$sw)
-   [WindowTiming]::Click($h,$rail+32,64);$times+=[WindowTiming]::Until($h,25,140,0x191514,$sw)
-   [WindowTiming]::Click($h,30,64);[Threading.Thread]::Sleep(350);$p.Refresh();$bytes+=$p.PrivateMemorySize64
+   # The header shares the caption from 844 px on (header_room in src/title_bar.rs).
+   if($width -ge 844){$x=$rail+38;$y=24}else{$x=$rail+32;$y=64}
+   [WindowTiming]::Click($h,$x,$y);$times+=[WindowTiming]::Until($h,25,140,0x191514,$sw)
+   $toggle=Find-Bounds $h 'Alternar navegação';$at=[WindowTiming]::ClientPoint($h,$toggle.X+$toggle.Width/2,$toggle.Y+$toggle.Height/2)
+   [WindowTiming]::Click($h,$at[0],$at[1]);[Threading.Thread]::Sleep(350);$p.Refresh();$bytes+=$p.PrivateMemorySize64
   }finally{if($h){[WindowTiming]::Close($h)};if(!$p.WaitForExit(3500)){throw 'Phoenix did not exit'};$p.Dispose()}
  }else{
   $h=Get-TargetWindow

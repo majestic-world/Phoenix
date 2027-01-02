@@ -5,6 +5,7 @@
 ### Aparência
 - Na barra lateral, **Preferências** mostra a versão do Phoenix no lugar do atalho. `Ctrl+,` continua abrindo as preferências.
 - A versão aparece sem o zero final: `0.27` em vez de `0.27.0`. Versões de correção, como `0.27.1`, aparecem completas. Vale também para as **Preferências** e o aviso de atualização.
+- As abas e os botões do topo subiram para a barra de título, ao lado de minimizar, maximizar e fechar, e o conteúdo ganhou o espaço que ficava vazio. Com o painel lateral aberto, a divisória dele sobe até a barra e separa as abas das ferramentas. Os espaços livres da barra continuam arrastando a janela. Em janelas estreitas, as abas ficam abaixo da barra de título, como antes.
 - A barra que redimensiona **Arquivos** e **Git** tem sempre a mesma altura, com ou sem o mouse em cima, e não mostra mais a dica ao passar o mouse.
 - Em **Preferências → Skills**, a lista ficou mais limpa: as skills se dividem em **Precisam de atenção**, **Instaladas** e **Disponíveis**, cada uma com um ícone de estado e a descrição em uma linha. Clique em uma skill para ler a descrição inteira.
 

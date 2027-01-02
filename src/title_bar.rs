@@ -13,7 +13,21 @@ use windows::Win32::{
 
 /// Caption height; tests/window-timing.ps1 offsets its client coordinates by it.
 pub(crate) const HEIGHT: f32 = 40.;
+/// Caption height while it holds the header, so the tabs keep clear of the window's edge.
+const HEADER_HEIGHT: f32 = 48.;
+const CONTROL_WIDTH: f32 = 46.;
+pub(crate) const CONTROLS_WIDTH: f32 = 3. * CONTROL_WIDTH;
+/// The widest the mark and the project name get beside the header while the sidebar is closed.
+const BRAND_MAX: f32 = 200.;
+/// Room the header needs to share the caption and still show tabs.
+const HEADER_MIN: f32 = 420.;
 const CLOSE_HOVER: u32 = 0xc42b1c;
+
+/// Room for the header between the sidebar (or the brand) and the window buttons, if enough.
+pub(crate) fn header_room(window_width: f32, sidebar: Option<f32>) -> Option<f32> {
+    let room = window_width - sidebar.unwrap_or(BRAND_MAX) - CONTROLS_WIDTH;
+    (room >= HEADER_MIN).then_some(room)
+}
 
 /// Assistive technology presses a caption button through the system command a mouse click produces.
 fn system_command(window: &Window, command: u32) {
@@ -47,7 +61,7 @@ pub(crate) fn control(
         .group(id)
         .role(Role::Button)
         .aria_label(label)
-        .w(px(46.))
+        .w(px(CONTROL_WIDTH))
         .h_full()
         .flex_none()
         .flex()
@@ -74,7 +88,15 @@ impl Phoenix {
     /// `dimmed` lays the modal scrim over the caption. The scrim takes no hits, so
     /// dragging and the caption buttons keep working while a dialog is open.
     /// `sidebar` is the width of the open sidebar, whose surface continues up here.
-    pub(crate) fn title_bar(&self, window: &Window, dimmed: bool, sidebar: Option<f32>) -> Div {
+    /// `header` holds the tabs and tools when `header_room` has space for them. Its
+    /// controls occlude the drag area; the gaps between them still move the window.
+    pub(crate) fn title_bar(
+        &self,
+        window: &Window,
+        dimmed: bool,
+        sidebar: Option<f32>,
+        header: Option<Div>,
+    ) -> Div {
         let active = window.is_window_active();
         let project = self
             .directory
@@ -84,7 +106,11 @@ impl Phoenix {
             .into_owned();
         let caption = div()
             .id("caption")
-            .flex_1()
+            .map(|d| match (&header, sidebar) {
+                (None, _) => d.flex_1(),
+                (Some(_), Some(width)) => d.flex_none().w(px(width)).pr(px(10.)),
+                (Some(_), None) => d.flex_none().max_w(px(BRAND_MAX)).pr(px(10.)),
+            })
             .min_w_0()
             .h_full()
             .flex()
@@ -131,7 +157,7 @@ impl Phoenix {
             .relative()
             .flex_none()
             .flex()
-            .h(px(HEIGHT))
+            .h(px(if header.is_some() { HEADER_HEIGHT } else { HEIGHT }))
             .children(sidebar.map(|width| {
                 div()
                     .absolute()
@@ -144,6 +170,27 @@ impl Phoenix {
                     .border_color(palette().soft_line())
             }))
             .child(caption)
+            .children(header.map(|header| {
+                div()
+                    .id("caption-header")
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .window_control_area(WindowControlArea::Drag)
+                    .child(header)
+                    // A dialog keeps the header out of reach, but not the drag area.
+                    .when(dimmed, |d| {
+                        d.child(
+                            div()
+                                .id("caption-header-cover")
+                                .absolute()
+                                .inset_0()
+                                .occlude()
+                                .window_control_area(WindowControlArea::Drag),
+                        )
+                    })
+            }))
             .child(control(
                 "caption-minimize",
                 "Minimizar",
