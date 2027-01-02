@@ -1150,7 +1150,6 @@ impl Phoenix {
                     let sized_card = |share| card().flex_basis(px(INSPECTOR_CARD_BASIS)).flex_grow(share);
                     let divider = div()
                         .id("inspector-divider")
-                        .relative()
                         .role(Role::Group)
                         .aria_label("Redimensionar Arquivos e Git")
                         .h(px(INSPECTOR_DIVIDER))
@@ -1159,12 +1158,9 @@ impl Phoenix {
                         .items_center()
                         .justify_center()
                         .cursor(CursorStyle::ResizeUpDown)
-                        .hover(|d| d.bg(rgb(palette().line)))
-                        .tooltip(|w, cx| Tooltip::new("Arraste para redimensionar Arquivos e Git").build(w, cx))
+                        .bg(rgb(palette().line))
                         .on_drag(InspectorDividerDrag, |_, _, _, cx| cx.new(|_| DividerGhost))
-                        .child(div().absolute().left_0().right_0().top(px((INSPECTOR_DIVIDER - 2.) / 2.)).h(px(2.)).bg(rgb(palette().line)))
-                        // The grip sits on the line.
-                        .child(div().relative().w(px(32.)).h(px(4.)).rounded_full().bg(rgb(palette().faint)));
+                        .child(div().w(px(32.)).h(px(4.)).rounded_full().bg(rgb(palette().faint)));
                     pane.on_drag_move(cx.listener(|v, e: &DragMoveEvent<InspectorDividerDrag>, _, cx| {
                         if let Some(share) = inspector_split_share(e.bounds.size.height, e.event.position.y - e.bounds.origin.y)
                             && share != v.inspector_files_share
