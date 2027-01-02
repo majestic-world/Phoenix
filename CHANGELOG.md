@@ -4,6 +4,7 @@
 
 ### Aparência
 - Na barra de título, o nome da configuração de execução fica alinhado aos ícones ao lado.
+- O ícone de execução não gira mais: enquanto a tarefa roda, o ícone e o nome dela ficam verdes na barra de título e em **Tarefas**.
 
 ## 0.27
 

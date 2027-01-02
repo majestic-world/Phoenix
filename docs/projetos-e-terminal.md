@@ -28,7 +28,7 @@ Clique duas vezes em uma tarefa, ou pressione `Enter` com ela em foco, para exec
 
 O botão de executar no cabeçalho mostra o nome da última tarefa executada no projeto. Ele e o `F1` a repetem, inclusive depois de reabrir a IDE. Em janelas estreitas, o nome aparece só ao passar o mouse. Cada pasta tem uma execução por vez: iniciar outra tarefa encerra a anterior e os processos que ela abriu.
 
-O ícone gira enquanto a tarefa roda e fica vermelho se ela falhar. Ele gira mesmo com os efeitos de animação do Windows desligados; durante a execução, os menus do Phoenix também podem animar.
+O ícone e o nome ficam verdes enquanto a tarefa roda, no cabeçalho e em **Tarefas**. Se ela falhar, o ícone fica vermelho.
 
 ## Projetos, terminais e worktrees
 

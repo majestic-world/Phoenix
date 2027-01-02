@@ -18,7 +18,6 @@ use crate::{
     workspace::{Entry, menu_entry},
 };
 use gpui::{prelude::*, *};
-use gpui_kit::base::{ReduceMotionPreference, set_reduce_motion_preference};
 use gpui_kit::component::{
     IndexPath,
     button::{Button, ButtonVariants},
@@ -372,26 +371,15 @@ fn ant_targets(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// A turning ring while a run is up, then play again, red after a failure.
-///
-/// The ring turns in the scene already painted: GPUI moves the sprite and presents it
-/// again without rendering, laying out or painting any view. A GIF or `with_animation`
-/// would render the view that holds it on every step instead, and its open document or
-/// chat with it. See [`Phoenix::allow_run_motion`] for when Windows turns animations off.
+/// Play: green from the start of a run to its end, red after a failure.
 fn state_icon(state: Option<RunState>) -> Svg {
     let p = palette();
-    let glyph = |path: &'static str, color: u32| svg().path(path).size(px(15.)).flex_none().text_color(rgb(color));
-    let ring = |color: u32| {
-        glyph("icons/loader-circle.svg", color).with_timed_transformation(
-            TimedTransformation::rotation(Duration::from_millis(900), Transformation::default()).with_max_fps(24.),
-        )
+    let color = match state {
+        Some(RunState::Starting | RunState::Running) => p.git_added,
+        Some(RunState::Failed(_)) => p.git_deleted,
+        _ => p.faint,
     };
-    match state {
-        Some(RunState::Starting) => ring(p.accent),
-        Some(RunState::Running) => ring(p.git_added),
-        Some(RunState::Failed(_)) => glyph("icons/play.svg", p.git_deleted),
-        _ => glyph("icons/play.svg", p.faint),
-    }
+    svg().path("icons/play.svg").size(px(15.)).flex_none().text_color(rgb(color))
 }
 
 impl Phoenix {
@@ -407,15 +395,6 @@ impl Phoenix {
     /// The open folder's last run, while its tab is open.
     fn current_run(&self) -> Option<&Run> {
         self.runs.get(&self.directory).filter(|run| self.run_tab_open(run.tab))
-    }
-
-    /// The ring is how a run shows that it is alive, so it turns even with the animation
-    /// effects of Windows off, which would freeze it. GPUI has one switch for every
-    /// animation; the user's choice is back as soon as nothing runs.
-    fn allow_run_motion(&self, cx: &mut App) {
-        let busy = self.runs.values().any(|run| run.state.busy());
-        let preference = if busy { ReduceMotionPreference::Allow } else { ReduceMotionPreference::System };
-        set_reduce_motion_preference(preference, cx);
     }
 
     /// F1 and the run button: run again what ran last, stopping it first. Without anything
@@ -510,7 +489,6 @@ impl Phoenix {
             Ok(session) => session,
             Err(error) => {
                 self.notice = format!("Executar {name}: {error:#}");
-                self.allow_run_motion(cx);
                 return cx.notify();
             }
         };
@@ -534,7 +512,6 @@ impl Phoenix {
         }
         let monitor = self.monitor_run(dir.clone(), id, job, code, cx);
         self.runs.insert(dir, Run { tab: id, name, state: RunState::Starting, _monitor: monitor });
-        self.allow_run_motion(cx);
         self.notice.clear();
         cx.notify();
     }
@@ -571,7 +548,6 @@ impl Phoenix {
                     let Some(run) = v.runs.get_mut(&dir).filter(|run| run.tab == tab) else { return false };
                     if !open {
                         v.runs.remove(&dir);
-                        v.allow_run_motion(cx);
                         cx.notify();
                         return false;
                     }
@@ -580,7 +556,6 @@ impl Phoenix {
                     }
                     if run.state != state {
                         run.state = state;
-                        v.allow_run_motion(cx);
                         cx.notify();
                     }
                     state.busy()
@@ -600,7 +575,6 @@ impl Phoenix {
         if let Some(run) = self.runs.get_mut(&self.directory) {
             run.state = RunState::Stopped;
         }
-        self.allow_run_motion(cx);
         cx.notify();
     }
 
@@ -738,6 +712,7 @@ impl Phoenix {
         let shown = target.as_ref().filter(|_| named).map(|(config, _)| config.short_name());
         let tip: SharedString = label.clone().into();
         let has_output = state.is_some();
+        let name_color = if busy { palette().git_added } else { palette().text };
         crate::chrome::tool_frame("run-project", label)
             .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
             .on_click(cx.listener(|v, _, w, cx| v.run_project(w, cx)))
@@ -745,7 +720,7 @@ impl Phoenix {
             .when_some(shown, |button, name| {
                 button.w_auto().max_w(px(180.)).px(px(7.)).gap(px(6.)).child(
                     // The font's capitals sit above the line's middle; level them with the glyphs.
-                    div().relative().top(px(1.)).min_w_0().truncate().text_size(px(13.)).text_color(rgb(palette().text)).child(name),
+                    div().relative().top(px(1.)).min_w_0().truncate().text_size(px(13.)).text_color(rgb(name_color)).child(name),
                 )
             })
             .context_menu({

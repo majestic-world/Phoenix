@@ -397,12 +397,15 @@ impl Phoenix {
                     }))
                     .child(chevron())
                     .child(match state {
+                        // A running task keeps its gear, in green. The icons of saved ones have
+                        // fixed colors, so those show the green play instead.
+                        _ if busy && !saved => glyph("icons/settings.svg", p.git_added).into_any_element(),
                         Some(RunState::Starting | RunState::Running | RunState::Failed(_)) => state_icon(state).into_any_element(),
                         // Saved ones mix tools, so each shows its own.
                         _ if saved => tool_icon(config.tool),
                         _ => glyph("icons/settings.svg", config.tool.tint()).into_any_element(),
                     })
-                    .child(div().flex_1().min_w_0().truncate().child(title.clone()))
+                    .child(div().flex_1().min_w_0().truncate().when(busy, |d| d.text_color(rgb(p.git_added))).child(title.clone()))
                     .when(saved, |d| {
                         let config = config.clone();
                         d.child(action("task-edit", format!("Editar {title}"), "icons/pencil.svg", p.muted).on_click(
