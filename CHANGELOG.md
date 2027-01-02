@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.28
+
+### Aparência
+- Na barra de título, o nome da configuração de execução fica alinhado aos ícones ao lado.
+
 ## 0.27
 
 ### Aparência

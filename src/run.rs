@@ -744,7 +744,8 @@ impl Phoenix {
             .child(state_icon(state))
             .when_some(shown, |button, name| {
                 button.w_auto().max_w(px(180.)).px(px(7.)).gap(px(6.)).child(
-                    div().min_w_0().truncate().text_size(px(13.)).text_color(rgb(palette().text)).child(name),
+                    // The font's capitals sit above the line's middle; level them with the glyphs.
+                    div().relative().top(px(1.)).min_w_0().truncate().text_size(px(13.)).text_color(rgb(palette().text)).child(name),
                 )
             })
             .context_menu({
